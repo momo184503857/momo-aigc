@@ -20,3 +20,6 @@ AGENTS.md
 
 # 本地 UI 回归产物，不作为规范或文档归档
 .ui-test-output/
+
+# macOS 系统文件（所有目录）
+.DS_Store
