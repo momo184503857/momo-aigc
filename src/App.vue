@@ -12,6 +12,8 @@ const isPrototype = computed(() => import.meta.env.DEV && !!route.meta.prototype
 const isGuestPage = computed(() => !!route.meta.guest)
 // 管理后台走独立壳子 AdminApp（自带 AdminSidebar / AdminAuthLayout）
 const isAdminPage = computed(() => route.path.startsWith('/admin'))
+// 全屏编辑器（如 AI 设计画布）不渲染主框架侧栏与任务面板
+const isImmersivePage = computed(() => !!route.meta.immersive)
 </script>
 
 <template>
@@ -23,6 +25,7 @@ const isAdminPage = computed(() => route.path.startsWith('/admin'))
   <AdminApp v-else-if="isAdminPage">
     <router-view />
   </AdminApp>
+  <router-view v-else-if="isImmersivePage" />
   <MainLayout v-else>
     <router-view />
   </MainLayout>

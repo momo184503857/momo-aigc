@@ -494,3 +494,36 @@ AI摄影任务写入 `generation_tasks` 表，字段使用方式：
 T6（平台渠道 Key 密文→明文）无标记，按 `key_iv=''` 天然幂等，每次启动扫描待转行。
 迁移前自动备份（VACUUM INTO `server/data/backup-pre-ai-provider-*.db`）；校验脚本
 `scripts/verify-ai-provider-migration.mjs`。
+
+---
+
+## AI 设计（2026-10 新增）
+
+### `design_projects`
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| id | INTEGER PK | |
+| user_id | INTEGER | 所属用户 |
+| name | VARCHAR(100) | 项目名称，默认「未命名设计」 |
+| thumbnail | TEXT | 封面图 URL（最上层已完成图片），可空 |
+| canvas_data | TEXT | 画布 JSON：`{ version: 1, elements, viewport }`，上限 8MB |
+| settings | TEXT | JSON：`logicalModelId / resolution / aspectRatio / textModelId` |
+| element_count | INTEGER | 元素数（列表展示） |
+| created_at / updated_at | TIMESTAMP | ISO 字符串 |
+
+索引：`idx_design_projects_user (user_id, updated_at)`。
+
+### `design_messages`
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| id | INTEGER PK | |
+| project_id / user_id | INTEGER | 所属项目 / 用户 |
+| role | VARCHAR(16) | `user` / `assistant` / `tool`（上一步执行结果） |
+| content | TEXT | 消息文本 |
+| attachments | TEXT | JSON：用户消息引用的画布图片 `[{ id, name, url }]` |
+| actions | TEXT | JSON：`{ plan, actions(含 result.elementIds), continue, suggestions, model }` |
+| created_at | TIMESTAMP | |
+
+索引：`idx_design_messages_project (project_id, id)`。删除项目时一并删除其消息。

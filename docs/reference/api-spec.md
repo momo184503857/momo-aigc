@@ -351,3 +351,33 @@ fixed-channels 重构后路由整体卸载：`/api/my/channels*`、`/api/my/meta
 
 `POST /api/toapis/create-task`、`GET /api/toapis/task-status/:id`、`POST /api/toapis/upload`、
 `POST|PATCH /api/tasks` —— 一个过渡版本后删除；`GET /api/toapis/health` 精简为目录状态摘要。
+
+---
+
+## AI 设计 `/api/design`（2026-10）
+
+### 项目与对话
+- `GET /api/design/projects`：列表（不含 canvas_data）
+- `POST /api/design/projects`：新建，Body `{ name? }`
+- `GET /api/design/projects/:id`：详情（含 `canvas_data`、`settings`）
+- `PUT /api/design/projects/:id`：局部更新，Body `{ name?, thumbnail?, canvasData?, settings?, elementCount? }`；`canvasData` 超 8MB 返回 413
+- `DELETE /api/design/projects/:id`：删除（连同对话）
+- `POST /api/design/projects/:id/duplicate`：复制（不含对话）
+- `GET /api/design/projects/:id/messages`：对话历史（最多 500 条）
+- `PATCH /api/design/projects/:id/messages/:messageId`：回写 Agent 动作执行结果，Body `{ actions }`
+- `GET /api/design/image?url=`（无需登录）：同源图片代理，仅放行当前 OSS bucket，供画布导出
+
+### 设计 Agent `/api/design/agent`（每用户每分钟 20 次）
+- `POST /turn`：Body `{ projectId, message?, step, attachments[], canvas[], toolResults?, textModelId?, imageDefaults }`；
+  Response `data: { messageId, userMessageId, reply, plan, actions, continue, suggestions, model }`。
+  `actions` 为白名单动作：`generate_image{ id, prompt, aspectRatio, resolution, count, refs, label }`、`edit_image{ id, target, instruction, resolution, label }`、`add_text{ id, text, near?, fontSize, color? }`。
+- `POST /analyze`：Body `{ url, textModelId? }`，识图返回 `{ texts: [{ text, bbox, color, bold }], subject: { name, bbox } | null, model }`（bbox 为 0-1 相对坐标）。
+
+### 图片预处理 `/api/design/ops`（不计费，每用户每分钟 60 次；仅处理本站已存储图片；坐标为原图像素）
+- `POST /crop` `{ url, x, y, width, height }`
+- `POST /pad` `{ url, top, right, bottom, left }`（中性灰 #808080 填充，结果长边上限 4096）
+- `POST /mark-strokes` `{ url, strokes: [{ points, width }] }`
+- `POST /mark-points` `{ url, points: [{ x, y, label? }] }`
+- `POST /alpha-key` `{ url, tolerance?, trim? }`：从边缘泛洪抠掉纯色背景；`trim` 时裁掉透明边并返回 `region`
+
+均返回 `data: { url, width, height, ... }`（结果存为新文件，scope `inputs`）。

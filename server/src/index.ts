@@ -24,6 +24,9 @@ import { toapisProxyRouter } from './routes/toapis-proxy.js'
 import { pointsRouter } from './routes/points.js'
 import { canvasRouter } from './routes/canvas.js'
 import { canvasAiRouter } from './routes/canvas-ai.js'
+import { designRouter } from './routes/design.js'
+import { designAgentRouter } from './routes/design-agent.js'
+import { designOpsRouter } from './routes/design-ops.js'
 import { photographyRouter } from './routes/photography.js'
 import { adminPhotographyRouter } from './routes/admin/photography.js'
 import { buyerShowRouter, adminBuyerShowRouter } from './routes/buyerShow.js'
@@ -90,6 +93,9 @@ app.use('/api/toapis', toapisProxyRouter)
 app.use('/api/points', pointsRouter)
 app.use('/api/canvas', canvasRouter)
 app.use('/api/canvas-ai', canvasAiRouter)
+app.use('/api/design/agent', designAgentRouter)
+app.use('/api/design/ops', designOpsRouter)
+app.use('/api/design', designRouter)
 app.use('/api/photography', photographyRouter)
 app.use('/api/admin/photography', adminPhotographyRouter)
 app.use('/api/buyer-show', buyerShowRouter)

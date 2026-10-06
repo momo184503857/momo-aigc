@@ -120,7 +120,7 @@ const panelStyle = computed(() => ({
 // 分类节点仅展开子项，最终筛选仍使用原有 feature_id。
 const ALL_FEATURES = '__all__'
 const featureGroups = computed(() => {
-  const direct = new Set(['', 'free-gen', 'ai-photography', 'canvas'])
+  const direct = new Set(['', 'free-gen', 'ai-photography', 'canvas', 'design-canvas'])
   const quick = tm.featureOptions.value.filter(item => !direct.has(item.id)).map(item => ({ value: item.id, label: item.label }))
   return [
     { value: ALL_FEATURES, label: '全部功能' },
@@ -128,6 +128,7 @@ const featureGroups = computed(() => {
     { value: '__quick__', label: '快速生图', children: quick },
     { value: 'ai-photography', label: 'AI 摄影' },
     { value: 'canvas', label: 'AI 画布' },
+    { value: 'design-canvas', label: 'AI 设计' },
   ]
 })
 function onFeatureFilterChange(v: unknown) {

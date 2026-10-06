@@ -94,6 +94,14 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
     hasUserPrompt: true,
     hasSupplementaryImages: false,
   },
+  // ── AI设计（Lovart 式自由画布 + Agent）：画布内生图与图片编辑统一 featureId='design-canvas' ──
+  'design-canvas': {
+    id: 'design-canvas',
+    label: 'AI设计',
+    imageSlots: [],
+    hasUserPrompt: true,
+    hasSupplementaryImages: false,
+  },
   'ai-photography': {
     id: 'ai-photography',
     label: 'AI摄影',

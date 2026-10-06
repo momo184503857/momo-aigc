@@ -77,6 +77,19 @@ const router = createRouter({
       meta: { title: 'AI画布', requiresAuth: true },
     },
     {
+      path: '/design',
+      name: 'DesignProjects',
+      component: () => import('@/modules/design-canvas/views/DesignProjectsPage.vue'),
+      meta: { title: 'AI设计', requiresAuth: true },
+    },
+    {
+      path: '/design/:projectId(\\d+)',
+      name: 'DesignEditor',
+      component: () => import('@/modules/design-canvas/views/DesignEditorPage.vue'),
+      // immersive：全屏编辑器，不渲染主框架侧栏
+      meta: { title: 'AI设计', requiresAuth: true, hideInMenu: true, immersive: true },
+    },
+    {
       path: '/photography',
       name: 'Photography',
       component: () => import('@/views/photography/PhotographyPage.vue'),

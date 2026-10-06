@@ -333,6 +333,35 @@ export function initSchema(): void {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_canvas_assets_user ON canvas_assets(user_id);`)
   db.exec(`CREATE INDEX IF NOT EXISTS idx_canvas_assets_project ON canvas_assets(project_id);`)
 
+  // AI 设计画布（Lovart 式自由画布 + Agent 对话），与节点式 canvas_projects 相互独立
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS design_projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      name VARCHAR(100) NOT NULL DEFAULT '未命名设计',
+      thumbnail TEXT DEFAULT NULL,
+      canvas_data TEXT NOT NULL DEFAULT '',
+      settings TEXT NOT NULL DEFAULT '{}',
+      element_count INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_design_projects_user ON design_projects(user_id, updated_at);`)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS design_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL REFERENCES design_projects(id),
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      role VARCHAR(16) NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      attachments TEXT NOT NULL DEFAULT '[]',
+      actions TEXT NOT NULL DEFAULT '{}',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_design_messages_project ON design_messages(project_id, id);`)
+
   // Migration: add is_starred and sort_order to template_images
   try {
     db.exec(`ALTER TABLE template_images ADD COLUMN is_starred INTEGER NOT NULL DEFAULT 0`)

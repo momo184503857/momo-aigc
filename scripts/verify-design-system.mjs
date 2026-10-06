@@ -30,7 +30,9 @@ for (const file of walk('src').filter(f => /\.(vue|ts|css)$/.test(f) && !f.inclu
       const contentColor = rule === 'literal-color' && (
         (file === 'src/components/ImageEditorDialog.vue' && /const (brushColor|textColor)|ctx\.(strokeStyle|fillStyle)|<option>/.test(textLine)) ||
         (file === 'src/views/canvas/ProjectsPage.vue' && /^\s*'#[a-fA-F0-9]+',/.test(textLine)) ||
-        (file === 'src/utils/imageAnalysis.ts' && textLine.trim().startsWith('/**'))
+        (file === 'src/utils/imageAnalysis.ts' && textLine.trim().startsWith('/**')) ||
+        // AI 设计画布：Konva 像素颜色、取色预设与 AI 标记色集中在这一个文件
+        file === 'src/modules/design-canvas/canvas/contentColors.ts'
       )
       if (!contentColor) findings.push({file,rule,text:match[0],line})
     }
