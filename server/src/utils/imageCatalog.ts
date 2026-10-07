@@ -13,7 +13,7 @@ export function buildImageModels() {
     SELECT m.*
     FROM ai_models m JOIN api_providers p ON p.id = m.provider_id
     WHERE m.logical_model_id = ? AND m.status = 'active' AND p.status = 'active'
-      AND m.supports_image_gen = 1 AND m.cost_pricing IS NOT NULL
+      AND m.supports_image_gen = 1
       AND EXISTS (SELECT 1 FROM api_provider_keys k WHERE k.provider_id = p.id AND k.status = 'active')
     ORDER BY m.id ASC
   `)
@@ -25,8 +25,7 @@ export function buildImageModels() {
     const channels = channelRows.all(logical.id) as any[]
     const availableResolutions = (base.resolutions ?? []).filter((resolution: string) =>
       salePricing[resolution] !== undefined && channels.some((row) => {
-        const costs = parseParams(row.cost_pricing) as Record<string, number> | null
-        return costs?.[resolution] !== undefined && getChannelModelCapabilities(row)?.resolutions.includes(resolution)
+        return getChannelModelCapabilities(row)?.resolutions.includes(resolution)
       }))
     if (availableResolutions.length === 0) return []
     const ratiosByResolution: Record<string, string[]> = {}

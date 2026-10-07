@@ -17,10 +17,10 @@ export const isAssetPath = (path: string) => path === '/assets' || assetTabs.som
 export const adminSections = [
  {title:'用户与运行',items:[item('/admin/users','用户管理',Users,'AdminUsers'),item('/admin/dashboard','生图日志',ScrollText,'AdminDashboard'),item('/admin/consumption','用户消耗',TrendingUp,'AdminConsumption')]},
  {title:'内容与素材',items:[item('/admin/toolbox','工具介绍图',Wrench,'AdminToolbox'),item('/admin/templates','模板管理',LayoutTemplate,'AdminTemplates'),item('/admin/feature-prompts','功能提示词',PenLine,'AdminFeaturePrompts'),item('/admin/photography','AI摄影配置',Camera,'AdminPhotography')]},
- {title:'系统与规范',items:[item('/admin/ai-config','配置',Settings,'AdminAiConfig'),item('/admin/ui-components','UI 组件库',Blocks,'AdminUiComponents')]},
+ {title:'系统与规范',items:[item('/admin/ai-config','模型配置',Settings,'AdminAiConfig'),item('/admin/ui-components','UI 组件库',Blocks,'AdminUiComponents')]},
 ]
 const detailItems = [item('/toolbox/batch-clothes-swap','批量换姿势',Wrench,'BatchClothesSwapPage'),item('/toolbox/batch-pose-swap','批量换衣服',Wrench,'BatchPoseSwapPage'),item('/toolbox/batch-spreadsheet','批量传表格做图',Wrench,'BatchSpreadsheetPage'),item('/toolbox/batch-face-swap','批量换脸',Wrench,'BatchFaceSwapPage')]
-export const navigationItems = [...detailItems,...creationModes,...resourceItems,...accountItems,canvasItem,designItem,resultsItem,...adminSections.flatMap(s=>s.items)]
+export const navigationItems = [item('/toolbox/remove-red','图片去红',Wrench,'ImageRemoveRedPage'),...detailItems,...creationModes,...resourceItems,...accountItems,canvasItem,designItem,resultsItem,...adminSections.flatMap(s=>s.items)]
 export const routeMetaMap = Object.fromEntries(navigationItems.map(i=>[i.path,i]))
 export const isCreationPath = (path: string) => creationModes.some(i=>path===i.path || path.startsWith(i.path+'/'))
 export const canonicalAdminPath = (path: string) => path.startsWith('/admin/') ? path : `/admin${path}`

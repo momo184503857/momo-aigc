@@ -19,6 +19,8 @@ function triggerSave(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
 }
 
+export { triggerSave as downloadBlob }
+
 /** 可下载的结果图 URL：OSS 公网地址，或直接传模式的本站 /api/files/ 本地地址 */
 export function isOssImageUrl(url: string): boolean {
   if (url.startsWith('/api/files/')) return true

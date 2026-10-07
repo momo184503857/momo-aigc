@@ -92,6 +92,7 @@ function runDdl(): void {
     db.exec(`ALTER TABLE ai_models ADD COLUMN route_enabled INTEGER NOT NULL DEFAULT 1`)
   }
   try { db.exec(`ALTER TABLE ai_logical_models ADD COLUMN sale_pricing TEXT`) } catch { /* column exists */ }
+  try { db.exec(`ALTER TABLE ai_logical_models ADD COLUMN deleted_at TIMESTAMP`) } catch { /* column exists */ }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_models_logical ON ai_models(logical_model_id);`)
 
   // generation_tasks：任务键切换（内部任务号收口；toapis_task_id 停写）
@@ -114,7 +115,7 @@ function runDdl(): void {
       channel_model_id INTEGER REFERENCES ai_models(id) ON DELETE SET NULL,
       provider_id INTEGER REFERENCES api_providers(id) ON DELETE SET NULL,
       provider_key_id INTEGER REFERENCES api_provider_keys(id) ON DELETE SET NULL,
-      cost_price REAL NOT NULL DEFAULT 0,
+      cost_price REAL,
       status VARCHAR(20) NOT NULL DEFAULT 'started',
       error_code VARCHAR(64),
       error_message TEXT,
@@ -124,6 +125,24 @@ function runDdl(): void {
     );
     CREATE INDEX IF NOT EXISTS idx_route_attempts_task ON generation_route_attempts(task_id, attempt_no);
   `)
+  // 未配置成本价应记录为 NULL，不能被误记成免费渠道。
+  const costColumn = (db.pragma('table_info(generation_route_attempts)') as Array<{ name: string; notnull: number }>)
+    .find((column) => column.name === 'cost_price')
+  if (costColumn?.notnull) {
+    backupBeforeMigration()
+    const { sql } = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'generation_route_attempts'`).get() as { sql: string }
+    db.transaction(() => {
+      db.exec(sql
+        .replace('generation_route_attempts', 'generation_route_attempts_nullable_cost')
+        .replace(/cost_price REAL NOT NULL DEFAULT 0/i, 'cost_price REAL'))
+      db.exec(`
+        INSERT INTO generation_route_attempts_nullable_cost SELECT * FROM generation_route_attempts;
+        DROP TABLE generation_route_attempts;
+        ALTER TABLE generation_route_attempts_nullable_cost RENAME TO generation_route_attempts;
+        CREATE INDEX idx_route_attempts_task ON generation_route_attempts(task_id, attempt_no);
+      `)
+    })()
+  }
 }
 
 function backupBeforeMigration(): void {

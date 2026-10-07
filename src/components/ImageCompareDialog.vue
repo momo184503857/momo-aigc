@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
+import { Download, WandSparkles, LoaderCircle } from '@lucide/vue'
+import { Button } from '@/components/design-system'
+import ResultRedCorrectionPanel from './ResultRedCorrectionPanel.vue'
+import ResultRedComparison from './ResultRedComparison.vue'
+import { useResultRedCorrection } from '@/composables/useResultRedCorrection'
+import { downloadUrl, downloadBlob } from '@/utils/download'
+import { useUiFeedback } from '@/composables/useUiFeedback'
 import type { TaskItem } from './TaskList.vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useImageRetry } from '@/composables/useImageRetry'
@@ -56,6 +63,32 @@ const currentTask = computed(() => {
 
 const refImages = computed(() => currentTask.value?.input_image_urls || [])
 const resultImages = computed(() => currentTask.value?.result_image_urls || [])
+const sourceResultUrl = computed(() => resultImages.value[activeResultIndex.value] || '')
+const correctionVisible = computed(() => props.modelValue)
+const {
+  panelOpen: redPanelOpen, a: redA, b: redB, busy: redBusy, error: redError,
+  resultUrl: correctedUrl, resultBlob: correctedBlob, parametersChanged,
+  reset: resetCorrection, process: processCorrection, open: openCorrection,
+} = useResultRedCorrection(sourceResultUrl, correctionVisible)
+const displayedResultUrl = computed(() => correctedUrl.value || sourceResultUrl.value)
+const downloading = ref(false)
+const { error: notifyError } = useUiFeedback()
+async function downloadCurrentResult() {
+  if (!sourceResultUrl.value || downloading.value || redBusy.value) return
+  downloading.value = true
+  const task = currentTask.value
+  const filename = `${task?.task_no || task?.toapis_task_id || `任务${task?.id}`}-${activeResultIndex.value + 1}`
+  try {
+    if (correctedBlob.value) {
+      const extension = correctedBlob.value.type === 'image/jpeg' ? 'jpg' : correctedBlob.value.type === 'image/webp' ? 'webp' : 'png'
+      downloadBlob(correctedBlob.value, `${filename}-去红.${extension}`)
+    } else await downloadUrl(sourceResultUrl.value, filename)
+  } catch (cause) { notifyError(cause instanceof Error ? cause.message : '图片下载失败，请重试') }
+  finally { downloading.value = false }
+}
+function closeCorrectionPanel() { resetCorrection(); redPanelOpen.value = false }
+watch(displayedResultUrl, () => { resultScale.value = 1; resultTranslate.value = { x: 0, y: 0 } })
+watch(activeTaskId, resetCorrection, { flush: 'sync' })
 
 const modelCatalog = useModelCatalogStore()
 
@@ -99,6 +132,8 @@ function navigateDetail(direction: 'prev' | 'next') {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  // Parameter inputs and sliders own their arrow keys.
+  if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('input, textarea, [role="slider"], [contenteditable="true"]'))) return
   if (e.key === 'ArrowUp') {
     e.preventDefault()
     navigateDetail('prev')
@@ -200,7 +235,7 @@ defineExpose({ open })
   <Dialog :open="modelValue" @update:open="(v: boolean) => { if (!v) close() }">
     <DialogContent
       class="compare-dialog sm:max-w-[90vw]"
-      :class="{ 'studio-compare': studio }"
+      :class="{ 'studio-compare': studio, 'with-red-panel': redPanelOpen }"
       @mouseup="handleMouseUp"
       @mousemove="handleMouseMove"
     >
@@ -247,16 +282,18 @@ defineExpose({ open })
 
         <!-- 右：结果图 -->
         <div class="compare-main">
-          <h4 class="compare-title">结果图</h4>
+          <h4 class="compare-title">{{ correctedUrl ? '去红结果' : '结果图' }}</h4>
           <div
             class="zoom-container"
             v-if="resultImages.length > 0"
             @wheel.prevent="(e: WheelEvent) => handleWheel(e, 'result')"
             @mousedown.prevent="(e: MouseEvent) => handleMouseDown(e, 'result')"
           >
-            <img
-              :src="resultImages[activeResultIndex]"
-              @error="retryOnError($event, resultImages[activeResultIndex])"
+            <ResultRedComparison v-if="correctedUrl" :source="sourceResultUrl" :corrected="correctedUrl" :scale="resultScale" :translate="resultTranslate" />
+            <img v-else
+              :src="displayedResultUrl"
+              :alt="correctedUrl ? '当前结果图的去红结果' : '当前结果图'"
+              @error="!correctedUrl && retryOnError($event, sourceResultUrl)"
               :style="{
                 transform: `translate(${resultTranslate.x}px,${resultTranslate.y}px) scale(${resultScale})`,
                 cursor: isDragging ? 'grabbing' : 'grab',
@@ -289,6 +326,18 @@ defineExpose({ open })
             <template v-else>暂无结果图</template>
           </div>
         </div>
+        <ResultRedCorrectionPanel v-if="redPanelOpen && sourceResultUrl" v-model:a="redA" v-model:b="redB"
+          :busy="redBusy" :error="redError" :corrected="!!correctedUrl" :parameters-changed="parametersChanged"
+          @process="processCorrection" @reset="resetCorrection" @close="closeCorrectionPanel" />
+      </div>
+      <div class="compare-footer">
+        <span class="compare-footer-status" role="status" aria-live="polite">{{ redBusy ? '正在处理当前结果图…' : correctedUrl ? '当前显示去红结果' : '' }}</span>
+        <Button variant="outline" :disabled="!sourceResultUrl || downloading || redBusy" @click="downloadCurrentResult">
+          <LoaderCircle v-if="downloading" class="size-4 animate-spin" /><Download v-else class="size-4" />下载
+        </Button>
+        <Button :disabled="!sourceResultUrl || redBusy" :aria-expanded="redPanelOpen" @click="openCorrection">
+          <LoaderCircle v-if="redBusy" class="size-4 animate-spin" /><WandSparkles v-else class="size-4" />一键去红
+        </Button>
       </div>
     </template>
     </DialogContent>
@@ -296,13 +345,6 @@ defineExpose({ open })
 </template>
 
 <style scoped>
-.compare-dialog {
-  top: 3vh;
-  transform: translate(-50%, 0);
-  max-height: 94vh;
-  display: flex;
-  flex-direction: column;
-}
 .compare-nav-hint {
   display: flex;
   align-items: center;
@@ -446,4 +488,34 @@ defineExpose({ open })
 .studio-compare .zoom-info{background:var(--accent);color:var(--primary);border-radius:var(--ds-radius-full)}
 .studio-compare .thumb-item{border-radius:var(--ds-radius)}
 @media(max-width:640px){.studio-compare{padding:var(--ds-space-3)}.studio-compare .compare-layout{flex-direction:column;height:72vh;gap:var(--ds-space-3)}.studio-compare .compare-side,.studio-compare .compare-main{min-height:0;padding:var(--ds-space-2)}}
+.compare-dialog .compare-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); flex:1; height:auto; min-height:0; }
+.compare-dialog.with-red-panel .compare-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 240px; }
+.compare-dialog .compare-side,.compare-dialog .compare-main,.compare-dialog .zoom-container { min-height:0; }
+.compare-footer { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:var(--ds-space-3); flex-shrink:0; padding-top:var(--ds-space-3); border-top:1px solid var(--border); }
+.compare-footer-status { margin-right:auto; font-size:var(--ds-font-small); color:var(--muted-foreground); }
+@media(max-width:900px),(max-height:740px) {
+  .compare-dialog.with-red-panel .compare-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; }
+  .with-red-panel .red-correction-panel { grid-column:1 / -1; }
+}
+@media(max-width:640px) {
+  .compare-dialog .compare-layout { gap:var(--ds-space-2); }
+  .compare-dialog .compare-footer { gap:var(--ds-space-2); }
+  .compare-dialog .compare-footer-status { width:100%; }
+}
+</style>
+
+<style>
+/* DialogContent teleports its root, so this override cannot use a scoped selector. */
+.ds-theme .compare-dialog[data-slot='dialog-content'] {
+  top:50%;
+  display:flex;
+  flex-direction:column;
+  height:min(860px,calc(100dvh - 32px));
+  max-height:calc(100dvh - 32px);
+  gap:var(--ds-space-4);
+  overflow:visible;
+}
+@media(max-width:640px) {
+  .ds-theme .compare-dialog[data-slot='dialog-content'] { padding:var(--ds-space-3); gap:var(--ds-space-2); }
+}
 </style>

@@ -8,8 +8,10 @@ const emit = defineEmits<{ enter: [] }>()
 <template>
   <article class="ds-tool-card">
     <div class="ds-tool-card-media">
+      <slot name="media">
       <DsThumbnail v-if="imageUrl" :src="imageUrl" :alt="`${title}介绍`" class="size-full object-cover" />
       <div v-else class="ds-tool-card-placeholder"><ImageOff aria-hidden="true" /><span>无图片介绍</span></div>
+      </slot>
     </div>
     <div class="ds-tool-card-heading">
       <h3 class="ds-tool-card-title">{{ title }}</h3>

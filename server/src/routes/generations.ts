@@ -211,7 +211,7 @@ function loadLogicalModel(id: number) {
   return db.prepare(`SELECT * FROM ai_logical_models WHERE id = ?`).get(id) as any
 }
 
-/** 候选渠道严格按管理员维护的 route_priority 排序；成本仅用于资格校验与尝试记录。 */
+/** 候选渠道严格按管理员维护的 route_priority 排序；可选成本仅用于尝试记录。 */
 function eligibleChannelModels(task: any): any[] {
   const attemptedProviders = new Set((db.prepare(`SELECT provider_id FROM generation_route_attempts WHERE task_id = ?`).all(task.id) as any[]).map((r) => r.provider_id))
   const rows = db.prepare(`
@@ -229,14 +229,14 @@ function eligibleChannelModels(task: any): any[] {
     if (attemptedProviders.has(cm.p_id)) return false
     const costs = parseParams(cm.cost_pricing) as Record<string, number> | null
     const cost = costs?.[task.resolution]
-    if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) return false
+    if (cost !== undefined && (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0)) return false
     const caps = getChannelModelCapabilities(cm)
     if (!caps?.resolutions.includes(task.resolution)) return false
     const ratios = aspectRatiosAtResolution(caps, task.resolution)
     if (ratios.length > 0 && !ratios.includes(task.aspect_ratio)) return false
     if (parseJsonArray(task.input_image_urls).length > (caps.maxReferenceImages ?? 14)) return false
     if (String(task.prompt || '').length > (caps.maxPromptChars ?? 32000)) return false
-    cm.route_cost = cost
+    cm.route_cost = cost ?? null
     return true
   }).sort((a, b) => a.route_priority - b.route_priority || a.id - b.id)
     .filter((cm, index, all) => all.findIndex((candidate) => candidate.p_id === cm.p_id) === index)

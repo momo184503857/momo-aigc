@@ -48,6 +48,14 @@ const router = createRouter({
       meta: { title: '快速生图', requiresAuth: true },
     },
     { path: '/assets', redirect: '/assets/results' },
+    { path: '/image-tools', redirect: '/toolbox' },
+    { path: '/image-tools/remove-red', redirect: '/toolbox/remove-red' },
+    {
+      path: '/toolbox/remove-red',
+      name: 'ImageRemoveRed',
+      component: () => import('@/views/tools/ImageRemoveRedPage.vue'),
+      meta: { title: '图片去红', requiresAuth: true },
+    },
     {
       path: '/templates',
       alias: '/assets/templates',
@@ -229,7 +237,7 @@ const router = createRouter({
       path: '/admin/ai-config',
       name: 'AdminAiConfig',
       component: () => import('@/views/admin/AdminAiConfig.vue'),
-      meta: { title: '配置', requiresAuth: true, requiresAdmin: true },
+      meta: { title: '模型配置', requiresAuth: true, requiresAdmin: true },
     },
     {
       path: '/admin/points',

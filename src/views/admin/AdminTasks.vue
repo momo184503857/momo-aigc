@@ -49,7 +49,7 @@ interface TaskRow {
     provider_name: string | null
     channel_model_name: string | null
     key_name: string | null
-    cost_price: number
+    cost_price: number | null
     status: string
     error_message: string | null
   }>
@@ -229,7 +229,7 @@ watch([filterStatus, filterUserId], () => { page.value = 1; loadTasks() })
                           <TableCell>{{ attempt.provider_name }}</TableCell>
                           <TableCell>{{ attempt.channel_model_name }}</TableCell>
                           <TableCell>{{ attempt.key_name }}</TableCell>
-                          <TableCell>¥{{ attempt.cost_price }}</TableCell>
+                          <TableCell>{{ attempt.cost_price == null ? '未配置' : `¥${attempt.cost_price}` }}</TableCell>
                           <TableCell>
                             <Badge
                               :variant="attempt.status === 'succeeded' ? 'success' : attempt.status === 'failed' ? 'destructive' : 'secondary'"

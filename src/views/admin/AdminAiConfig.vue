@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
+import ModelFieldHelp from './ModelFieldHelp.vue'
 import { DsFileInput } from '@/components/design-system'
 /**
  * AdminAiConfig - 管理后台「配置」页：AI 服务商 / 模型 / Key 池管理。
@@ -75,7 +76,7 @@ const loading = ref(false)
 const selectedId = ref<number | null>(null)
 const selected = computed(() => providers.value.find((p) => p.id === selectedId.value) ?? null)
 /** 顶层页签：providers（服务商与模型）/ logical（逻辑模型） */
-const activeTab = ref('providers')
+const activeTab = ref('logical')
 /** 服务商详情内层页签：models / keys / debug */
 const detailTab = ref('models')
 
@@ -230,7 +231,7 @@ function openModelCreate() {
   if (!selected.value) return
   modelEditing.value = null
   modelForm.value = {
-    model_id: '', display_name: '', supports_vision: false, supports_image_gen: true, supports_chat: false,
+    model_id: '', display_name: '', supports_vision: true, supports_image_gen: true, supports_chat: false,
     logical_model_id: null as number | null,
     overrideResolutions: [], overrideRatios: [],
     overrideMaxRef: null as number | null, overrideMaxPromptChars: null as number | null,
@@ -274,7 +275,7 @@ function onGenChange(v: any) {
   if (v) modelForm.value.supports_vision = true
 }
 
-/** 组装能力覆盖与定价（平台生图模型定价必填 S6） */
+/** 组装能力覆盖与可选成本价；空值不作为零成本提交。 */
 function buildModelPayloadExtra(): Record<string, unknown> {
   const f = modelForm.value
   const payload: Record<string, unknown> = {
@@ -288,7 +289,10 @@ function buildModelPayloadExtra(): Record<string, unknown> {
     if (f.overrideMaxRef !== null) overrides.maxReferenceImages = f.overrideMaxRef
     if (f.overrideMaxPromptChars !== null) overrides.maxPromptChars = f.overrideMaxPromptChars
     payload.param_overrides = Object.keys(overrides).length > 0 ? overrides : null
-    payload.cost_pricing = f.costPricing
+    const costs = Object.fromEntries(modelEffectiveResolutions.value
+      .filter((r) => f.costPricing[r] !== undefined)
+      .map((r) => [r, f.costPricing[r]]))
+    payload.cost_pricing = Object.keys(costs).length ? costs : null
   } else {
     payload.param_overrides = null
     payload.cost_pricing = null
@@ -309,13 +313,6 @@ async function submitModel() {
   if (f.supports_image_gen && !f.logical_model_id) {
     warning('生图模型必须关联逻辑模型')
     return
-  }
-  if (f.supports_image_gen) {
-    const missing = modelEffectiveResolutions.value.filter((r) => typeof f.costPricing[r] !== 'number')
-    if (missing.length > 0) {
-      warning(`成本价未覆盖分辨率：${missing.join(' / ')}（生图渠道成本价必填）`)
-      return
-    }
   }
   modelSubmitting.value = true
   try {
@@ -609,11 +606,37 @@ async function saveDefaultVision(value: string) {
 const allLogicalModels = ref<LogicalModelRow[]>([])
 const renamingId = ref<number | null>(null)
 const renamingValue = ref('')
+const deletingLogicalId = ref<number | null>(null)
+const savedSalePricing = new Map<number, string>()
+const salePricingSaves = new Map<number, Promise<void>>()
+
+async function deleteLogicalModel(row: LogicalModelRow) {
+  if (deletingLogicalId.value !== null) return
+  try {
+    await confirmDanger({
+      title: '删除逻辑模型',
+      message: `确定删除逻辑模型「${row.name}」吗？删除后将从模型列表移除，历史任务记录保留。`,
+      confirmText: '删除',
+    })
+  } catch { return }
+  deletingLogicalId.value = row.id
+  try {
+    await aiConfigApi.deleteLogicalModel(row.id)
+    if (renamingId.value === row.id) renamingId.value = null
+    success('逻辑模型已删除')
+    await loadAllLogicalModels()
+  } catch (e) {
+    error(e, '删除逻辑模型失败')
+  } finally {
+    deletingLogicalId.value = null
+  }
+}
 
 async function loadAllLogicalModels() {
   try {
     const res = await aiConfigApi.listLogicalModels()
     allLogicalModels.value = (res.data.data || []).map((row) => ({ ...row, salePricing: row.salePricing ?? {} }))
+    for (const row of allLogicalModels.value) savedSalePricing.set(row.id, JSON.stringify(row.salePricing))
     logicalModels.value = allLogicalModels.value.filter((l) => l.kind === 'image' && l.status === 'active')
   } catch { /* ignore */ }
 }
@@ -645,20 +668,32 @@ function setSalePrice(row: LogicalModelRow, resolution: string, value: number | 
 }
 
 async function saveSalePricing(row: LogicalModelRow) {
+  const pending = salePricingSaves.get(row.id)
+  if (pending) {
+    await pending
+    return saveSalePricing(row)
+  }
   const resolutions = row.defaultParams.resolutions ?? []
-  const pricing = row.salePricing ?? {}
-  const missing = resolutions.filter((resolution) => typeof pricing[resolution] !== 'number')
+  const pricing = Object.fromEntries(resolutions.map((resolution) => [resolution, row.salePricing?.[resolution]]))
+  const previous = JSON.parse(savedSalePricing.get(row.id) ?? '{}')
+  if (resolutions.every((resolution) => pricing[resolution] === previous[resolution])) return
+  const missing = resolutions.filter((resolution) => typeof pricing[resolution] !== 'number' || !Number.isFinite(pricing[resolution]) || pricing[resolution]! < 0)
   if (missing.length > 0) {
     warning(`售卖价未覆盖分辨率：${missing.join(' / ')}`)
     return
   }
-  try {
-    await aiConfigApi.updateLogicalModel(row.id, { sale_pricing: pricing })
-    success('统一售卖价已更新')
-    await loadAllLogicalModels()
-  } catch (e) {
-    error(e, '售卖价保存失败')
-  }
+  const snapshot = JSON.stringify(pricing)
+  const save = (async () => {
+    try {
+      await aiConfigApi.updateLogicalModel(row.id, { sale_pricing: pricing as Record<string, number> })
+      savedSalePricing.set(row.id, snapshot)
+      success('统一售卖价已更新')
+    } catch (e) {
+      error(e, '售卖价保存失败')
+    }
+  })()
+  salePricingSaves.set(row.id, save)
+  try { await save } finally { salePricingSaves.delete(row.id) }
 }
 
 function logicalCapabilitySummary(row: LogicalModelRow): string {
@@ -874,14 +909,15 @@ onMounted(() => {
 <template>
   <PageLayout>
     <template #header>
-      <div class="min-w-0">
-        <h2>配置</h2>
-        <p class="text-muted-foreground mt-1 text-sm">渠道接入 · 模型能力与成本 · Key 池与路由 · 图片存储</p>
+      <div class="flex min-w-0 items-center gap-1">
+        <h2>模型配置</h2>
+        <ModelFieldHelp label="模型配置">渠道接入 · 模型能力与成本 · Key 池与路由 · 图片存储</ModelFieldHelp>
       </div>
     </template>
     <template #extra>
-      <div class="flex items-center gap-2" title="业务侧 AI 识别共用出口，如成套生图第一步的服装风格/季节识别">
+      <div class="flex items-center gap-2">
         <span class="text-muted-foreground shrink-0 text-sm">默认识图模型</span>
+        <ModelFieldHelp label="默认识图模型">业务侧 AI 识别共用出口，如成套生图第一步的服装风格和季节识别。</ModelFieldHelp>
         <Select
           :model-value="defaultVisionValue"
           :disabled="defaultVisionSaving"
@@ -911,15 +947,18 @@ onMounted(() => {
 
     <Tabs v-model="activeTab">
       <TabsList>
-        <TabsTrigger value="providers">服务商与模型</TabsTrigger>
         <TabsTrigger value="logical">逻辑模型</TabsTrigger>
+        <TabsTrigger value="providers">服务商与模型</TabsTrigger>
         <TabsTrigger value="storage">存储</TabsTrigger>
       </TabsList>
 
       <!-- ═══ Tab 1：服务商与模型（渠道 / 渠道模型 / Key / 调试调用）═══ -->
       <TabsContent value="providers">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p class="text-muted-foreground min-w-0 flex-1 text-sm">管理平台渠道、渠道模型成本与 Key。每个渠道只使用优先级最高的启用 Key；调用失败后直接切换到下一渠道。</p>
+          <div class="flex items-center gap-1">
+            <span class="text-sm font-semibold">渠道管理</span>
+            <ModelFieldHelp label="渠道管理">管理平台渠道、渠道模型成本与 Key。每个渠道只使用优先级最高的启用 Key；调用失败后直接切换到下一渠道。</ModelFieldHelp>
+          </div>
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-muted-foreground text-xs">{{ providers.length }} 个渠道</span>
             <Button @click="openProviderCreate"><Plus />新增服务商</Button>
@@ -956,8 +995,8 @@ onMounted(() => {
               <div class="text-muted-foreground mt-1.5 flex justify-between gap-2 text-xs">
                 <span>Keys {{ p.keys.length }} · {{ p.models.length }} 模型</span>
                 <span v-if="p.has_active_key" class="font-mono">{{ p.first_key_hint }}</span>
-                <span v-else class="text-destructive font-mono" title="该渠道所有 Key 已停用或耗尽，其下模型实际不可用">
-                  无可用 Key
+                <span v-else class="text-destructive flex items-center gap-1 font-mono">
+                  无可用 Key <ModelFieldHelp :label="`${p.name} Key 状态`">该渠道所有 Key 已停用或耗尽，其下模型实际不可用。</ModelFieldHelp>
                 </span>
               </div>
             </div>
@@ -966,7 +1005,7 @@ onMounted(() => {
               <Skeleton class="h-20 w-full" />
             </div>
             <div v-else-if="!providers.length" class="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-              还没有服务商，点击右上角「新增服务商」开始配置。
+              暂无服务商 <ModelFieldHelp label="新增服务商">点击右上角“新增服务商”开始配置。</ModelFieldHelp>
             </div>
           </aside>
 
@@ -976,6 +1015,7 @@ onMounted(() => {
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                   <h3 class="text-lg font-semibold">{{ selected.name }}</h3>
+                  <ModelFieldHelp v-if="selected.remark" label="服务商备注">{{ selected.remark }}</ModelFieldHelp>
                   <Badge variant="outline">{{ selected.adapter_label }}</Badge>
                   <Badge :variant="selected.status === 'active' ? 'success' : 'destructive'">
                     {{ selected.status === 'active' ? '已启用' : '已停用' }}
@@ -994,7 +1034,6 @@ onMounted(() => {
                 <Button variant="destructive" @click="deleteProvider(selected)"><Trash2 />删除</Button>
               </div>
             </div>
-            <p v-if="selected.remark" class="text-muted-foreground mt-2 text-sm">{{ selected.remark }}</p>
 
             <Separator class="my-3" />
 
@@ -1008,7 +1047,7 @@ onMounted(() => {
               <!-- Tab 1：模型管理 -->
               <TabsContent value="models">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <span class="text-muted-foreground min-w-0 flex-1 text-xs">模型归属于该服务商；支持生图的模型必定支持识图。</span>
+                  <ModelFieldHelp label="模型管理">模型归属于该服务商；支持生图的模型必定支持识图。</ModelFieldHelp>
                   <Button size="sm" @click="openModelCreate"><Plus />新增模型</Button>
                 </div>
                 <div class="overflow-auto rounded-lg border">
@@ -1060,7 +1099,10 @@ onMounted(() => {
                             @update:model-value="(v: boolean) => toggleModelStatus(row, v)"
                           />
                         </TableCell>
-                        <TableCell class="max-w-36 truncate" :title="row.remark">{{ row.remark || '—' }}</TableCell>
+                        <TableCell>
+                          <ModelFieldHelp v-if="row.remark" :label="`${row.model_id} 备注`">{{ row.remark }}</ModelFieldHelp>
+                          <span v-else class="text-muted-foreground/60">—</span>
+                        </TableCell>
                         <TableCell class="text-center">
                           <div class="flex items-center justify-center gap-1">
                             <Button variant="ghost" size="sm"  @click="openModelEdit(row)"><Pencil />编辑</Button>
@@ -1079,7 +1121,7 @@ onMounted(() => {
               <!-- Tab 2：Key 池管理 -->
               <TabsContent value="keys">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <span class="text-muted-foreground min-w-0 flex-1 text-xs">Key 明文存储、可查看复制；调用按优先级（小者优先）取第一个可用 Key，上游欠费自动切换到下一个。</span>
+                  <ModelFieldHelp label="Key 管理">Key 明文存储、可查看复制；调用按优先级（小者优先）取第一个可用 Key，上游欠费自动切换到下一个。</ModelFieldHelp>
                   <Button size="sm" @click="openKeyCreate"><Key />新增 Key</Button>
                 </div>
                 <div class="overflow-auto rounded-lg border">
@@ -1105,11 +1147,10 @@ onMounted(() => {
                               @click="copy(row.key, { successMsg: 'Key 已复制' })"
                             ><Copy />复制</Button>
                           </div>
-                          <code
-                            v-else
-                            class="font-mono text-sm"
-                            title="历史加密数据无法读取：编辑该 Key 重新保存一次即可查看与复制"
-                          >{{ row.key_hint || '—' }}（不可读）</code>
+                          <div v-else class="flex items-center gap-1">
+                            <code class="font-mono text-sm">{{ row.key_hint || '—' }}（不可读）</code>
+                            <ModelFieldHelp label="Key 读取状态">历史加密数据无法读取：编辑该 Key 重新保存一次即可查看与复制。</ModelFieldHelp>
+                          </div>
                         </TableCell>
                         <TableCell class="text-center">
                           <Badge variant="outline">{{ row.priority }}</Badge>
@@ -1120,11 +1161,10 @@ onMounted(() => {
                             :model-value="row.status === 'active'"
                             @update:model-value="(v: boolean) => toggleKeyStatus(row, v)"
                           />
-                          <Badge
-                            v-else
-                            variant="destructive"
-                            :title="`耗尽时间：${row.exhausted_at || '—'}（上游判定欠费/额度耗尽，已自动停用轮换）`"
-                          >已耗尽</Badge>
+                          <div v-else class="flex items-center justify-center gap-1">
+                            <Badge variant="destructive">已耗尽</Badge>
+                            <ModelFieldHelp label="Key 耗尽状态">耗尽时间：{{ row.exhausted_at || '—' }}。上游判定欠费或额度耗尽，已自动停用轮换。</ModelFieldHelp>
+                          </div>
                         </TableCell>
                         <TableCell>
                           <template v-if="row.last_checked_at">
@@ -1196,7 +1236,10 @@ onMounted(() => {
                     />
                   </div>
                   <div class="grid gap-1.5">
-                    <Label>图片</Label>
+                    <div class="flex items-center gap-1">
+                      <Label>图片</Label>
+                      <ModelFieldHelp label="调试图片">{{ debugModelRow && !debugModelRow.supports_vision ? '所选模型不支持识图' : '仅支持识图的模型可上传图片' }}</ModelFieldHelp>
+                    </div>
                     <div class="flex flex-wrap items-center gap-2.5">
                       <DsFileInput
                         ref="debugFileInput"
@@ -1216,17 +1259,14 @@ onMounted(() => {
                         <Button variant="ghost" size="sm"  @click="debugImage = null">移除</Button>
                       </template>
                     </div>
-                    <p v-if="debugModelRow && !debugModelRow.supports_vision" class="text-muted-foreground/60 text-xs">
-                      所选模型不支持识图
-                    </p>
-                    <p v-else class="text-muted-foreground text-xs">仅「支持识图」的模型可上传图片</p>
                   </div>
-                  <div>
+                  <div class="flex items-center gap-1">
                     <Button :disabled="debugCalling || !debugModel" @click="runDebug">
                       <LoaderCircle v-if="debugCalling" class="animate-spin" />
                       <MessageCircle v-else />
-                      调用（走第一个可用 Key）
+                      调用
                     </Button>
+                    <ModelFieldHelp label="调试调用">使用当前渠道的第一个可用 Key。</ModelFieldHelp>
                   </div>
 
                   <Alert v-if="debugError" variant="destructive">
@@ -1257,7 +1297,7 @@ onMounted(() => {
 
           <section v-else-if="!loading" class="min-w-0 flex-1 rounded-lg border bg-card">
             <div class="flex h-full min-h-80 items-center justify-center">
-              <UiEmptyState title="选择左侧服务商查看详情，或新增一个服务商" />
+              <div class="flex items-center justify-center gap-1"><UiEmptyState title="未选择服务商" /><ModelFieldHelp label="服务商详情">选择左侧服务商查看详情，或新增一个服务商。</ModelFieldHelp></div>
             </div>
           </section>
         </div>
@@ -1268,7 +1308,7 @@ onMounted(() => {
         <section class="rounded-lg border bg-card p-4">
           <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3 class="text-sm font-semibold">逻辑模型</h3>
-            <span class="text-muted-foreground min-w-0 flex-1 text-xs">标准模型能力由平台代码定义；管理员维护显示名和前台统一售卖价。</span>
+            <ModelFieldHelp label="逻辑模型">标准模型能力由平台代码定义；管理员维护显示名和前台统一售卖价。</ModelFieldHelp>
           </div>
           <!-- 滚动盒必须是 Table 自带的 table-container：外层 div 滚动时 sticky 表头会被内层 overflow-x-auto 容器吃掉（同 MyQuotaPage） -->
           <div class="overflow-hidden rounded-lg border ">
@@ -1281,7 +1321,7 @@ onMounted(() => {
                   <TableHead>能力定义</TableHead>
                   <TableHead class="min-w-80">统一售卖价（积分/张）</TableHead>
                   <TableHead class="w-28 text-center">关联渠道模型</TableHead>
-                  <TableHead class="w-24 text-center">操作</TableHead>
+                  <TableHead class="w-40 text-center">操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1305,7 +1345,7 @@ onMounted(() => {
                       {{ row.kind === 'image' ? '生图' : '文字' }}
                     </Badge>
                   </TableCell>
-                  <TableCell class="max-w-64 truncate" :title="logicalCapabilitySummary(row)">{{ logicalCapabilitySummary(row) }}</TableCell>
+                  <TableCell><ModelFieldHelp :label="`${row.name} 能力定义`">{{ logicalCapabilitySummary(row) }}</ModelFieldHelp></TableCell>
                   <TableCell>
                     <div v-if="row.kind === 'image'" class="flex w-full flex-col gap-1.5">
                       <div v-for="resolution in (row.defaultParams.resolutions || [])" :key="resolution" class="flex flex-wrap items-center gap-2.5">
@@ -1313,7 +1353,7 @@ onMounted(() => {
                           {{ resolution }}
                           <Tooltip>
                             <TooltipTrigger as-child>
-                              <CircleHelp class="text-muted-foreground hover:text-primary size-3.5 cursor-help" />
+                              <button type="button" :aria-label="`${row.name} ${resolution} 渠道成本说明`" class="text-muted-foreground hover:text-primary focus-visible:ring-ring inline-flex size-5 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2"><CircleHelp class="size-3.5" /></button>
                             </TooltipTrigger>
                             <TooltipContent side="top" class="max-w-90">
                               <div class="cost-tip">
@@ -1334,7 +1374,7 @@ onMounted(() => {
                             </TooltipContent>
                           </Tooltip>
                         </span>
-                        <div class="w-32 shrink-0">
+                        <div class="w-32 shrink-0" @focusout="saveSalePricing(row)">
                           <UiNumberInput
                             :model-value="row.salePricing?.[resolution]"
                             :min="0" :step="0.01" :precision="2"
@@ -1342,16 +1382,20 @@ onMounted(() => {
                           />
                         </div>
                       </div>
-                      <Button size="sm" variant="outline" class="mt-2 w-fit" @click="saveSalePricing(row)">保存售价</Button>
                     </div>
                     <span v-else class="text-muted-foreground/60">—</span>
                   </TableCell>
                   <TableCell class="text-center">{{ row.modelCount }}</TableCell>
                   <TableCell class="text-center">
-                    <Button v-if="row.kind === 'image'" variant="ghost" size="sm"  @click="openRouteEditor(row)">
-                      <Pencil />编辑
-                    </Button>
-                    <span v-else class="text-muted-foreground/60">—</span>
+                    <div class="flex items-center justify-center gap-1">
+                      <Button v-if="row.kind === 'image'" variant="ghost" size="sm" @click="openRouteEditor(row)">
+                        <Pencil />编辑
+                      </Button>
+                      <Button variant="ghost" size="sm" class="text-destructive hover:text-destructive" :disabled="deletingLogicalId !== null" :aria-label="`删除逻辑模型 ${row.name}`" @click="deleteLogicalModel(row)">
+                        <LoaderCircle v-if="deletingLogicalId === row.id" class="animate-spin" />
+                        <Trash2 v-else />删除
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
                 <TableEmpty v-if="!allLogicalModels.length" :colspan="7">
@@ -1368,7 +1412,7 @@ onMounted(() => {
         <section class="w-full max-w-160 rounded-lg border bg-card p-4">
           <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3 class="text-sm font-semibold">图片存储模式</h3>
-            <span class="text-muted-foreground min-w-0 flex-1 text-xs">参考图、结果图与素材库存放位置。配置仅存数据库（不入代码仓库），切换后立即生效、无需重启。</span>
+            <ModelFieldHelp label="图片存储模式">参考图、结果图与素材库存放位置。配置仅存数据库，切换后立即生效、无需重启。</ModelFieldHelp>
           </div>
 
           <div v-if="storageLoading" class="flex flex-col gap-3">
@@ -1376,6 +1420,7 @@ onMounted(() => {
             <Skeleton class="h-20 w-full" />
           </div>
           <template v-else>
+          <div class="mb-4 flex items-center gap-1">
           <ToggleGroup
             type="single" variant="outline"
             :model-value="storageForm.mode"
@@ -1384,37 +1429,34 @@ onMounted(() => {
             <ToggleGroupItem value="direct">直接传（默认）</ToggleGroupItem>
             <ToggleGroupItem value="oss">阿里云 OSS</ToggleGroupItem>
           </ToggleGroup>
-          <p class="text-muted-foreground mt-2 mb-4 text-xs leading-[1.7]">
+          <ModelFieldHelp label="当前存储方式">
             {{ storageForm.mode === 'direct'
               ? '图片保存在本机磁盘（server/data/uploads/），由本站 /api/files/ 提供访问；参考图提交时直传 AI 渠道（ToAPIs 走官方上传接口，OpenAI 兼容/火山走 base64）。无需任何云存储与 CORS 配置，适合自部署与开源开箱即用。'
               : '浏览器直传 OSS bucket（需 bucket 允许跨域 POST），结果图经转存 Worker 流式入桶。适合已有阿里云 OSS 的部署，图片走 CDN 公网分发。' }}
-          </p>
+          </ModelFieldHelp>
+          </div>
 
           <template v-if="storageForm.mode === 'oss'">
             <div class="mb-4 grid gap-3.5 sm:grid-cols-2">
               <div class="grid gap-1">
-                <Label for="oss-endpoint" class="text-xs font-semibold">Endpoint</Label>
+                <div class="flex items-center gap-1"><Label for="oss-endpoint" class="text-xs font-semibold">Endpoint</Label><ModelFieldHelp label="OSS Endpoint">OSS 地域域名，不含 bucket 名。</ModelFieldHelp></div>
                 <Input id="oss-endpoint" v-model="storageForm.endpoint" placeholder="oss-cn-hangzhou.aliyuncs.com" maxlength="120" />
-                <span class="text-muted-foreground text-xs">OSS 地域域名，不含 bucket 名</span>
               </div>
               <div class="grid gap-1">
-                <Label for="oss-bucket" class="text-xs font-semibold">Bucket <span class="text-destructive">*</span></Label>
+                <div class="flex items-center gap-1"><Label for="oss-bucket" class="text-xs font-semibold">Bucket <span class="text-destructive">*</span></Label><ModelFieldHelp label="OSS Bucket">需开启公共读以直接展示图片 URL，并配置 CORS 允许 POST。</ModelFieldHelp></div>
                 <Input id="oss-bucket" v-model="storageForm.bucket" placeholder="your-bucket-name" maxlength="120" />
-                <span class="text-muted-foreground text-xs">需开启公共读（图片 URL 直接展示）并配置 CORS 允许 POST</span>
               </div>
               <div class="grid gap-1">
                 <Label for="oss-ak" class="text-xs font-semibold">AccessKey ID <span class="text-destructive">*</span></Label>
                 <Input id="oss-ak" v-model="storageForm.accessKeyId" maxlength="120" />
               </div>
               <div class="grid gap-1">
-                <Label for="oss-sk" class="text-xs font-semibold">AccessKey Secret <span class="text-destructive">*</span></Label>
+                <div class="flex items-center gap-1"><Label for="oss-sk" class="text-xs font-semibold">AccessKey Secret <span class="text-destructive">*</span></Label><ModelFieldHelp label="OSS AccessKey Secret">仅存本站数据库，不会写入代码仓库。</ModelFieldHelp></div>
                 <Input id="oss-sk" v-model="storageForm.accessKeySecret" type="password" maxlength="120" />
-                <span class="text-muted-foreground text-xs">仅存本站数据库，不会写入代码仓库</span>
               </div>
               <div class="grid gap-1 sm:col-span-2">
-                <Label for="oss-worker" class="text-xs font-semibold">结果转存 Worker URL</Label>
-                <Input id="oss-worker" v-model="storageForm.resultImportWorkerUrl" placeholder="选填；不配则结果转存改由服务端直接下载上传" maxlength="300" />
-                <span class="text-muted-foreground text-xs">流式转存函数（FC Worker）地址；直接传模式下不需要</span>
+                <div class="flex items-center gap-1"><Label for="oss-worker" class="text-xs font-semibold">结果转存 Worker URL</Label><ModelFieldHelp label="结果转存 Worker URL">选填，流式转存函数（FC Worker）地址；不配置则由服务端直接下载上传，直接传模式下不需要。</ModelFieldHelp></div>
+                <Input id="oss-worker" v-model="storageForm.resultImportWorkerUrl" placeholder="https://your-worker.example.com" maxlength="300" />
               </div>
             </div>
           </template>
@@ -1456,46 +1498,40 @@ onMounted(() => {
             <Input id="provider-name" v-model="providerForm.name" placeholder="如：火山引擎" maxlength="100" />
           </div>
           <div class="grid gap-1.5">
-            <Label for="provider-display-name">用户可见名</Label>
-            <Input id="provider-display-name" v-model="providerForm.display_name" placeholder="选填，如 TA；留空则向用户显示「名称」" maxlength="100" />
-            <div class="form-hint">模型下拉、计费说明等用户侧界面显示此名（用于隐藏真实渠道商）；管理后台始终显示真实名称。留空 = 显示「名称」。</div>
+            <div class="flex items-center gap-1"><Label for="provider-display-name">用户可见名</Label><ModelFieldHelp label="用户可见名">选填，模型下拉、计费说明等用户侧界面显示此名，用于隐藏真实渠道商；管理后台始终显示真实名称。留空时显示“名称”。</ModelFieldHelp></div>
+            <Input id="provider-display-name" v-model="providerForm.display_name" placeholder="如 TA" maxlength="100" />
           </div>
           <div class="grid gap-1.5">
-            <Label for="provider-code">标识</Label>
+            <div class="flex items-center gap-1"><Label for="provider-code">标识</Label><ModelFieldHelp label="服务商标识">选填，留空自动生成；仅含小写字母、数字和中划线。用于任务记录溯源，不影响协议与调用；创建后不可改。</ModelFieldHelp></div>
             <Input
               id="provider-code"
-              v-model="providerForm.code" placeholder="选填，留空自动生成；小写字母/数字/中划线，如 volcengine"
+              v-model="providerForm.code" placeholder="如 volcengine"
               :disabled="!!providerEditing" maxlength="50"
             />
-            <div class="form-hint">机器用的唯一英文标识（任务记录溯源用），不影响协议与调用；创建后不可改。</div>
           </div>
           <div class="grid gap-1.5">
-            <Label for="provider-adapter">连接方式 <span class="text-destructive">*</span></Label>
+            <div class="flex items-center gap-1">
+              <Label for="provider-adapter">连接方式 <span class="text-destructive">*</span></Label>
+              <ModelFieldHelp label="连接方式">{{ adapters.find((a) => a.code === providerForm.adapter)?.description || '协议兼容 OpenAI 的服务商直接选“OpenAI 兼容生图”' }}</ModelFieldHelp>
+            </div>
             <Select v-model="providerForm.adapter">
               <SelectTrigger id="provider-adapter" class="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent class="max-w-120">
                 <SelectItem v-for="a in adapters" :key="a.code" :value="a.code">
-                  <div class="flex max-w-full items-center justify-between gap-3">
-                    <span class="shrink-0">{{ a.label }}</span>
-                    <span class="text-muted-foreground min-w-0 flex-1 truncate text-right text-xs">{{ a.description }}</span>
-                  </div>
+                  {{ a.label }}
                 </SelectItem>
               </SelectContent>
             </Select>
-            <div class="form-hint">
-              {{ adapters.find((a) => a.code === providerForm.adapter)?.description || '协议兼容 OpenAI 的服务商直接选「OpenAI 兼容生图」' }}
-            </div>
           </div>
           <div class="grid gap-1.5">
-            <Label for="provider-base-url">Base URL <span class="text-destructive">*</span></Label>
+            <div class="flex items-center gap-1"><Label for="provider-base-url">Base URL <span class="text-destructive">*</span></Label><ModelFieldHelp label="Base URL">填站点根地址即可，一般无需带 /v1，带 /v1 也能自动兼容。</ModelFieldHelp></div>
             <Input id="provider-base-url" v-model="providerForm.base_url" placeholder="https://your-api.example.com" />
-            <div class="form-hint">填站点根地址即可，一般无需带 /v1（带 /v1 也能自动兼容）。</div>
           </div>
           <div class="grid gap-1.5">
-            <Label for="provider-remark">备注</Label>
-            <Textarea id="provider-remark" v-model="providerForm.remark" :rows="2" placeholder="选填" />
+            <div class="flex items-center gap-1"><Label for="provider-remark">备注</Label><ModelFieldHelp label="服务商备注">选填，可记录服务商的补充说明。</ModelFieldHelp></div>
+            <Textarea id="provider-remark" v-model="providerForm.remark" :rows="2" />
           </div>
         </div>
         <DialogFooter>
@@ -1515,14 +1551,45 @@ onMounted(() => {
           <DialogTitle>{{ modelEditing ? '编辑模型' : '新增模型' }}</DialogTitle>
         </DialogHeader>
         <div v-if="modelDialog" class="flex max-h-[65vh] flex-col gap-4 overflow-y-auto pr-1">
-          <div class="grid gap-1.5">
-            <Label for="model-id">模型 ID <span class="text-destructive">*</span></Label>
-            <Input id="model-id" v-model="modelForm.model_id" placeholder="调用 API 时使用的模型名（渠道叫法），如 gpt-4o-image" />
-            <div class="form-hint">同一逻辑模型在不同渠道可不同名（渠道映射语义）</div>
+          <div v-if="modelForm.supports_image_gen" class="grid gap-1.5">
+            <div class="flex items-center gap-1">
+              <Label for="model-logical">逻辑模型 <span class="text-destructive">*</span></Label>
+              <ModelFieldHelp label="逻辑模型">
+                继承所选逻辑模型的能力定义。
+                <template v-if="modelLogical">
+                  模板能力：{{ modelLogical.defaultParams?.resolutions?.join(' / ') || '—' }}；
+                  宽高比 {{ modelLogicalRatios.length }} 种；
+                  参考图 ≤ {{ modelLogical.defaultParams?.maxReferenceImages ?? '—' }}。
+                </template>
+              </ModelFieldHelp>
+            </div>
+            <Select
+              :model-value="modelForm.logical_model_id === null ? undefined : String(modelForm.logical_model_id)"
+              @update:model-value="(v) => { modelForm.logical_model_id = Number(v) }"
+            >
+              <SelectTrigger id="model-logical" class="w-full">
+                <SelectValue placeholder="选择逻辑模型" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="lm in logicalModels" :key="lm.id" :value="String(lm.id)">
+                  {{ lm.name }}（{{ lm.code }}）
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div class="grid gap-1.5">
-            <Label for="model-display-name">显示名</Label>
-            <Input id="model-display-name" v-model="modelForm.display_name" placeholder="选填，默认取逻辑模型名" />
+            <div class="flex items-center gap-1">
+              <Label for="model-id">模型 ID <span class="text-destructive">*</span></Label>
+              <ModelFieldHelp label="模型 ID">调用 API 时使用的渠道模型名。同一逻辑模型在不同渠道可使用不同名称。</ModelFieldHelp>
+            </div>
+            <Input id="model-id" v-model="modelForm.model_id" placeholder="如 gpt-4o-image" />
+          </div>
+          <div class="grid gap-1.5">
+            <div class="flex items-center gap-1">
+              <Label for="model-display-name">显示名</Label>
+              <ModelFieldHelp label="显示名">选填，留空时使用逻辑模型名称。</ModelFieldHelp>
+            </div>
+            <Input id="model-display-name" v-model="modelForm.display_name" />
           </div>
 
           <Separator class="my-1" />
@@ -1536,11 +1603,12 @@ onMounted(() => {
               />
               支持识图
             </label>
-            <span v-if="modelForm.supports_image_gen" class="form-hint min-w-0 flex-1">生图模型必定支持识图，已自动勾选</span>
+            <ModelFieldHelp label="支持识图">支持上传图片作为输入。生图模型必定支持识图，启用生图后自动勾选。</ModelFieldHelp>
             <label class="flex cursor-pointer items-center gap-2 text-sm">
               <Checkbox :model-value="modelForm.supports_image_gen" @update:model-value="onGenChange" />
               支持生图
             </label>
+            <ModelFieldHelp label="支持生图">支持输出图片，启用后自动要求支持识图。</ModelFieldHelp>
             <label class="flex cursor-pointer items-center gap-2 text-sm">
               <Checkbox
                 :model-value="modelForm.supports_chat"
@@ -1548,36 +1616,17 @@ onMounted(() => {
               />
               支持文字
             </label>
-          </div>
-          <div class="form-hint">支持识图 = 支持上传图片作为输入；支持生图 = 支持输出图片（勾选后自动要求支持识图）；支持文字 = 支持文字调用（画布文字 AI 节点可选；不计积分）</div>
-
-          <div v-if="modelForm.supports_image_gen" class="grid gap-1.5">
-            <Label for="model-logical">逻辑模型 <span class="text-destructive">*</span></Label>
-            <Select
-              :model-value="modelForm.logical_model_id === null ? undefined : String(modelForm.logical_model_id)"
-              @update:model-value="(v) => { modelForm.logical_model_id = Number(v) }"
-            >
-              <SelectTrigger id="model-logical" class="w-full">
-                <SelectValue placeholder="选择逻辑模型（继承能力定义）" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="lm in logicalModels" :key="lm.id" :value="String(lm.id)">
-                  {{ lm.name }}（{{ lm.code }}）
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <div v-if="modelLogical" class="form-hint">
-              模板能力：{{ modelLogical.defaultParams?.resolutions?.join(' / ') || '—' }}；
-              宽高比 {{ (modelLogical.defaultParams?.aspectRatios?.length ?? 0) }} 种；
-              参考图 ≤ {{ modelLogical.defaultParams?.maxReferenceImages ?? '—' }}
-            </div>
+            <ModelFieldHelp label="支持文字">支持文字调用，可用于画布文字 AI 节点，不计积分。</ModelFieldHelp>
           </div>
 
           <div v-if="modelForm.supports_image_gen && modelLogical" class="grid gap-1.5">
-            <Label>能力覆盖</Label>
+            <div class="flex items-center gap-1">
+              <Label>能力覆盖</Label>
+              <ModelFieldHelp label="能力覆盖">覆盖只允许收窄，不能超出逻辑模型能力；生效能力即时反映在成本价分辨率中。</ModelFieldHelp>
+            </div>
             <div class="w-full rounded-lg border border-dashed p-2.5">
               <div class="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-2 last:mb-0">
-                <span class="text-muted-foreground w-36 shrink-0 text-xs">分辨率（不勾=全部继承）</span>
+                <span class="text-muted-foreground flex w-36 shrink-0 items-center gap-1 text-xs">分辨率 <ModelFieldHelp label="分辨率">不勾选时全部继承逻辑模型的分辨率。</ModelFieldHelp></span>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <label
                     v-for="r in (modelLogical.defaultParams?.resolutions || [])"
@@ -1594,7 +1643,7 @@ onMounted(() => {
               </div>
               <!-- TODO(multiple-select): 原 EP Select 多选（multiple + collapse-tags）无对应物，改为 Popover + Checkbox 列表（值仍为字符串数组，语义等价） -->
               <div class="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-2 last:mb-0">
-                <span class="text-muted-foreground w-36 shrink-0 text-xs">宽高比（不勾=全部继承）</span>
+                <span class="text-muted-foreground flex w-36 shrink-0 items-center gap-1 text-xs">宽高比 <ModelFieldHelp label="宽高比">不勾选时全部继承逻辑模型的宽高比。</ModelFieldHelp></span>
                 <Popover>
                   <PopoverTrigger as-child>
                     <Button
@@ -1623,7 +1672,7 @@ onMounted(() => {
                 </Popover>
               </div>
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-2 last:mb-0">
-                <span class="text-muted-foreground w-36 shrink-0 text-xs">上限收窄（选填）</span>
+                <span class="text-muted-foreground flex w-36 shrink-0 items-center gap-1 text-xs">上限收窄 <ModelFieldHelp label="上限收窄">选填，留空时继承逻辑模型的参考图和提示词上限。</ModelFieldHelp></span>
                 <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
                   参考图 ≤
                   <div class="w-32 shrink-0">
@@ -1643,12 +1692,14 @@ onMounted(() => {
                   </div>
                 </div>
               </div>
-              <div class="form-hint mt-1">覆盖只允许收窄（不能超出逻辑模型能力）；生效能力即时反映在定价行</div>
             </div>
           </div>
 
           <div v-if="modelForm.supports_image_gen && modelLogical" class="grid gap-1.5">
-            <Label>成本价 <span class="text-destructive">*</span></Label>
+            <div class="flex items-center gap-1">
+              <Label>成本价（选填）</Label>
+              <ModelFieldHelp label="成本价">可全部留空或仅填写部分分辨率。成本价用于诊断记录，不影响渠道路由顺序或用户售价。</ModelFieldHelp>
+            </div>
             <div class="w-full rounded-lg border border-dashed p-2.5">
               <div v-for="r in modelEffectiveResolutions" :key="r" class="mb-1.5 flex flex-wrap items-center gap-2.5 last:mb-0">
                 <span class="w-15 font-semibold">{{ r }}</span>
@@ -1656,20 +1707,23 @@ onMounted(() => {
                   <UiNumberInput
                     :model-value="modelForm.costPricing[r]"
                     :min="0" :step="0.01" :precision="2"
-                    @update:model-value="(v) => modelForm.costPricing[r] = v as number"
+                    @update:model-value="(v) => { if (v == null) delete modelForm.costPricing[r]; else modelForm.costPricing[r] = v }"
                   />
                 </div>
                 <span class="text-muted-foreground text-xs">元 / 张</span>
               </div>
-              <div v-if="modelEffectiveResolutions.length === 0" class="form-hint">生效能力为空（覆盖过度收窄），请调整</div>
+              <div v-if="modelEffectiveResolutions.length === 0" class="flex items-center gap-1 text-sm">暂无可用分辨率 <ModelFieldHelp label="可用分辨率">生效能力为空，能力覆盖过度收窄，请调整。</ModelFieldHelp></div>
             </div>
           </div>
 
           <Separator class="my-1" />
 
           <div class="grid gap-1.5">
-            <Label for="model-remark">备注</Label>
-            <Textarea id="model-remark" v-model="modelForm.remark" :rows="2" placeholder="选填" />
+            <div class="flex items-center gap-1">
+              <Label for="model-remark">备注</Label>
+              <ModelFieldHelp label="备注">选填，可记录渠道模型的补充说明。</ModelFieldHelp>
+            </div>
+            <Textarea id="model-remark" v-model="modelForm.remark" :rows="2" />
           </div>
         </div>
         <DialogFooter>
@@ -1692,9 +1746,8 @@ onMounted(() => {
           <div class="route-editor-intro">
             <div>
               <strong>{{ routeEditing?.code }}</strong>
-              <span>开启“参与路由”的渠道才会按下方顺序尝试；成本价只用于诊断，不参与排序。</span>
+              <ModelFieldHelp label="渠道路由顺序">开启“参与路由”的渠道才会按下方顺序尝试；成本价只用于诊断，不参与排序。全分辨率共用同一路由顺序。</ModelFieldHelp>
             </div>
-            <Badge variant="secondary">全分辨率共用</Badge>
           </div>
 
           <div v-if="routeDraft.length" class="route-list" role="list" aria-label="渠道优先路由顺序">
@@ -1717,7 +1770,6 @@ onMounted(() => {
                 type="button"
                 class="route-drag-handle"
                 :aria-label="`拖动调整 ${route.providerName} 的顺序`"
-                title="按住拖动调整顺序"
               >
                 <GripVertical class="size-4" />
               </Button>
@@ -1782,13 +1834,13 @@ onMounted(() => {
             <Input id="key-name" v-model="keyForm.name" placeholder="如：生产 Key A / 备用-充值卡B" maxlength="100" />
           </div>
           <div class="grid gap-1.5">
-            <Label for="key-value">{{ keyEditing ? '新 Key' : 'API Key' }}<span v-if="!keyEditing" class="text-destructive"> *</span></Label>
+            <div class="flex items-center gap-1"><Label for="key-value">{{ keyEditing ? '新 Key' : 'API Key' }}<span v-if="!keyEditing" class="text-destructive"> *</span></Label><ModelFieldHelp label="API Key">{{ keyEditing ? '留空表示不修改 Key 内容。' : '填写服务商提供的 API Key。' }}</ModelFieldHelp></div>
             <div class="relative">
               <Input
                 id="key-value"
                 v-model="keyForm.key"
                 :type="showKeyInput ? 'text' : 'password'"
-                :placeholder="keyEditing ? '留空表示不修改 Key 内容' : 'ark-... / sk-...'"
+                placeholder="ark-... / sk-..."
 
               />
               <Button variant="ghost"
@@ -1803,7 +1855,7 @@ onMounted(() => {
             </div>
           </div>
           <div class="grid gap-1.5">
-            <Label>优先级 <span class="text-destructive">*</span></Label>
+            <div class="flex items-center gap-1"><Label>优先级 <span class="text-destructive">*</span></Label><ModelFieldHelp label="Key 优先级">{{ keyEditing?.status === 'exhausted' ? '已耗尽的 Key 不能修改优先级，请先重新启用或删除。' : '正整数，数字越小越先用；同优先级按录入先后排序。' }}</ModelFieldHelp></div>
             <div class="w-40">
               <UiNumberInput
                 :model-value="keyForm.priority ?? undefined"
@@ -1812,8 +1864,6 @@ onMounted(() => {
                 @update:model-value="(v) => keyForm.priority = v ?? null"
               />
             </div>
-            <div v-if="keyEditing?.status === 'exhausted'" class="form-hint">已耗尽的 Key 不能修改优先级，请先重新启用或删除</div>
-            <div v-else class="form-hint">正整数，数字越小越先用；同优先级按录入先后排序</div>
           </div>
         </div>
         <DialogFooter>
@@ -1829,12 +1879,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.form-hint {
-  font-size: var(--ds-font-small);
-  color: var(--muted-foreground);
-  line-height: 1.6;
-}
-
 /* ── 逻辑模型渠道优先路由 ── */
 .route-editor-intro {
   display: flex;

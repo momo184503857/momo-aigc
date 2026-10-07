@@ -3,13 +3,14 @@ import { onActivated, ref } from 'vue'
 import { ArrowRight } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import { DsScrollPage as PageLayout, DsToolCard, Badge, Button } from '@/components/design-system'
-import { toolboxTools } from '@/configs/toolbox'
+import { toolboxTools, imageCorrectionTool } from '@/configs/toolbox'
 import { toolboxApi } from '@/services/toolboxApi'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const router = useRouter()
 const { error } = useUiFeedback()
 const images = ref<Record<string, string>>({})
-const tools = [...toolboxTools.map(tool => ({ ...tool, disabled: false })), { id: 'placeholder-1', title: '敬请期待', description: '更多 AI 工具正在开发中，即将上线……', disabled: true }]
+const redPreviewUrl = `${import.meta.env.BASE_URL}image-tools/remove-red-preview.svg`
+const tools = [{ ...imageCorrectionTool, disabled: false }, ...toolboxTools.map(tool => ({ ...tool, disabled: false })), { id: 'placeholder-1', title: '敬请期待', description: '更多 AI 工具正在开发中，即将上线……', disabled: true }]
 onActivated(async () => {
   try { images.value = await toolboxApi.images() }
   catch { error('工具介绍图加载失败，请稍后重试') }
@@ -36,7 +37,9 @@ onActivated(async () => {
     <section class="content-max" aria-label="批量工具">
       <ul class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <li v-for="tool in tools" :key="tool.id" class="min-w-0">
-          <DsToolCard :title="tool.title" :description="tool.description" :image-url="images[tool.id]" :disabled="tool.disabled" @enter="router.push(`/toolbox/${tool.id}`)" />
+          <DsToolCard :title="tool.title" :description="tool.description" :image-url="images[tool.id]" :disabled="tool.disabled" @enter="router.push(`/toolbox/${tool.id}`)">
+            <template v-if="tool.id === 'remove-red'" #media><img :src="redPreviewUrl" alt="图片去红效果示意" class="size-full object-cover" /></template>
+          </DsToolCard>
         </li>
       </ul>
     </section>

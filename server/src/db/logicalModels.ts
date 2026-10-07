@@ -5,7 +5,7 @@ import { db } from './index.js'
  *
  * code / 类型 / 能力定义 / 状态均以本清单为准，管理员仅可修改显示名（DB name 列）。
  * 启动时 syncCanonicalLogicalModels() 幂等同步进 ai_logical_models：
- *   - 清单内的行：按 code upsert（能力/类型/状态以代码为准，显示名与备注不动）；
+ *   - 清单内的行：按 code upsert（能力/类型/状态以代码为准，显示名与备注不动）；已删除的行不恢复；
  *   - 清单外且无渠道模型关联的行：清除（历史验收/试错残留）；
  *   - 清单外但仍被渠道模型引用的行：保留（避免破坏关联），但不再可管理。
  * 新增/调整逻辑模型 = 修改本清单后重启服务。
@@ -20,6 +20,8 @@ export interface LogicalModelSeed {
   name: string
   kind: 'image' | 'text'
   default_params: Record<string, unknown>
+  /** 初始售卖价，单位为积分（1 积分 = ¥1）；后续由管理员维护。 */
+  sale_pricing?: Record<string, number>
   /** 缺省 active；置 disabled 后启动同步会把库内状态一并禁用（用户端目录不再展示） */
   status?: 'active' | 'disabled'
 }
@@ -80,11 +82,35 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
     name: 'banana 2',
     kind: 'image',
     default_params: {
-      resolutions: ['512', '1K', '2K', '4K'],
+      resolutions: ['1K', '2K', '4K'],
       aspectRatios: ASPECTS_14,
       maxReferenceImages: 14,
       maxPromptChars: 32000,
     },
+  },
+  {
+    code: 'gemini-nano-banana-2.1',
+    name: 'banana 2.1',
+    kind: 'image',
+    default_params: {
+      resolutions: ['1K', '2K', '4K'],
+      aspectRatios: ASPECTS_14,
+      maxReferenceImages: 14,
+      maxPromptChars: 32000,
+    },
+    sale_pricing: { '1K': 0.15, '2K': 0.2, '4K': 0.25 },
+  },
+  {
+    code: 'gemini-nano-banana-2.1-vip',
+    name: 'banana 2.1 vip',
+    kind: 'image',
+    default_params: {
+      resolutions: ['1K', '2K', '4K'],
+      aspectRatios: ASPECTS_14,
+      maxReferenceImages: 14,
+      maxPromptChars: 32000,
+    },
+    sale_pricing: { '1K': 0.2, '2K': 0.3, '4K': 0.4 },
   },
   {
     code: 'gemini-2.5-flash-image-preview',
@@ -114,11 +140,14 @@ export function syncCanonicalLogicalModels(): void {
       default_params = excluded.default_params,
       status = excluded.status,
       updated_at = CURRENT_TIMESTAMP
+    WHERE ai_logical_models.deleted_at IS NULL
   `)
   const prune = db.prepare(`
     DELETE FROM ai_logical_models
     WHERE code NOT IN (${codes.map(() => '?').join(', ')})
+      AND deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM ai_models m WHERE m.logical_model_id = ai_logical_models.id)
+      AND NOT EXISTS (SELECT 1 FROM generation_tasks t WHERE t.logical_model_id = ai_logical_models.id)
   `)
   db.transaction(() => {
     for (const m of CANONICAL_LOGICAL_MODELS) {
@@ -128,4 +157,18 @@ export function syncCanonicalLogicalModels(): void {
   })()
   const total = (db.prepare(`SELECT COUNT(*) AS c FROM ai_logical_models`).get() as any).c
   console.log(`[DB] Canonical logical models synced: ${CANONICAL_LOGICAL_MODELS.length} defined, ${total} rows in table`)
+}
+
+/** 金额迁移完成后初始化售价，避免冷启动时被旧积分汇率换算；不覆盖管理员配置。 */
+export function seedCanonicalLogicalModelPricing(): void {
+  const update = db.prepare(`
+    UPDATE ai_logical_models
+    SET sale_pricing = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE code = ? AND sale_pricing IS NULL AND deleted_at IS NULL
+  `)
+  db.transaction(() => {
+    for (const m of CANONICAL_LOGICAL_MODELS) {
+      if (m.sale_pricing) update.run(JSON.stringify(m.sale_pricing), m.code)
+    }
+  })()
 }

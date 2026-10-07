@@ -303,7 +303,7 @@ function validateModelBody(body: any, forCreate: boolean): { values: any; error?
       logicalId = null
     } else {
       const lm = db.prepare(`SELECT * FROM ai_logical_models WHERE id = ?`).get(logical_model_id) as any
-      if (!lm) return { values: null, error: '逻辑模型不存在' }
+      if (!lm || lm.deleted_at) return { values: null, error: '逻辑模型不存在或已删除' }
       logicalId = lm.id
     }
   }
@@ -318,7 +318,7 @@ function validateModelBody(body: any, forCreate: boolean): { values: any; error?
     overridesJson = null
   }
 
-  // 计算生效能力（用于定价覆盖校验 S6）
+  // 成本价选填；填写时仍校验对象结构与非负有限数字。
   if ((logicalId !== undefined || overridesJson !== undefined || costPricing !== undefined)) {
     // 具体校验放到 create/patch 处理器（需要合并旧行），此处先做定价结构校验
     if (costPricing !== undefined && costPricing !== null) {
@@ -349,10 +349,8 @@ function validateModelBody(body: any, forCreate: boolean): { values: any; error?
   }
 }
 
-/** 合并旧行计算生效能力并校验定价覆盖（S6：生图模型定价必填且覆盖全部生效分辨率，无豁免） */
-function validatePricingCoverage(modelRow: any, logicalId: number | null, overridesJson: string | null, pricingObj: Record<string, number> | null | undefined): string | null {
-  const isImage = !!modelRow.supports_image_gen
-  if (!isImage) return null
+/** 校验生效能力；成本价可留空或仅填写部分分辨率。 */
+function validateImageCapabilities(logicalId: number | null, overridesJson: string | null): string | null {
   let base: any = null
   if (logicalId) {
     const lm = db.prepare(`SELECT default_params FROM ai_logical_models WHERE id = ?`).get(logicalId) as any
@@ -363,15 +361,6 @@ function validatePricingCoverage(modelRow: any, logicalId: number | null, overri
   const caps = effectiveParams(base, overrides)
   if (!caps.resolutions.length) return '该模型没有可用分辨率，请配置逻辑模型或能力覆盖'
 
-  const effective = pricingObj !== undefined ? pricingObj : (parseParams(modelRow.cost_pricing) as any)
-  if (!effective || typeof effective !== 'object') {
-    return '生图渠道模型必须配置成本价（按分辨率）'
-  }
-  for (const res of caps.resolutions) {
-    if (typeof (effective as any)[res] !== 'number') {
-      return `成本价未覆盖分辨率 ${res}（生效能力：${caps.resolutions.join(' / ')}）`
-    }
-  }
   return null
 }
 
@@ -386,13 +375,11 @@ adminAiConfigRouter.post('/models', (req: AuthRequest, res) => {
     let logicalId = values.logicalId ?? null
     if (isImage && !logicalId) { res.status(400).json({ success: false, error: '生图模型必须关联逻辑模型' }); return }
 
-    // 定价覆盖校验（S6）
-    const pseudoRow = { supports_image_gen: values.supports_image_gen ?? 0, cost_pricing: null }
+    // 生效能力校验。
     if (isImage) {
       const narrowErr = validateOverridesAgainstLogical(logicalId, values.overridesJson ?? null)
       if (narrowErr) { res.status(400).json({ success: false, error: `能力覆盖只允许收窄：${narrowErr}` }); return }
-      const pricingObj = req.body.cost_pricing ?? req.body.pricing ?? null
-      const err = validatePricingCoverage(pseudoRow, logicalId, values.overridesJson ?? null, pricingObj)
+      const err = validateImageCapabilities(logicalId, values.overridesJson ?? null)
       if (err) { res.status(400).json({ success: false, error: err }); return }
     }
 
@@ -462,20 +449,13 @@ adminAiConfigRouter.patch('/models/:id', (req: AuthRequest, res) => {
     if (body.status !== undefined) { fields.push('status = ?'); params.push(body.status) }
     if (fields.length === 0) { res.status(400).json({ success: false, error: '无更新字段' }); return }
 
-    // 定价覆盖校验（合并后的最终状态）
+    // 生效能力校验（合并后的最终状态）。
     const finalLogicalId = body.logical_model_id !== undefined ? values.logicalId : row.logical_model_id
     const finalOverrides = body.param_overrides !== undefined ? (values.overridesJson ?? null) : row.param_overrides
-    const hasCostPricing = body.cost_pricing !== undefined || body.pricing !== undefined
-    const finalPricing = hasCostPricing ? (body.cost_pricing ?? body.pricing ?? null) : row.cost_pricing
-    const pseudoRow = { supports_image_gen: mergedGen ? 1 : 0, cost_pricing: finalPricing }
     if (mergedGen) {
       const narrowErr = validateOverridesAgainstLogical(finalLogicalId, finalOverrides)
       if (narrowErr) { res.status(400).json({ success: false, error: `能力覆盖只允许收窄：${narrowErr}` }); return }
-      let pricingObj: any = undefined
-      if (typeof finalPricing === 'string') { try { pricingObj = JSON.parse(finalPricing) } catch { pricingObj = null } }
-      else if (finalPricing && typeof finalPricing === 'object') pricingObj = finalPricing
-      else if (finalPricing === null) pricingObj = null
-      const err = validatePricingCoverage(pseudoRow, finalLogicalId, finalOverrides, pricingObj)
+      const err = validateImageCapabilities(finalLogicalId, finalOverrides)
       if (err) { res.status(400).json({ success: false, error: err }); return }
     }
 
@@ -769,7 +749,7 @@ function serializeLogicalModel(row: any) {
 // GET /api/admin/ai-config/logical-models
 adminAiConfigRouter.get('/logical-models', (_req, res) => {
   try {
-    const rows = db.prepare(`SELECT * FROM ai_logical_models ORDER BY kind ASC, id ASC`).all() as any[]
+    const rows = db.prepare(`SELECT * FROM ai_logical_models WHERE deleted_at IS NULL ORDER BY kind ASC, id ASC`).all() as any[]
     res.json({ success: true, data: rows.map(serializeLogicalModel) })
   } catch (err: any) {
     console.error('[admin/ai-config] List logical models error:', err.message)
@@ -786,7 +766,7 @@ adminAiConfigRouter.post('/logical-models', (_req, res) => {
 adminAiConfigRouter.patch('/logical-models/:id', (req: AuthRequest, res) => {
   try {
     const { id } = req.params
-    const row = db.prepare(`SELECT * FROM ai_logical_models WHERE id = ?`).get(id) as any
+    const row = db.prepare(`SELECT * FROM ai_logical_models WHERE id = ? AND deleted_at IS NULL`).get(id) as any
     if (!row) { res.status(404).json({ success: false, error: '逻辑模型不存在' }); return }
     const { name, sale_pricing, default_params, remark, status } = req.body || {}
     if (default_params !== undefined || remark !== undefined || status !== undefined) {
@@ -849,7 +829,7 @@ adminAiConfigRouter.put('/logical-models/:id/route-order', (req: AuthRequest, re
     }
 
     const updated = db.transaction(() => {
-      const logical = db.prepare(`SELECT * FROM ai_logical_models WHERE id = ?`).get(logicalId) as any
+      const logical = db.prepare(`SELECT * FROM ai_logical_models WHERE id = ? AND deleted_at IS NULL`).get(logicalId) as any
       if (!logical) throw Object.assign(new Error('逻辑模型不存在'), { status: 404 })
       if (logical.kind !== 'image') throw Object.assign(new Error('文字逻辑模型不支持生图渠道排序'), { status: 400 })
       const existing = db.prepare(`
@@ -882,9 +862,23 @@ adminAiConfigRouter.put('/logical-models/:id/route-order', (req: AuthRequest, re
   }
 })
 
-// DELETE /api/admin/ai-config/logical-models/:id —— 已下线：逻辑模型由平台代码定义
-adminAiConfigRouter.delete('/logical-models/:id', (_req, res) => {
-  res.status(410).json({ success: false, error: '逻辑模型由平台代码定义，不支持删除' })
+// 软删除保留历史任务关联；deleted_at 同时阻止启动时的代码清单同步恢复模型。
+adminAiConfigRouter.delete('/logical-models/:id', (req: AuthRequest, res) => {
+  try {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id < 1) {
+      res.status(400).json({ success: false, error: '逻辑模型 ID 非法' }); return
+    }
+    db.transaction(() => {
+      const row = db.prepare(`SELECT id FROM ai_logical_models WHERE id = ? AND deleted_at IS NULL`).get(id)
+      if (!row) throw Object.assign(new Error('逻辑模型不存在或已删除'), { status: 404 })
+      db.prepare(`UPDATE ai_logical_models SET status = 'disabled', deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(id)
+    })()
+    res.json({ success: true })
+  } catch (err: any) {
+    console.error('[admin/ai-config] Delete logical model error:', err.message)
+    res.status(err.status || 500).json({ success: false, error: err.status ? err.message : '删除逻辑模型失败' })
+  }
 })
 
 // ── 调试调用：走「第一个可用 Key + 适配器」完整链路 ──

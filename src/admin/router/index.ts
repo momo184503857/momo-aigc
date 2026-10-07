@@ -77,7 +77,7 @@ const routes: RouteRecordRaw[] = [
     alias: '/admin/ai-config',
     name: 'AdminAiConfig',
     component: () => import('@/views/admin/AdminAiConfig.vue'),
-    meta: { title: '配置' },
+    meta: { title: '模型配置' },
   },
   {
     path: '/:pathMatch(.*)*',

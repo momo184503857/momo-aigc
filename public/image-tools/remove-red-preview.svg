@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <clipPath id="left"><path d="M0 0h320v360H0z"/></clipPath>
+    <path id="shirt" d="m245 80-70 47 36 61 34-18v125h150V170l34 18 36-61-70-47-40 15h-70z"/>
+  </defs>
+  <rect width="640" height="360" fill="#f4f1ed"/>
+  <rect width="320" height="360" fill="#f6dfdb"/>
+  <use href="#shirt" fill="#d6c5ae" stroke="#bca88d" stroke-width="3"/>
+  <g clip-path="url(#left)"><use href="#shirt" fill="#deada5" stroke="#bd8f88" stroke-width="3"/></g>
+  <path d="M320 0v360" stroke="white" stroke-width="3"/>
+  <circle cx="320" cy="180" r="22" fill="white"/>
+  <path d="m312 173-7 7 7 7m16-14 7 7-7 7" fill="none" stroke="#8e7768" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="sans-serif" font-size="20" fill="#6f5b50"><text x="34" y="42">原图</text><text x="512" y="42">去红结果</text></g>
+</svg>

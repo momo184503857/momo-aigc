@@ -13,6 +13,9 @@ function buildTextGroups() {
            p.id AS provider_id, p.name AS provider_name, p.display_name AS provider_display_name, p.adapter
     FROM ai_models m JOIN api_providers p ON p.id = m.provider_id
     WHERE p.status = 'active' AND m.status = 'active' AND m.supports_chat = 1
+      AND (m.logical_model_id IS NULL OR EXISTS (
+        SELECT 1 FROM ai_logical_models l WHERE l.id = m.logical_model_id AND l.deleted_at IS NULL
+      ))
     ORDER BY p.id ASC, m.id ASC
   `).all() as any[]
   const groups = new Map<number, any>()

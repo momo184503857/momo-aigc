@@ -203,6 +203,7 @@ export const aiConfigApi = {
 
   /** 逻辑模型管理（FR2） */
   listLogicalModels: () => http.get<{ data: LogicalModelRow[] }>('/admin/ai-config/logical-models'),
+  deleteLogicalModel: (id: number) => http.delete(`/admin/ai-config/logical-models/${id}`),
   updateLogicalModel: (id: number, payload: { name?: string; sale_pricing?: Record<string, number> }) => http.patch<{ data: LogicalModelRow }>(`/admin/ai-config/logical-models/${id}`, payload),
   updateLogicalModelRouteConfig: (id: number, routes: Array<{ channelModelId: number; enabled: boolean }>) =>
     http.put<{ data: LogicalModelRow }>(`/admin/ai-config/logical-models/${id}/route-order`, {
