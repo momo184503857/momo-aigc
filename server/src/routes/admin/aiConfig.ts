@@ -12,6 +12,7 @@ import {
 } from '../../utils/channelModel.js'
 import { getStorageConfig, saveStorageConfig, type OssSettings } from '../../utils/storageConfig.js'
 import { uploadToOss, deleteFromOss } from '../../utils/oss.js'
+import { saveImageModelOrder, sortImageModels } from '../../utils/imageModelOrder.js'
 
 /** 校验能力覆盖相对逻辑模型只收窄（M1-23）；返回错误信息或 null */
 function validateOverridesAgainstLogical(logicalModelId: number | null | undefined, overridesJson: string | null): string | null {
@@ -750,7 +751,7 @@ function serializeLogicalModel(row: any) {
 adminAiConfigRouter.get('/logical-models', (_req, res) => {
   try {
     const rows = db.prepare(`SELECT * FROM ai_logical_models WHERE deleted_at IS NULL ORDER BY kind ASC, id ASC`).all() as any[]
-    res.json({ success: true, data: rows.map(serializeLogicalModel) })
+    res.json({ success: true, data: sortImageModels(rows).map(serializeLogicalModel) })
   } catch (err: any) {
     console.error('[admin/ai-config] List logical models error:', err.message)
     res.status(500).json({ success: false, error: '加载逻辑模型失败' })
@@ -758,6 +759,16 @@ adminAiConfigRouter.get('/logical-models', (_req, res) => {
 })
 
 // POST /api/admin/ai-config/logical-models —— 已下线：逻辑模型由平台代码定义（server/src/db/logicalModels.ts）
+adminAiConfigRouter.put('/logical-models/order', (req, res) => {
+  try {
+    const error = saveImageModelOrder(req.body?.codes)
+    if (error) { res.status(400).json({ success: false, error }); return }
+    res.json({ success: true })
+  } catch {
+    res.status(500).json({ success: false, error: '保存模型排序失败' })
+  }
+})
+
 adminAiConfigRouter.post('/logical-models', (_req, res) => {
   res.status(410).json({ success: false, error: '逻辑模型由平台代码定义，不支持新增；请修改 server/src/db/logicalModels.ts 后重启' })
 })

@@ -1,5 +1,6 @@
 import { db } from '../db/index.js'
 import { getChannelModelCapabilities, parseParams } from './channelModel.js'
+import { sortImageModels } from './imageModelOrder.js'
 
 /** 用户可见的生图模型目录（逻辑模型 + 统一售价 + 实际可用的分辨率/比例）；模型目录接口与设计 Agent 共用。 */
 export function buildImageModels() {
@@ -18,7 +19,7 @@ export function buildImageModels() {
     ORDER BY m.id ASC
   `)
 
-  return logicalRows.flatMap((logical) => {
+  return sortImageModels(logicalRows).flatMap((logical) => {
     const salePricing = parseParams(logical.sale_pricing) as Record<string, number> | null
     const base = parseParams(logical.default_params)
     if (!salePricing || !base) return []

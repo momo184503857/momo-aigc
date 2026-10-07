@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import ModelFieldHelp from './ModelFieldHelp.vue'
+import ImageModelOrderDialog from './ImageModelOrderDialog.vue'
+import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { DsFileInput } from '@/components/design-system'
 /**
  * AdminAiConfig - 管理后台「配置」页：AI 服务商 / 模型 / Key 池管理。
@@ -604,6 +606,13 @@ async function saveDefaultVision(value: string) {
 
 // ── 逻辑模型（代码内置清单 server/src/db/logicalModels.ts；仅显示名可改）──
 const allLogicalModels = ref<LogicalModelRow[]>([])
+const modelOrderOpen = ref(false)
+const modelCatalog = useModelCatalogStore()
+async function modelOrderSaved() {
+  success('模型排序已保存')
+  await loadAllLogicalModels()
+  await modelCatalog.refresh()
+}
 const renamingId = ref<number | null>(null)
 const renamingValue = ref('')
 const deletingLogicalId = ref<number | null>(null)
@@ -1309,6 +1318,7 @@ onMounted(() => {
           <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3 class="text-sm font-semibold">逻辑模型</h3>
             <ModelFieldHelp label="逻辑模型">标准模型能力由平台代码定义；管理员维护显示名和前台统一售卖价。</ModelFieldHelp>
+            <Button variant="outline" size="sm" class="ml-auto" :disabled="!allLogicalModels.some(model => model.kind === 'image')" @click="modelOrderOpen = true"><GripVertical class="size-4" />模型排序</Button>
           </div>
           <!-- 滚动盒必须是 Table 自带的 table-container：外层 div 滚动时 sticky 表头会被内层 overflow-x-auto 容器吃掉（同 MyQuotaPage） -->
           <div class="overflow-hidden rounded-lg border ">
@@ -1544,6 +1554,7 @@ onMounted(() => {
       </DialogContent>
     </Dialog>
 
+    <ImageModelOrderDialog v-model:open="modelOrderOpen" :models="allLogicalModels" @saved="modelOrderSaved" />
     <!-- 模型弹窗（渠道模型：关联逻辑模型 + 能力覆盖 + 定价） -->
     <Dialog :open="modelDialog" @update:open="(v: boolean) => (modelDialog = v)">
       <DialogContent class="sm:max-w-2xl">
