@@ -135,6 +135,31 @@ export function seedYilianChannel(): void {
   console.log('[DB] Seeded api_providers (yilian)')
 }
 
+/** 将本地新增的 banana 2.1 / VIP 渠道配置同步为可部署种子，不覆盖已有后台设置。 */
+export function seedToapisBanana21(): void {
+  const marker = 'seed_toapis_banana_21_v1'
+  const flag = db.prepare(`SELECT value FROM system_config WHERE key = ?`).get(marker) as { value: string } | undefined
+  if (flag?.value === 'done') return
+  const provider = db.prepare(`SELECT id FROM api_providers WHERE code = 'toapis' AND owner_user_id IS NULL`).get() as { id: number } | undefined
+  const codes = ['gemini-nano-banana-2.1', 'gemini-nano-banana-2.1-vip']
+  const findLogical = db.prepare(`SELECT id FROM ai_logical_models WHERE code = ? AND deleted_at IS NULL`)
+  const logicals = codes.map(code => findLogical.get(code) as { id: number } | undefined)
+  if (!provider || logicals.some(logical => !logical)) return
+  db.transaction(() => {
+    const insert = db.prepare(`
+      INSERT INTO ai_models
+        (provider_id, model_id, display_name, supports_vision, supports_image_gen, supports_chat,
+         logical_model_id, param_overrides, pricing, cost_pricing, route_priority, route_enabled,
+         status, remark, created_at, updated_at)
+      VALUES (?, ?, '', 1, 1, 0, ?, NULL, NULL, NULL, 1, 1, 'active', '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      ON CONFLICT(provider_id, model_id) DO NOTHING
+    `)
+    codes.forEach((code, index) => insert.run(provider.id, code, logicals[index]!.id))
+    db.prepare(`INSERT INTO system_config (key, value) VALUES (?, 'done')`).run(marker)
+  })()
+  console.log('[DB] Seeded ToAPIs banana 2.1 / VIP channel models')
+}
+
 /**
  * 为既有与新建数据库补齐 image2.5 的首个渠道映射。
  *

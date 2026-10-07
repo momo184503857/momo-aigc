@@ -2,7 +2,7 @@ import path from 'node:path'
 import { db } from './index.js'
 import { config } from '../config.js'
 import { initSuiteGen } from './seedSuiteGen.js'
-import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisGptImage25, seedYilianChannel } from './seedApiProviders.js'
+import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedYilianChannel } from './seedApiProviders.js'
 import { initAiProviderMigration } from './migrateAiProvider.js'
 import { seedCanonicalLogicalModelPricing, syncCanonicalLogicalModels } from './logicalModels.js'
 
@@ -1074,6 +1074,7 @@ export function initSchema(): void {
 
   // image2.5 渠道种子放在金额迁移后，冷启动与存量库均直接写当前积分单位。
   seedToapisGptImage25()
+  seedToapisBanana21()
   seedApiYiGptImage25VipChannel()
 
   // ToAPIs 指定逻辑模型切换到 VIP 上游模型名（原地迁移，保留历史关联）。
