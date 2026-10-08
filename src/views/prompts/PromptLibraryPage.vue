@@ -123,7 +123,7 @@ onMounted(loadList)
       <Button size="sm" :variant="onlyFavorites ? 'secondary' : 'ghost'" :aria-pressed="onlyFavorites" @click="onlyFavorites = !onlyFavorites">
         <Star :class="{ 'fill-current': onlyFavorites }" />只看收藏
       </Button>
-      <ToggleGroup v-if="allTags.length" type="single" class="ds-pill-toggle" aria-label="标签筛选" :model-value="activeTag || ALL_TAGS" @update:model-value="selectTag">
+      <ToggleGroup v-if="allTags.length" type="single" :spacing="1" sliding-indicator class="ds-pill-toggle" aria-label="标签筛选" :model-value="activeTag || ALL_TAGS" @update:model-value="selectTag">
         <ToggleGroupItem :value="ALL_TAGS">全部</ToggleGroupItem>
         <ToggleGroupItem v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</ToggleGroupItem>
       </ToggleGroup>

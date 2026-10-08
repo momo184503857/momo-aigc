@@ -423,12 +423,11 @@ defineExpose({ setParams })
     </Alert>
 
     <!-- ① 参考图（含收藏模板） -->
-    <DsComposerSection v-if="slots.length > 0" title="参考图" :hint="`${slots.length} 张 · 支持拖拽图片到框内`">
-      <!-- 没有收藏模板时不占一整块面板，只在标题行给出入口 -->
-      <template v-if="!starredTemplates.length" #actions>
+    <DsComposerSection v-if="slots.length > 0" title="参考图" inline-actions :hint="`${slots.length} 张 · 支持拖拽图片到框内`">
+      <template #actions>
         <Button size="sm" variant="ghost" class="gap-1.5" @click="handleTemplateSelect(slots[0].key)">
           <Wand2 class="size-3.5" />
-          从模板库选
+          模板库
         </Button>
         <Button as-child variant="link" size="sm">
           <RouterLink to="/templates">去模板图库收藏</RouterLink>
@@ -454,22 +453,6 @@ defineExpose({ setParams })
         :anchor-label="slots[0].label"
         class="w-full min-w-0"
       >
-        <template #actions>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <Button
-              size="sm"
-              variant="ghost"
-              class="gap-1.5"
-              @click="handleTemplateSelect(slots[0].key)"
-            >
-              <Wand2 class="size-3.5" />
-              模板库
-            </Button>
-            <Button as-child variant="link" size="sm">
-              <RouterLink to="/templates">去模板图库收藏</RouterLink>
-            </Button>
-          </div>
-        </template>
         <div class="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-3">
           <div v-for="t in starredTemplates" :key="t.id" class="ds-result-tile">
             <Button

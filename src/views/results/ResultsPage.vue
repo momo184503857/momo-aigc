@@ -345,7 +345,7 @@ onMounted(() => {
               :src="task.result_image_urls[0]"
               :alt="getUserPrompt(task) || '生成结果'"
               loading="lazy"
-              class="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+              class="size-full object-contain"
             />
             <ImageIcon v-else class="text-muted-foreground/50 size-8" />
 

@@ -21,9 +21,9 @@ const taskPanel = useTaskPanelStore()
 const narrowScreen = useMediaQuery('(max-width: 1023px)')
 const { width: viewportWidth } = useWindowSize()
 const tm = useTaskManager()
-// 创作页宽屏：任务列表作为右侧常驻结果画布，不可收起、无遮罩。
-const { canvasMode, composerWidth } = useStudioCanvas()
-const visible = computed(() => canvasMode.value || !taskPanel.isCollapsed)
+// 创作页宽屏并排模式：任务列表作为右侧结果画布，仍支持切换和收起。
+const { canvasMode, composerWidth, featureNavWidth } = useStudioCanvas()
+const visible = computed(() => !taskPanel.isCollapsed)
 const operationsExpanded = ref(false)
 const moreMarker = ref<HTMLElement>()
 const hasMore = computed(() => tm.page.value * tm.pageSize.value < tm.total.value)
@@ -68,7 +68,7 @@ const maxPanelWidth = computed(() => Math.max(360, viewportWidth.value - 320))
 function resizePanel(width: number) { taskPanel.setWidth(Math.min(maxPanelWidth.value, width)) }
 /** 方向键调宽：画布模式下调整左侧表单宽度，方向与拖动一致。 */
 function nudge(delta: number) {
-  if (canvasMode.value) taskPanel.setComposerWidth(composerWidth.value - delta)
+  if (canvasMode.value) taskPanel.setComposerWidth(composerWidth.value - featureNavWidth.value - delta)
   else resizePanel(Math.min(taskPanel.panelWidth, maxPanelWidth.value) + delta)
 }
 
@@ -76,7 +76,7 @@ function onSplitterPointerDown(e: PointerEvent) {
   if (!visible.value || narrowScreen.value || e.button !== 0) return
   isDragging.value = true
   dragStartX = e.clientX
-  dragStartComposer = composerWidth.value
+  dragStartComposer = composerWidth.value - featureNavWidth.value
   dragStartWidth = (e.currentTarget as HTMLElement).closest('.task-panel')!.getBoundingClientRect().width
   previousCursor = document.body.style.cursor
   previousUserSelect = document.body.style.userSelect
@@ -170,7 +170,7 @@ function clearRemarkSearch() {
     @click="onBackdropClick"
   />
 
-  <!-- Panel：创作页宽屏为常驻结果画布，其余为浮动/并排面板 -->
+  <!-- Panel：创作页宽屏并排模式为结果画布，其余为浮动/并排面板 -->
   <div
     v-if="visible"
     class="task-panel"
@@ -201,6 +201,8 @@ function clearRemarkSearch() {
       <div class="task-panel-view-switch">
         <ToggleGroup
           type="single"
+          :spacing="1"
+          sliding-indicator
           class="ds-pill-toggle"
           aria-label="结果视图"
           :model-value="taskPanel.listView"
@@ -220,9 +222,11 @@ function clearRemarkSearch() {
         >
           <SlidersHorizontal />筛选与批量
         </Button>
-        <div v-if="!canvasMode" class="task-panel-header-right">
+        <div class="task-panel-header-right">
           <ToggleGroup
             type="single"
+            :spacing="1"
+            sliding-indicator
             class="ds-pill-toggle"
             aria-label="任务面板布局"
             :model-value="taskPanel.isSideBySide ? 'side-by-side' : 'overlay'"

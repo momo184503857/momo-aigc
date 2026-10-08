@@ -295,9 +295,9 @@ function handleImageDragStart(e: DragEvent, url: string) {
             <span class="task-time">{{ toBJMinute(task.created_at) }}</span>
           </div>
           <!-- Prompt -->
-          <div v-if="displayPrompt(task).trim()" class="task-prompt">
+          <div class="task-prompt">
             <span class="task-prompt-text" :title="displayPrompt(task)">{{ promptSummary(displayPrompt(task)) }}</span>
-            <Button v-if="displayPrompt(task)" variant="ghost" size="icon-xs" class="task-prompt-copy" title="复制提示词" aria-label="复制提示词" @click="copyToClipboard(displayPrompt(task))">
+            <Button v-if="displayPrompt(task).trim()" variant="ghost" size="icon-xs" class="task-prompt-copy" title="复制提示词" aria-label="复制提示词" @click="copyToClipboard(displayPrompt(task))">
               <Copy />
             </Button>
           </div>
@@ -485,7 +485,7 @@ function handleImageDragStart(e: DragEvent, url: string) {
 .task-error-msg { color: var(--destructive); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Prompt：两行，正文色，便于快速辨认 */
-.task-prompt { display: flex; align-items: flex-start; gap: var(--ds-space-1); flex-shrink: 0; }
+.task-prompt { display: flex; align-items: flex-start; gap: var(--ds-space-1); flex-shrink: 0; min-height: var(--ds-space-6); }
 .task-prompt-text {
   flex: 1; min-width: 0;
   font-size: 13px; line-height: 1.55; color: var(--foreground);

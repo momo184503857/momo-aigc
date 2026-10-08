@@ -198,8 +198,8 @@
 .ds-theme .ds-text-card-delete { margin-left: auto; color: var(--muted-foreground); }
 .ds-theme .ds-text-card-delete:hover { color: var(--destructive); background: var(--ds-danger-surface); }
 
-/* 列表页通用：批量浮条、3:4 图块、悬停毛玻璃操作条、卡片圆角占位。 */
+/* 列表页通用：批量浮条、1:1 图块、悬停毛玻璃操作条、卡片圆角占位。 */
 .ds-floating-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2) var(--ds-space-3); margin-bottom: var(--ds-space-4); padding: var(--ds-space-2) var(--ds-space-3); border: 1px solid var(--border); border-radius: calc(var(--ds-radius) + 4px); background: var(--card); box-shadow: var(--ds-shadow); }
-.ds-theme .ds-media-tile { position: relative; aspect-ratio: 3 / 4; overflow: hidden; border-radius: var(--ds-image-radius); background: var(--muted); }
+.ds-theme .ds-media-tile { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: var(--ds-image-radius); background: var(--muted); }
 .ds-hover-bar { position: absolute; inset: auto var(--ds-space-2) var(--ds-space-2); z-index: 20; display: flex; align-items: center; gap: var(--ds-space-1); padding: var(--ds-space-1); border-radius: calc(var(--ds-radius) + 2px); background: color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter: blur(12px); box-shadow: var(--ds-shadow); }
 .ds-theme .ds-card-shape { border-radius: var(--ds-card-radius); }

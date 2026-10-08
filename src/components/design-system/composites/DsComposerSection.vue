@@ -3,11 +3,11 @@ import { CircleHelp } from '@lucide/vue'
 import { Button } from '../primitives/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../primitives/tooltip'
 /** 创作表单分区：标题行（标题、可选标记、说明提示、计数、右侧操作）+ 内容。 */
-defineProps<{ title: string; hint?: string; meta?: string; optional?: boolean }>()
+defineProps<{ title: string; hint?: string; meta?: string; optional?: boolean; inlineActions?: boolean }>()
 </script>
 <template>
   <section class="ds-composer-section" :aria-label="title">
-    <header class="ds-composer-section-head">
+    <header class="ds-composer-section-head" :data-inline-actions="inlineActions || undefined">
       <h2>{{ title }}<span v-if="optional" class="ds-composer-optional">可选</span></h2>
       <TooltipProvider v-if="hint" :delay-duration="200">
         <Tooltip>

@@ -41,6 +41,21 @@
 .ds-parameter-model-option { display:flex; width:100%; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--ds-space-2); }
 .ds-parameter-model-price { margin-left:auto; text-align:right; font-size:var(--ds-font-small); color:inherit; }
 /* 创作表单 DsComposer：头部 + 滚动表单区 + 底部固定操作区；分区 DsComposerSection 以留白分组、不加卡片外框。 */
+.ds-studio-workspace { display: flex; height: 100%; min-height: 0; min-width: 0; background: var(--card); }
+.ds-studio-feature-nav { flex: 0 0 var(--ds-feature-nav-width); min-height: 0; overflow-y: auto; padding: var(--ds-space-6) var(--ds-space-3); border-right: 1px solid var(--border); }
+.ds-studio-feature-group + .ds-studio-feature-group { margin-top: var(--ds-space-5); }
+.ds-studio-feature-group > h2 { padding-inline: var(--ds-space-2); margin-bottom: var(--ds-space-2); font-size: var(--ds-font-small); font-weight: var(--ds-weight-medium); color: var(--muted-foreground); }
+.ds-studio-feature-options { display: flex; flex-direction: column; gap: var(--ds-space-1); }
+.ds-theme .ds-studio-feature-option[data-slot='button'] { width: 100%; justify-content: flex-start; padding-inline: var(--ds-space-2); color: var(--muted-foreground); }
+.ds-theme .ds-studio-feature-option[data-active='true'] { background: var(--ds-field); color: var(--foreground); }
+.ds-studio-feature-form { flex: 1; min-width: 0; min-height: 0; }
+@media (max-width: 767px) {
+  .ds-studio-workspace { flex-direction: column; }
+  .ds-studio-feature-nav { flex: 0 0 auto; max-height: none; overflow: visible; padding: var(--ds-space-3); border-right: 0; border-bottom: 1px solid var(--border); }
+  .ds-studio-feature-group + .ds-studio-feature-group { margin-top: var(--ds-space-2); }
+  .ds-studio-feature-options { flex-direction: row; flex-wrap: wrap; }
+  .ds-theme .ds-studio-feature-option[data-slot='button'] { width: auto; }
+}
 .ds-composer { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--card); }
 .ds-composer-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--ds-space-6); padding: var(--ds-space-6) var(--ds-space-6) var(--ds-space-5); }
 .ds-composer-scroll > * { flex-shrink: 0; }
@@ -59,6 +74,8 @@
 .ds-composer-optional { font-size: var(--ds-font-small); font-weight: 400; color: var(--muted-foreground); }
 .ds-composer-section-meta { margin-left: var(--ds-space-1); font-size: var(--ds-font-small); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .ds-composer-section-actions { display: flex; align-items: center; gap: var(--ds-space-1); margin-left: auto; }
+.ds-composer-section-head[data-inline-actions='true'] { flex-wrap: wrap; }
+.ds-composer-section-head[data-inline-actions='true'] > .ds-composer-section-actions { margin-left: var(--ds-space-2); flex-wrap: wrap; }
 .ds-composer-section-actions [data-slot='button'][data-variant='link'] { padding-inline: var(--ds-space-1); }
 /* 工作台 DsWorkbench：左侧表单定宽，右侧为页面自带结果区；窄屏上下排列、整页滚动。 */
 .ds-workbench { display: grid; grid-template-columns: var(--ds-composer-width) minmax(0, 1fr); height: 100%; min-height: 0; }

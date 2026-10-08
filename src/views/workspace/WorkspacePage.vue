@@ -7,27 +7,18 @@ import { getUserPrompt } from '@/utils/userPrompt'
 import { ref, computed, watch, onMounted, onActivated, nextTick } from 'vue'
 
 defineOptions({ name: 'Workspace' })
-import { ChevronDown } from '@lucide/vue'
 import { useRoute } from 'vue-router'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const { success } = useUiFeedback()
 import FeatureForm from '@/components/FeatureForm.vue'
-/** 快速生图功能分组：标题切换器下拉按组列出。 */
+import { FEATURE_NAV_WIDTH } from '@/composables/useStudioCanvas'
+/** 快速生图功能分组：左侧常驻列表按组列出。 */
 interface TabGroup { name: string; tabs: { id: string; label: string }[] }
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useTaskManager } from '@/composables/useTaskManager'
 import type { ModelId } from '@/types/adapter'
-import { cn } from '@/lib/utils'
 import { Button } from '@/components/design-system/primitives/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/design-system/primitives/dropdown-menu'
 
 const serverStatus = useServerStatusStore()
 const tm = useTaskManager()
@@ -177,33 +168,31 @@ onActivated(async () => {
 </script>
 
 <template>
-  <!-- 创作表单：标题即功能切换器；宽屏时右侧为常驻结果画布（任务面板）。 -->
-  <FeatureForm :key="activeTab" ref="featureForm" :feature-id="activeTab" :crumb="`快速生图 · ${activeGroup}`"
-    @generate="(p) => handleGenerate({ ...p, featureId: activeTab })">
-    <template #title>
-      <h1 class="sr-only">快速生图 · {{ activeLabel }}</h1>
-      <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <Button variant="ghost" class="ds-composer-switch" :aria-label="`切换功能，当前：${activeLabel}`">
-            <span>{{ activeLabel }}</span>
-            <ChevronDown aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" class="w-56">
-          <template v-for="(group, gi) in tabGroups" :key="group.name">
-            <DropdownMenuSeparator v-if="gi > 0" />
-            <DropdownMenuLabel>{{ group.name }}</DropdownMenuLabel>
-            <DropdownMenuItem
-              v-for="tab in group.tabs"
-              :key="tab.id"
-              :class="cn(activeTab === tab.id && 'bg-muted font-medium')"
-              @click="activeTab = tab.id"
-            >
-              {{ tab.label }}
-            </DropdownMenuItem>
-          </template>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </template>
-  </FeatureForm>
+  <div class="ds-studio-workspace" :style="{ '--ds-feature-nav-width': FEATURE_NAV_WIDTH + 'px' }">
+    <nav class="ds-studio-feature-nav" aria-label="快速生图功能">
+      <div v-for="group in tabGroups" :key="group.name" class="ds-studio-feature-group">
+        <h2>{{ group.name }}</h2>
+        <div class="ds-studio-feature-options">
+          <Button
+            v-for="tab in group.tabs"
+            :key="tab.id"
+            type="button"
+            variant="ghost"
+            class="ds-studio-feature-option"
+            :data-active="activeTab === tab.id"
+            :aria-current="activeTab === tab.id ? 'page' : undefined"
+            @click="activeTab = tab.id"
+          >{{ tab.label }}</Button>
+        </div>
+      </div>
+    </nav>
+    <div class="ds-studio-feature-form">
+      <FeatureForm :key="activeTab" ref="featureForm" :feature-id="activeTab" :crumb="`快速生图 · ${activeGroup}`"
+        @generate="(p) => handleGenerate({ ...p, featureId: activeTab })">
+        <template #title>
+          <h1 class="ds-composer-title">{{ activeLabel }}</h1>
+        </template>
+      </FeatureForm>
+    </div>
+  </div>
 </template>

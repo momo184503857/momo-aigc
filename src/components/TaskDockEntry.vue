@@ -4,12 +4,10 @@ import { Clock3, ListTodo, LoaderCircle } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { useTaskManager } from '@/composables/useTaskManager'
 import { useTaskPanelStore } from '@/stores/taskPanel'
-import { useStudioCanvas } from '@/composables/useStudioCanvas'
 
 const taskPanel = useTaskPanelStore()
 const tm = useTaskManager()
-const { canvasMode } = useStudioCanvas()
-const panelOpen = computed(() => canvasMode.value || !taskPanel.isCollapsed)
+const panelOpen = computed(() => !taskPanel.isCollapsed)
 
 const pendingCount = computed(() => Math.max(tm.taskSummary.value.active, tm.activeTaskCount.value))
 const stage = computed(() => {
@@ -25,13 +23,7 @@ const stage = computed(() => {
 })
 
 function togglePanel() {
-  // 创作页结果画布常驻：入口只负责回到最新结果。
-  if (canvasMode.value) {
-    document.querySelectorAll('.task-panel.canvas .task-panel-body, .task-panel.canvas .ds-results-scroll').forEach(el => el.scrollTo({ top: 0, behavior: 'smooth' }))
-    return
-  }
-  if (taskPanel.isCollapsed) taskPanel.togglePanel()
-  else taskPanel.collapse()
+  taskPanel.togglePanel()
 }
 </script>
 
@@ -41,7 +33,7 @@ function togglePanel() {
       type="button"
       variant="ghost"
       class="task-dock-trigger"
-      :aria-label="`${canvasMode ? '回到最新结果' : taskPanel.isCollapsed ? '打开任务面板' : '收起任务面板'}，${pendingCount ? `待完成 ${pendingCount} 个` : '暂无待完成任务'}`"
+      :aria-label="`${taskPanel.isCollapsed ? '打开任务面板' : '收起任务面板'}，${pendingCount ? `待完成 ${pendingCount} 个` : '暂无待完成任务'}`"
       :aria-expanded="panelOpen"
       :data-active="pendingCount > 0"
       :data-open="panelOpen"

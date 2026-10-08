@@ -3,7 +3,6 @@ import { ref, computed, onActivated, onDeactivated, nextTick } from 'vue'
 import { Image, LoaderCircle, CircleAlert } from '@lucide/vue'
 import { useInfiniteLoader } from '@/composables/useInfiniteLoader'
 import { useTaskManager } from '@/composables/useTaskManager'
-import { getFeatureLabel } from '@/configs/featureConfig'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { downloadUrl } from '@/utils/download'
 import { toBJMinute, parseUTC } from '@/utils/datetime'
@@ -41,8 +40,7 @@ const rounds = computed(() => {
   })
   return [...groups.values()].sort((a, b) => parseUTC(b.createdAt) - parseUTC(a.createdAt))
 })
-// 分组标题：功能名 + 时间 + 画面参数，便于在结果画布中快速定位。
-const featureLabel = (task: TaskItem) => getFeatureLabel(task.feature_id)
+// 分组标题只显示时间和画面参数。
 /** 今年的记录省略年份，标题更短。 */
 function shortTime(value: string) {
   const text = toBJMinute(value)
@@ -76,7 +74,7 @@ async function reuse(task: TaskItem) {
       <div v-else-if="loadError && !tasks.length" class="ds-results-empty" role="alert"><CircleAlert />任务加载失败<Button variant="outline" @click="load()">重新加载</Button></div>
       <div v-else-if="!tasks.length" class="ds-results-empty"><Image :size="40" /><h3>暂无任务</h3><p>开始生成后，任务结果会显示在这里。</p></div>
       <div v-else class="ds-result-list">
-        <DsResultGroup v-for="round in rounds" :key="round.key" :title="featureLabel(round.task)" :label="shortTime(round.createdAt)" :meta="groupMeta(round.task)" compact>
+        <DsResultGroup v-for="round in rounds" :key="round.key" :label="shortTime(round.createdAt)" :meta="groupMeta(round.task)" compact>
           <DsImageCard v-for="{ task, url, index, key } in round.items" :key="key" :src="url" :title="`图片 ${task.task_no || task.id}-${index + 1}`" external-preview :loading="!url && task.status !== 'failed'" :status-label="labels[task.status] || '等待结果'" :progress="task.progress" :selectable="tm.bulkMode.value && !!task.id" :selected="tm.selectedIds.value.has(task.id)" @update:selected="tm.handleToggleSelect(task.id)" @preview="preview(task,index)" @download="download(task,url,index)" @edit="reuse(task)" @detail="showDetail(task)" />
         </DsResultGroup>
       </div>

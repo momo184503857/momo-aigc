@@ -566,7 +566,7 @@ async function removeFromStarred(tmpl: TemplateItem) {
               :alt="t.name || t.original_filename"
               draggable="false"
               loading="lazy"
-              class="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+              class="size-full object-contain"
             />
 
             <!-- 收藏状态：图块角标 -->
