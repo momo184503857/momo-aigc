@@ -1,4 +1,6 @@
-# 墨墨 AI 生图（momo-aigc）
+# 简单ai
+
+品牌域名：[example.com](https://example.com)。
 
 面向电商与内容创作场景的多渠道 AI 生图平台：模板生图、自由生图、AI 摄影、商品素材图、成套生图与提示词工坊一体化，内置积分计费、作品社区与管理后台。前端 Vue 3，后端 Express + SQLite，生图链路服务端编排、多渠道多 Key 轮换。
 

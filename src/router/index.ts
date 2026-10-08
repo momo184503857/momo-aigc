@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { BRAND_NAME } from '@/configs/branding'
 import { routeMetaMap } from '@/configs/navigation'
 import { useAuthStore } from '@/stores/auth'
 
@@ -11,7 +12,7 @@ const router = createRouter({
       path: '/prototype/create',
       name: 'CreationPrototype',
       component: () => import('@/prototype/CreationPrototype.vue'),
-      meta: { prototype: true, title: '墨墨 · 创作原型' },
+      meta: { prototype: true, title: `${BRAND_NAME} · 创作原型` },
     }] : []),
     {
       path: '/login',
@@ -255,12 +256,12 @@ const router = createRouter({
 
 for (const route of router.getRoutes()) { if (routeMetaMap[route.path]) route.meta.title = routeMetaMap[route.path].title }
 
-const APP_TITLE = '墨墨 AI 生图'
-const ADMIN_TITLE = '墨墨AI生图管理员后台'
+const APP_TITLE = BRAND_NAME
+const ADMIN_TITLE = `${BRAND_NAME} · 管理后台`
 
 router.afterEach((to) => {
   if (import.meta.env.DEV && to.meta.prototype) {
-    document.title = '墨墨 · 创作原型'
+    document.title = `${BRAND_NAME} · 创作原型`
     return
   }
   document.title = to.path.startsWith('/admin/') || to.path === '/admin' ? ADMIN_TITLE : APP_TITLE

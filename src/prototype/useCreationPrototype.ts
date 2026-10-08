@@ -154,7 +154,7 @@ export function useCreationPrototype() {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `墨墨-摄影示例-${task.id.slice(0, 8)}.${blob.type.includes('webp') ? 'webp' : blob.type.includes('png') ? 'png' : 'jpg'}`
+      link.download = `简单ai-摄影示例-${task.id.slice(0, 8)}.${blob.type.includes('webp') ? 'webp' : blob.type.includes('png') ? 'png' : 'jpg'}`
       link.hidden = true
       document.body.appendChild(link)
       link.click()

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { BRAND_NAME } from '@/configs/branding'
+import DsBrandLogo from '@/components/design-system/composites/DsBrandLogo.vue'
 import { ArrowDownToLine, ArrowUpRight, Check, ChevronDown, Clock3, Layers, MoreHorizontal, Plus, RotateCcw, Trash2, UserRound, X } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,7 +35,7 @@ function selectRecord(id: string) { p.selectRecord(id); dialog.value = null }
 <template>
   <div class="creation-studio">
     <header class="studio-nav">
-      <a href="#/prototype/create" class="studio-brand" aria-label="墨墨创作首页"><svg class="brand-symbol" viewBox="0 0 36 32" fill="none" aria-hidden="true"><path d="M5 26 11 7 18 23 29 6 31 26" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" /></svg><span>墨墨</span></a>
+      <a href="#/prototype/create" class="studio-brand" :aria-label="`${BRAND_NAME}创作首页`"><DsBrandLogo /></a>
       <nav class="studio-navigation" aria-label="创作导航">
         <span class="current-nav" aria-current="page">创作</span>
         <Button variant="ghost" class="nav-history" aria-label="创作记录" @click="dialog = 'history'"><Clock3 :size="16" /><span>创作记录</span></Button>

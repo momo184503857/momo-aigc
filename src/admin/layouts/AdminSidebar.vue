@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { BRAND_NAME } from '@/configs/branding'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ChevronsUpDown, Coins, LogOut } from '@lucide/vue'
 import { adminSections, canonicalAdminPath } from '@/configs/navigation'
@@ -59,7 +60,7 @@ function navigate(path: string) {
       <SidebarMenuButton size="lg" class="hover:bg-transparent active:bg-transparent">
         <DsBrandLogo mark-only />
         <span class="grid flex-1 gap-0.5 text-left leading-none">
-          <span class="text-sidebar-foreground truncate text-sm font-semibold">墨墨管理后台</span>
+          <span class="text-sidebar-foreground truncate text-sm font-semibold">{{ BRAND_NAME }}管理后台</span>
           <span class="text-muted-foreground truncate text-xs">运营与配置</span>
         </span>
       </SidebarMenuButton>

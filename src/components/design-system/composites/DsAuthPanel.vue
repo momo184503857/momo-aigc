@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../primitives/card'
 import DsBrandLogo from './DsBrandLogo.vue'
-withDefaults(defineProps<{ title?: string; subtitle: string }>(), { title: '墨墨 AI 生图' })
+import { BRAND_NAME } from '@/configs/branding'
+withDefaults(defineProps<{ title?: string; subtitle: string }>(), { title: BRAND_NAME })
 </script>
 
 <template>

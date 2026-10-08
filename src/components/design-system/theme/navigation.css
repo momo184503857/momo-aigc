@@ -10,9 +10,11 @@
 .ds-dock-layout { --ds-sidebar-width: 76px; }
 .ds-dock-brand { display: flex; justify-content: center; align-items: center; min-height: 56px; }
 .ds-brand-logo { display: inline-flex; align-items: center; gap: var(--ds-space-1); min-width: 0; color: var(--foreground); white-space: nowrap; }
-.ds-brand-mark { width: 32px; height: 28px; flex: none; }
+.ds-brand-mark { width: 32px; height: 32px; flex: none; }
+.ds-brand-accent { fill: var(--ds-brand); }
 .ds-brand-wordmark { font-size: 18px; font-weight: 700; letter-spacing: -.06em; line-height: 1; }
-.ds-dock-brand .ds-brand-wordmark { display: none; }
+.ds-dock-brand .ds-brand-logo { flex-direction: column; gap: var(--ds-space-1); }
+.ds-dock-brand .ds-brand-wordmark { font-size: 12px; font-weight: var(--ds-weight-heading); letter-spacing: 0; }
 .ds-theme [data-slot='button'].ds-brand-button { min-height: 44px; padding-inline: var(--ds-space-1); color: var(--foreground); }
 .ds-dock-content { display: flex; flex: 1; min-height: 0; align-items: flex-start; justify-content: center; overflow-y: auto; padding-block: var(--ds-space-3); }
 .ds-dock-stack { display: flex; flex-direction: column; gap: var(--ds-space-2); width: 64px; flex-shrink: 0; }

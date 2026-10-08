@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { BRAND_NAME, BRAND_DOMAIN } from '@/configs/branding'
 import { useRoute, useRouter } from 'vue-router'
 import { Settings, LogOut, CircleHelp, Moon, Sun, Palette } from '@lucide/vue'
 import { homeItem, creationModes, sceneItems, assetTabs, assetItem, moreItem, advancedItems, accountItems, isAssetPath, isAdvancedPath } from '@/configs/navigation'
@@ -40,7 +41,7 @@ function toggleColorMode() { appearance.mode = appearance.mode === 'dark' ? 'lig
 <template>
   <Sidebar variant="dock" collapsible="none">
     <div class="ds-dock-brand">
-      <Button variant="ghost" class="ds-brand-button" aria-label="墨墨，返回首页" @click="navigate('/home')"><DsBrandLogo /></Button>
+      <Button variant="ghost" class="ds-brand-button" :aria-label="`${BRAND_NAME}，返回首页`" :title="`${BRAND_NAME} · ${BRAND_DOMAIN}`" @click="navigate('/home')"><DsBrandLogo /></Button>
     </div>
     <div class="ds-dock-content">
       <div class="ds-dock-stack">
