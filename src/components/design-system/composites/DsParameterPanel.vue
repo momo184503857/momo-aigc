@@ -8,11 +8,9 @@ const props = withDefaults(defineProps<{
   modelId?: number; models?: { value: number; label: string; description?: string }[]; modelsLoading?: boolean
   aspectRatio?: string; aspectRatios?: string[]; count?: number; countOptions?: number[]
   taskCount?: number; resolution?: string; resolutions?: string[]
-  /** dock 用于无内边距的工作区；inset 用于已由页面外壳提供留白的区域。 */
-  placement?: 'inset' | 'dock'
 }>(), {
   reasonDisplay: 'tooltip', models: () => [], aspectRatios: () => [], resolutions: () => [],
-  countOptions: () => [1, 2, 3, 4, 5], count: 1, placement: 'inset',
+  countOptions: () => [1, 2, 3, 4, 5], count: 1,
 })
 const emit = defineEmits<{
   submit: []; 'update:modelId': [value: number]; 'model-change': [value: number]
@@ -33,7 +31,7 @@ function selectResolution(value: string) {
 }
 </script>
 <template>
-  <div class="ds-parameter-host" :class="{ 'ds-parameter-dock': placement === 'dock' }">
+  <div class="ds-parameter-host">
     <section class="ds-panel ds-parameters" aria-label="参数区">
       <div class="ds-parameter-grid">
         <div class="ds-parameter">

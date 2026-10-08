@@ -492,7 +492,7 @@ async function removeFromStarred(tmpl: TemplateItem) {
     <!-- 选择态：只有选了东西才出现，浮在滚动区顶部 -->
     <div
       v-if="selectedIds.size > 0 && !starredMode"
-      class="bg-card sticky top-0 z-20 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2 shadow-md"
+      class="ds-floating-bar"
     >
       <span class="text-sm font-medium tabular-nums">已选 {{ selectedIds.size }} 张</span>
       <div class="ml-auto flex items-center gap-2">
@@ -526,7 +526,7 @@ async function removeFromStarred(tmpl: TemplateItem) {
     <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-4 gap-y-6">
       <template v-if="loading && templates.length === 0">
         <div v-for="i in 12" :key="`sk-${i}`">
-          <Skeleton class="aspect-[3/4] w-full rounded-xl" />
+          <Skeleton class="ds-media-tile w-full" />
           <div class="flex flex-col gap-1.5 pt-2.5">
             <Skeleton class="h-3.5 w-4/5" />
             <Skeleton class="h-3 w-2/5" />
@@ -557,7 +557,7 @@ async function removeFromStarred(tmpl: TemplateItem) {
           @dragstart="handleGridDragStart($event, t)"
         >
           <div
-            class="relative aspect-[3/4] overflow-hidden rounded-xl bg-muted"
+            class="ds-media-tile"
             :class="cn(starredMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in', selectedIds.has(t.id) && !starredMode && 'ring-foreground ring-offset-background ring-2 ring-offset-2')"
             @click="!starredMode && openPreview(t.public_url)"
           >
@@ -602,7 +602,7 @@ async function removeFromStarred(tmpl: TemplateItem) {
             <!-- 悬停操作层：预览、编辑、收藏与删除 -->
             <div
               v-if="!starredMode"
-              class="bg-card/85 absolute right-2 bottom-2 left-2 z-20 flex items-center justify-between gap-1 rounded-xl p-1 opacity-0 shadow-md backdrop-blur-md transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+              class="ds-hover-bar justify-between opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
             >
               <Button
                 variant="ghost"

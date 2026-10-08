@@ -1,0 +1,42 @@
+/* 导航：左侧导航轨、子菜单、分段导航、品牌标识、主题色选项。 */
+.ds-theme-accent-option { display:flex; align-items:center; gap:var(--ds-space-2); min-width:0; }
+.ds-theme-accent-dot { width:var(--ds-space-3); height:var(--ds-space-3); flex:none; border-radius:var(--ds-radius-full); border:1px solid var(--border); background:var(--ds-theme-accent-color); box-shadow:0 0 0 1px var(--card); }
+.ds-theme-accent-dot[data-accent='orange'] { --ds-theme-accent-color:#ff7a00; }
+.ds-theme-accent-dot[data-accent='blue'] { --ds-theme-accent-color:#2563eb; }
+.ds-theme-accent-dot[data-accent='violet'] { --ds-theme-accent-color:#7c3aed; }
+.ds-theme-accent-dot[data-accent='rose'] { --ds-theme-accent-color:#db2777; }
+.ds-theme-accent-dot[data-accent='cyan'] { --ds-theme-accent-color:#0e7490; }
+/* 左侧导航轨：无卡片外框，图标 + 小字；当前项白底浮起并带品牌色指示条。 */
+.ds-dock-layout { --ds-sidebar-width: 76px; }
+.ds-dock-brand { display: flex; justify-content: center; align-items: center; min-height: 56px; }
+.ds-brand-logo { display: inline-flex; align-items: center; gap: var(--ds-space-1); min-width: 0; color: var(--foreground); white-space: nowrap; }
+.ds-brand-mark { width: 32px; height: 28px; flex: none; }
+.ds-brand-wordmark { font-size: 18px; font-weight: 700; letter-spacing: -.06em; line-height: 1; }
+.ds-dock-brand .ds-brand-wordmark { display: none; }
+.ds-theme [data-slot='button'].ds-brand-button { min-height: 44px; padding-inline: var(--ds-space-1); color: var(--foreground); }
+.ds-dock-content { display: flex; flex: 1; min-height: 0; align-items: flex-start; justify-content: center; overflow-y: auto; padding-block: var(--ds-space-3); }
+.ds-dock-stack { display: flex; flex-direction: column; gap: var(--ds-space-2); width: 64px; flex-shrink: 0; }
+.ds-navigation-dock { display: flex; flex-direction: column; gap: var(--ds-space-1); width: 64px; flex-shrink: 0; }
+.ds-theme [data-slot='button'][data-variant='dock'] { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; width: 100%; padding: var(--ds-space-2) 0; border: 0; border-radius: 14px; background: transparent; color: var(--muted-foreground); font-size: 11.5px; font-weight: 500; letter-spacing: 0; cursor: pointer; }
+.ds-theme [data-slot='button'][data-variant='dock'] > svg { width: 21px; height: 21px; stroke-width: 1.7; }
+.ds-theme [data-slot='button'][data-variant='dock']:hover { background: var(--ds-field); color: var(--foreground); }
+.ds-theme [data-slot='button'][data-variant='dock'][aria-current] { background: var(--card); color: var(--foreground); box-shadow: var(--ds-shadow); }
+.ds-theme [data-slot='button'][data-variant='dock'][aria-current]::before { content: ''; position: absolute; left: -6px; top: 50%; width: 3px; height: 18px; border-radius: 3px; background: var(--ds-brand); transform: translateY(-50%); }
+.ds-theme [data-slot='button'][data-variant='dock'][aria-current] > svg { color: var(--ds-brand); }
+.ds-dock-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ds-dock-account { display: flex; flex-direction: column; align-items: center; gap: var(--ds-space-1); width: 64px; margin: 0 auto var(--ds-space-3); padding: 0; }
+.ds-dock-credits { text-align: center; font-size: 11px; color: var(--muted-foreground); line-height: 1.3; }
+.ds-dock-credits strong { display: block; color: var(--foreground); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-height: 720px) { .ds-theme [data-slot='button'][data-variant='dock'] { min-height: 48px; } }
+.ds-permanent-dock { display:flex; flex-direction:column; flex-shrink:0; width:var(--ds-sidebar-width); height:100svh; padding:var(--ds-space-2) var(--ds-space-1); background:transparent; color:var(--sidebar-foreground); }
+.ds-segmented-nav { display:flex; align-items:center; gap:2px; width:fit-content; max-width:100%; overflow-x:auto; padding:3px; border-radius:var(--ds-radius-full); background:var(--ds-field); }
+.ds-theme [data-slot='button'][data-variant='segment'] { min-height:30px; padding-inline:var(--ds-space-4); border-radius:var(--ds-radius-full); color:var(--muted-foreground); font-size:13px; }
+.ds-theme [data-slot='button'][data-variant='segment']:hover { color:var(--foreground); }
+.ds-theme [data-slot='button'][data-variant='segment'][aria-current='page'] { background:var(--card); color:var(--foreground); box-shadow:var(--ds-shadow); }
+.ds-auth-heading .ds-brand-mark { width:40px; height:34px; }
+/* 主导航右侧悬浮子菜单：复用按钮语义与品牌选中态。 */
+.ds-dock-submenu { width:180px; max-width:calc(100vw - 96px); }
+.ds-dock-children { display:flex; flex-direction:column; gap:var(--ds-space-1); min-width:0; }
+.ds-theme [data-slot='button'].ds-dock-child { width:100%; min-height:36px; height:auto; justify-content:flex-start; gap:var(--ds-space-2); padding:var(--ds-space-2) var(--ds-space-3); font-size:var(--ds-font-small); white-space:normal; }
+.ds-theme .ds-composer-crumb [data-slot='button']:not([data-variant='segment']) { height: auto; min-height: 0; margin-left: calc(var(--ds-space-1) * -1); padding: 2px var(--ds-space-1); gap: 2px; font-size: var(--ds-font-small); font-weight: 400; color: var(--muted-foreground); }
+.ds-theme .ds-composer-crumb [data-slot='button']:not([data-variant='segment']):hover { color: var(--foreground); }

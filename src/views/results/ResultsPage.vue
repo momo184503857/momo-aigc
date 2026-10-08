@@ -245,7 +245,7 @@ onMounted(() => {
     <!-- 批量模式：选择态与批量动作浮在滚动区顶部 -->
     <div
       v-if="bulkMode"
-      class="bg-card sticky top-0 z-20 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2 shadow-md"
+      class="ds-floating-bar"
     >
         <span class="text-sm font-medium tabular-nums">已选 {{ selectedIds.size }} 项</span>
         <Button variant="ghost"
@@ -309,7 +309,7 @@ onMounted(() => {
     <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-4 gap-y-6">
       <template v-if="loading && tasks.length === 0">
         <div v-for="i in 12" :key="`sk-${i}`">
-          <Skeleton class="aspect-[3/4] w-full rounded-xl" />
+          <Skeleton class="ds-media-tile w-full" />
           <div class="flex flex-col gap-1.5 pt-2.5">
             <Skeleton class="h-3 w-full" />
             <Skeleton class="h-3 w-1/2" />
@@ -335,7 +335,7 @@ onMounted(() => {
         >
           <!-- 缩略图 + 悬停操作层 -->
           <div
-            class="relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl bg-muted transition-shadow"
+            class="ds-media-tile flex items-center justify-center transition-shadow"
             :class="cn(bulkMode ? 'cursor-pointer' : 'cursor-zoom-in', bulkMode && selectedIds.has(task.id) && 'ring-foreground ring-offset-background ring-2 ring-offset-2')"
             @click="!bulkMode && task.result_image_urls?.[0] && openPreview(task.result_image_urls[0])"
           >
@@ -376,7 +376,7 @@ onMounted(() => {
             <!-- 悬停/键盘聚焦时才出现的操作层 -->
             <div
               v-if="!bulkMode"
-              class="bg-card/85 absolute right-2 bottom-2 left-2 z-20 flex items-center gap-1 rounded-xl p-1 opacity-0 shadow-md backdrop-blur-md transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+              class="ds-hover-bar opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
             >
               <Button
                 variant="ghost"

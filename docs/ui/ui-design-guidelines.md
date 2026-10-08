@@ -10,7 +10,7 @@
 
 ## 2. 唯一视觉源与主题
 
-新体系：`src/components/design-system/theme.css`。基础 Token → 语义 Token → 组件 Token。
+新体系：入口 `src/components/design-system/theme.css`，按职责拆分在 `theme/` 下，导入顺序即层叠顺序：`tokens`（Token、主题色、深色）→ `base`（焦点、控件、浮层、布局工具类）→ `components`（选择器、日期、级联、下拉、分段切换等）→ `navigation` → `composer` → `results` → `pages`。新增规则放进对应文件，通用规则不得写在专用文件之后。基础 Token → 语义 Token → 组件 Token。
 视觉方向（2026-10-08 确认）：浅色图库风——以底色深浅分区、细描边，少用卡片外框与投影；图片优先于装饰。
 主操作统一墨黑实底白字（`--primary` = `--ds-ink`，深色模式反转为浅底墨字）；同一操作区仍只有一个实底主操作。
 品牌色 `--ds-brand` 只做点缀：导航当前项指示条与图标、生成按钮内的星标、数量角标脉冲点；不用作按钮实底、选中底色或大面积背景。浅色下为 `#EB6600`（白底 3.26:1，满足非文本 3:1），Logo 与深色模式使用品牌基准色 `#FF7A00`。
@@ -49,17 +49,15 @@
 - `Button(variant, size)`：default/outline/secondary/ghost/destructive/link；不要用 class 更换语义。
 - `DsField(label, help, error, required)`：插槽提供 id/describedby/invalid，必须绑定到真实输入控件。
 - `DsUpload(disabled,busy,error,accept)`：`select(File[])`；仅选择，不校验、不上传、不扣费。
-- `DsTaskCard(title,status,progress,error)`：pending/running/done/failed/cancelled；retry/reuse 事件。
 - `DsImageCard(src,title,loading)`：内部受控预览；actions 插槽用于业务动作。
 - `DsActionBar(label,busy,disabled,reason)`：submit 事件；busy/disabled 时不可提交。
-- `DsToolbar(modelValue,selectedCount)`：update:modelValue/search/reset，业务层决定筛选行为。
 - `DsPage(title,description)`：actions/filters/default/footer 插槽；外层控制滚动归属。
 - `DsComposer(title,description,crumb)`：创作表单外壳；crumb/title/default/footer 插槽。头部 + 滚动表单区 + 底部固定操作区（放 `DsParameterPanel`）。
 - `DsComposerSection(title,hint,meta,optional)`：创作表单分区；actions/default 插槽。hint 为标题旁的说明提示，meta 为计数等次要信息。
 - `DsWorkbench(label)`：composer/default 插槽；左侧表单定宽（`--ds-composer-width`），右侧为页面自带结果区，<1024px 上下排列。
 - `DsSection(title,description)`：default/footer；不内置业务数据。
 - `DsLinkedPanel(title,anchorOffset,anchorLabel)`：常驻关联气泡面板；default/actions/footer 插槽。顶部尖角指向来源控件，anchorOffset 是来源中心相对面板左侧的像素偏移，并自动限制在面板边界内；不含悬浮、传送或业务请求。
-- `DsNotice(title,description,error)`、`DsStatus(status)`、`DsNode(title,status)`：纯展示。
+- `DsStatus(status)`：纯展示。
 
 Reka 组件保留受控 v-model、键盘和焦点契约；浮层不得直接挂到 body。通知通过主题 context 的 toastId 隔离，不能串到旧 FeedbackHost。
 
@@ -72,6 +70,10 @@ Reka 组件保留受控 v-model、键盘和焦点契约；浮层不得直接挂�
 
 每次新增：补类型、清单、示例、交互测试，运行 `npm run check:ui`、`npm run test:ui`、`npm run build`。
 静态规则是可执行最低门槛，不替代代码评审与无障碍/视觉验收。
+
+- **提交门禁**：`.githooks/pre-commit` 在提交涉及 `src/` 或检查脚本时运行 `npm run test:ui`，不通过即中止提交。`npm install` 时 `prepare` 脚本自动设置 `core.hooksPath`；新克隆仓库须先执行一次 `npm install`。
+- **写死视觉值基线**：业务代码（公共库与主题之外）中的 `rounded-*`、`shadow-*`、`text-base` 及以上字号，以及 scoped 样式里写死的 px `font-size` / `border-radius` / `box-shadow`，按文件计数登记在 `scripts/ui-visual-baseline.json`，**只许减少不许增加**；减少后运行 `npm run check:ui -- --update-baseline` 收紧。需要新的视觉能力时，在公共主题增加类或组件变体，不在页面写值。
+- **组件清理（2026-10-08）**：删除正式页面零引用的扩展组件 26 个（保留 DsColorPicker、DsDatePicker）与组合组件 DsNode、DsNotice、DsStudio、DsTaskCard、DsToolbar，登记 102 → 70 项；需要时按「先公共、后页面」重新引入。
 浏览器回归按需运行 `npm run test:ui:browser`、`npm run test:ui:phase-two`；覆盖明暗/密度、320/768/1024/1440px、键盘焦点、Escape、文件选择与主要业务交互。模拟接口验证不能当作真实生图或计费验收。
 
 ## 6. 迁移边界
@@ -106,7 +108,7 @@ Reka 组件保留受控 v-model、键盘和焦点契约；浮层不得直接挂�
 - 结果在页内逐行展示的页面（买家秀制作、批量表格）使用 `DsWorkbench`：左侧 `DsComposer`，右侧为页面表格（批量表格上传前显示列格式说明）。买家秀「任务历史 / 素材库」沿用滚动页，三者顶部使用同一胶囊分段导航。
 - 头部：快速生图标题为功能切换器；批量页标题与说明取自 `src/configs/toolbox.ts`，面包屑为「← 批量工具」（批量表格校对阶段为「← 返回上传」）。
 - 分区：上传区说明放在分区 hint，数量放 meta（如「3 / 100」）；可选项标「可选」。补充提示词等折叠项、批量摘要放在表单区内，底部操作区只放参数与主操作（及进度、下载等 after 内容）。
-- `DsParameterPanel` 在 `DsComposer` 底部使用默认 `inset` 放置；`dock` 放置已无页面使用，仅为兼容保留。
+- `DsParameterPanel` 放在 `DsComposer` 底部操作区，不再提供 `placement` 参数（原 `dock` 放置已移除）。
 
 ## 文案用词（2026-10-08）
 
@@ -158,7 +160,7 @@ Reka 组件保留受控 v-model、键盘和焦点契约；浮层不得直接挂�
 - 页面通过 `models/modelsLoading`、`aspectRatios/resolutions/countOptions` 提供选项，通过 `v-model:modelId/aspectRatio/count/resolution` 传递当前值。模型名称与售价由业务适配层 `useGenerationModelOptions` 从模型目录生成，公共 UI 不依赖业务 store/API，不硬编码价格。
 - `model-change` 与 `resolution-change` 在对应值更新后触发，页面保留已有模型能力、比例校正与计费规则。公共控件不提交任务，只有生成按钮发出 `submit`。
 - 单次生成统一数量下拉；批量模式传 `taskCount`，显示只读任务数量，不能误改成一次生成多张。
-- 四项参数显示为一排胶囊（灰色键名 + 值，如「尺寸 商品主图 1:1」），自动换行；下方为全宽 44px 主操作。`placement="dock"` 用于创作表单底部，白底、顶部细线、横向 24px 留白；`inset` 用于页面外壳已提供留白的区域。
+- 四项参数显示为一排胶囊（灰色键名 + 值，如「尺寸 商品主图 1:1」），自动换行；下方为全宽 44px 主操作；放在 `DsComposer` 底部操作区，由其提供白底、顶部细线与留白。
 - 契约回归：`node scripts/test-standard-parameters.mjs`。
 
 ## 图片两档展示

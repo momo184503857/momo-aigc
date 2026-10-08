@@ -1,0 +1,56 @@
+/* 结果：结果图块、结果分组、结果画布、胶囊切换、调宽手柄。 */
+/* 图片结果卡：对齐自由生图的方图 + 悬浮图标操作；不耦合下载/任务接口。 */
+.ds-result-tile {position:relative;min-width:0}
+.ds-result-selection {position:absolute;top:var(--ds-space-2);left:var(--ds-space-2);z-index:2;padding:var(--ds-space-1);border-radius:var(--ds-radius);background:var(--card);box-shadow:var(--ds-shadow)}
+.ds-result-tile[data-selected='true'] > .ds-result-image[data-slot='button'], .ds-result-tile[data-selected='true'] > .ds-result-placeholder {box-shadow:0 0 0 2px var(--background),0 0 0 4px var(--foreground)}
+/* 结果图：3:4 竖幅（服饰主流比例），无描边，悬停轻微放大；完整画面在预览中查看。 */
+.ds-theme .ds-result-image[data-slot='button'], .ds-result-tile > .ds-result-placeholder {display:flex;align-items:center;justify-content:center;width:100%;height:auto;aspect-ratio:3/4;padding:0;border:0;border-radius:var(--ds-image-radius);overflow:hidden;background:var(--muted)}
+.ds-result-image img {width:100%;height:100%;object-fit:cover;transition:transform .4s ease}
+.ds-result-tile:hover .ds-result-image img {transform:scale(1.03)}
+.ds-result-placeholder {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ds-space-2);font-size:var(--ds-font-small);color:var(--muted-foreground)}
+.ds-result-tile > .ds-result-placeholder[role='status'] {background:linear-gradient(110deg,var(--muted) 30%,color-mix(in srgb,var(--card) 70%,var(--muted)) 50%,var(--muted) 70%);background-size:200% 100%;animation:ds-shimmer 1.6s linear infinite}
+@keyframes ds-shimmer {to{background-position:-200% 0}}
+.ds-result-actions {position:absolute;inset:auto var(--ds-space-2) var(--ds-space-2);display:flex;gap:2px;padding:3px;border-radius:calc(var(--ds-radius) + 2px);background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(10px);box-shadow:var(--ds-shadow);opacity:0;transform:translateY(4px);pointer-events:none;transition:opacity .15s,transform .15s}
+.ds-result-tile:hover .ds-result-actions,.ds-result-tile:focus-within .ds-result-actions {opacity:1;transform:none;pointer-events:auto}
+.ds-result-actions > [data-slot='button'] {flex:1;min-width:0}
+.ds-result-preview {width:100%;max-height:70dvh;object-fit:contain;border-radius:var(--ds-radius)}
+@media (hover:none) {.ds-result-actions {opacity:1;transform:none;pointer-events:auto}}
+@media (prefers-reduced-motion:reduce) {.ds-result-actions,.ds-result-image img {transition:none}}
+.ds-results-panel {display:flex;flex-direction:column;min-height:0;min-width:0;border:1px solid var(--border);border-radius:var(--ds-card-radius);background:var(--card);overflow:hidden;container-type:inline-size}
+.ds-results-panel > header {padding:var(--ds-space-5);flex-shrink:0}
+.ds-results-scroll {flex:1;min-height:0;overflow:auto;overflow-anchor:none;padding:var(--ds-space-2) var(--ds-results-inline,var(--ds-space-5)) var(--ds-space-5)}
+.ds-results-empty {min-height:calc(var(--ds-space-8) * 5);height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ds-space-4);text-align:center;color:var(--muted-foreground)}
+.ds-result-list {display:flex;flex-direction:column;gap:var(--ds-space-6)}
+.ds-result-group {min-width:0}
+.ds-result-group-head {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--ds-space-2);margin-bottom:var(--ds-space-3);font-size:var(--ds-font-small);color:var(--muted-foreground)}
+.ds-result-group-head > strong {color:var(--foreground);font-size:13px;font-weight:var(--ds-weight-medium)}
+.ds-result-group-head > strong + time::before {content:'·';margin-right:var(--ds-space-2);color:var(--muted-foreground)}
+.ds-result-group-head > span {flex-basis:100%}
+.ds-result-strip {display:grid;grid-auto-flow:column;grid-auto-columns:max(96px,calc((100% - 3 * var(--ds-space-3)) / 4));gap:var(--ds-space-3);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity}
+.ds-result-strip-compact {grid-auto-columns:132px}
+.ds-result-strip > * {min-width:0;scroll-snap-align:start}
+/* 宽容器（结果画布/宽面板）：各批次按内容宽度横向流式排布，批次内图片换行，不再横向滚动。 */
+@container (min-width:520px) {.ds-result-list {flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:var(--ds-space-6) var(--ds-space-5)} .ds-result-group {max-width:100%} .ds-result-group-head {contain:inline-size} .ds-result-strip {display:flex;flex-wrap:wrap;overflow:visible} .ds-result-strip > * {width:var(--ds-result-tile-width,176px)}}
+.ds-infinite-status { min-height:var(--ds-space-8); padding:var(--ds-space-3); text-align:center; color:var(--muted-foreground); font-size:var(--ds-font-small); }
+/* 紧凑调宽手柄：仅手柄本身可拖拽，非整条分隔线。 */
+.ds-theme [data-slot='button'][data-variant='resize'] {
+  width:var(--ds-space-6); min-width:var(--ds-space-6);
+  height:var(--ds-space-16); min-height:var(--ds-space-16); padding:0;
+  border:1px solid var(--border); border-radius:var(--ds-radius-full);
+  background:var(--card); color:var(--muted-foreground);
+  box-shadow:0 2px 6px var(--ds-overlay-soft);
+  cursor:col-resize; touch-action:none;
+}
+.ds-theme [data-slot='button'][data-variant='resize']:hover,
+.ds-theme [data-slot='button'][data-variant='resize']:focus-visible,
+.ds-theme [data-slot='button'][data-variant='resize'][data-dragging='true'] {
+  background:var(--accent); color:var(--accent-foreground); border-color:var(--primary);
+}
+/* 胶囊分段切换：用于视图/布局等轻量切换，选中项白底浮起。 */
+.ds-theme [data-slot='toggle-group'].ds-pill-toggle { gap: 2px; padding: 3px; border-radius: var(--ds-radius-full); background: var(--ds-field); }
+.ds-theme [data-slot='toggle-group'].ds-pill-toggle > [data-slot='toggle-group-item']:nth-child(n) { height: 28px; min-height: 28px; padding-inline: var(--ds-space-3); border: 0; border-radius: var(--ds-radius-full); font-size: 13px; box-shadow: none; }
+.ds-theme [data-slot='toggle-group'].ds-pill-toggle > [data-slot='toggle-group-item'][data-state='off']:hover:not(:disabled) { background: transparent; color: var(--foreground); }
+.ds-theme [data-slot='toggle-group'].ds-pill-toggle > [data-slot='toggle-group-item'][data-state='on']:nth-child(n) { background: var(--card); color: var(--foreground); box-shadow: var(--ds-shadow); }
+/* 创作页左侧表单区：白底承载，右侧结果画布为页面底色。 */
+.ds-theme [data-studio-composer] { background: var(--card); }
+.ds-theme .task-panel.canvas { --ds-results-inline: var(--ds-space-8); }

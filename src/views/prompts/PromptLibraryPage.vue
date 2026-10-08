@@ -129,7 +129,7 @@ onMounted(loadList)
       </ToggleGroup>
     </template>
 
-    <div v-if="loading" role="status" aria-label="正在加载提示词" class="ds-text-card-grid"><Skeleton v-for="n in 6" :key="n" class="h-44 rounded-2xl" /></div>
+    <div v-if="loading" role="status" aria-label="正在加载提示词" class="ds-text-card-grid"><Skeleton v-for="n in 6" :key="n" class="ds-card-shape h-44" /></div>
     <UiEmptyState v-else-if="!displayItems.length" :title="keyword || activeTag || onlyFavorites ? '没有符合条件的提示词' : '还没有提示词'" :description="keyword || activeTag || onlyFavorites ? '换个关键词或标签试试。' : '把常用的画面描述保存下来，生成时一键带入。'">
       <Button v-if="!keyword && !activeTag && !onlyFavorites" variant="outline" @click="openCreate"><Plus />新建提示词</Button>
     </UiEmptyState>

@@ -1,0 +1,10 @@
+#!/bin/sh
+# UI 门禁：提交前运行设计系统静态检查（旧入口、写死颜色、深度覆盖、原生控件、写死视觉值基线、组件登记、主题契约）。
+# 只在本次提交涉及前端源码、样式或检查脚本时运行。
+if git diff --cached --name-only | grep -qE '^(src/|scripts/(verify|test)-design-system|scripts/ui-visual-baseline)'; then
+  npm run --silent test:ui || {
+    echo ""
+    echo "UI 检查未通过，提交已中止。请按上面的提示修复后再提交。"
+    exit 1
+  }
+fi

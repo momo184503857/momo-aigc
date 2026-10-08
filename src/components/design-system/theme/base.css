@@ -1,0 +1,58 @@
+/* 全局基础：焦点、按钮与表单控件、浮层、通用布局工具类、动效降级。 */
+.ds-theme :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ds-theme [data-slot='button'] { border-radius: var(--ds-button-radius); min-height: var(--ds-control-height); font-weight: var(--ds-weight-medium); transition: background-color var(--ds-motion-fast), color var(--ds-motion-fast), box-shadow var(--ds-motion-fast), transform var(--ds-motion-fast); }
+.ds-theme [data-slot='button'][data-size='sm'], .ds-theme [data-slot='button'][data-size='xs'] { min-height: var(--ds-control-sm); }
+.ds-theme [data-slot='button'][data-size='lg'] { min-height: var(--ds-control-lg); border-radius: calc(var(--ds-radius) + 4px); }
+/* 图标按钮使用同一边长，避免通用 min-height 将按钮拉成长方形。 */
+.ds-theme [data-slot='button'][data-size^='icon'] { --ds-icon-button-size: var(--ds-control-height); width: var(--ds-icon-button-size); height: var(--ds-icon-button-size); min-width: var(--ds-icon-button-size); min-height: var(--ds-icon-button-size); padding: 0; flex-shrink: 0; }
+.ds-theme [data-slot='button'][data-size='icon-sm'] { --ds-icon-button-size: var(--ds-control-sm); }
+.ds-theme [data-slot='button'][data-size='icon-xs'] { --ds-icon-button-size: var(--ds-space-6); }
+.ds-theme [data-slot='button'][data-size='icon-lg'] { --ds-icon-button-size: var(--ds-control-lg); }
+.ds-theme [data-slot='button'][data-variant='link'] { color: var(--ds-link); }
+.ds-theme [data-slot='button'][data-variant='default']:hover:not(:disabled) { background: var(--ds-hover); }
+/* 次级按钮：白底细描边，不与主操作抢视觉。 */
+.ds-theme [data-slot='button'][data-variant='outline'] { background: var(--card); border-color: var(--ds-field-border); box-shadow: 0 1px 1px rgb(23 21 15 / 3%); }
+.ds-theme [data-slot='button'][data-variant='outline']:hover:not(:disabled) { background: var(--muted); border-color: var(--ds-border-strong); }
+.ds-theme [data-slot='button'][data-variant='secondary'] { background: var(--ds-field); }
+.ds-theme [data-slot='button'][data-variant='secondary']:hover:not(:disabled) { background: var(--ds-field-hover); }
+/* 表单控件：填充底 + 轻描边；聚焦时描边转为焦点色。 */
+.ds-theme [data-slot='input'], .ds-theme [data-slot='textarea'], .ds-theme [data-slot='select-trigger'] { min-height: var(--ds-control-height); border-radius: var(--ds-field-radius); background: var(--ds-field); border-color: var(--ds-field-border); transition: background-color var(--ds-motion-fast), border-color var(--ds-motion-fast); }
+.ds-theme [data-slot='input']:hover:not(:disabled):not(:focus-visible), .ds-theme [data-slot='textarea']:hover:not(:disabled):not(:focus-visible), .ds-theme [data-slot='select-trigger']:hover:not(:disabled) { background: var(--ds-field-hover); }
+.ds-theme [data-slot='input']:focus-visible, .ds-theme [data-slot='textarea']:focus-visible, .ds-theme [data-slot='select-trigger']:focus-visible { outline: none; background: var(--card); border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent); }
+.ds-theme [data-slot='input']::placeholder, .ds-theme [data-slot='textarea']::placeholder { color: color-mix(in srgb, var(--muted-foreground) 80%, transparent); }
+.ds-theme [data-slot='card'] { border-radius: var(--ds-card-radius); box-shadow: none; --tw-ring-color: var(--border); }
+.ds-theme [data-slot='dialog-overlay'], .ds-theme [data-slot='sheet-overlay'], .ds-theme [data-slot='alert-dialog-overlay'] { background: var(--ds-overlay); backdrop-filter: blur(2px); }
+.ds-theme [data-slot='dialog-content'], .ds-theme [data-slot='alert-dialog-content'], .ds-theme [data-slot='sheet-content'] { border-color: var(--border); box-shadow: var(--ds-shadow-pop); }
+.ds-theme [data-slot='dialog-content'], .ds-theme [data-slot='alert-dialog-content'] { border-radius: var(--ds-card-radius); }
+.ds-theme [data-slot='dropdown-menu-content'], .ds-theme [data-slot='dropdown-menu-sub-content'], .ds-theme [data-slot='popover-content'], .ds-theme [data-slot='hover-card-content'], .ds-theme [data-slot='context-menu-content'], .ds-theme [data-slot='tooltip-content'] { border-color: var(--border); box-shadow: var(--ds-shadow-pop); }
+.ds-theme [data-slot='dropdown-menu-content'], .ds-theme [data-slot='dropdown-menu-sub-content'], .ds-theme [data-slot='popover-content'], .ds-theme [data-slot='hover-card-content'], .ds-theme [data-slot='context-menu-content'] { border-radius: calc(var(--ds-radius) + 4px); }
+.ds-theme [data-slot='badge'] { border-radius: var(--ds-radius-full); }
+.ds-page { padding: var(--ds-space-6); display: grid; gap: var(--ds-space-6); }
+.ds-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-3); }
+.ds-stack { align-content: start; display: grid; gap: var(--ds-space-3); }
+.ds-grid { align-items: start; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 300px),1fr)); gap: var(--ds-space-4); }
+.ds-panel { border: 1px solid var(--border); border-radius: var(--ds-card-radius); background: var(--card); padding: var(--ds-surface-padding); min-width: 0; }
+.ds-title { font-size: var(--ds-font-title); font-weight: var(--ds-weight-heading); letter-spacing: var(--ds-tracking); line-height: var(--ds-leading-tight); }
+.ds-heading { font-size: var(--ds-font-body); font-weight: var(--ds-weight-heading); }
+.ds-muted { color: var(--muted-foreground); }
+.ds-caption { font-size: var(--ds-font-small); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.ds-sample { padding: var(--ds-space-5); border: 1px solid var(--border); border-radius: var(--ds-radius); background: var(--background); }
+.ds-error { color: var(--destructive); }
+.ds-footer { display:flex; flex-wrap:wrap; gap:var(--ds-space-3); align-items:center; justify-content:space-between; border-top:1px solid var(--border); padding-top:var(--ds-space-4); }
+.ds-swatch { height:56px; border-radius:var(--ds-radius); border:1px solid var(--border); }
+@media (prefers-reduced-motion: reduce) {
+  .ds-theme *, .ds-theme *::before, .ds-theme *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+}
+.ds-row > [data-slot="input"] { flex:1; min-width: min(100%, 200px); width:auto; }
+.ds-palette { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--ds-space-3); }
+.ds-theme [data-slot='button'], .ds-theme [data-slot='input'], .ds-theme [data-slot='textarea'], .ds-theme [data-slot='select-trigger'] { font-size:var(--ds-font-body); }
+.ds-theme [data-slot='badge'] { font-size:var(--ds-font-small); }
+.ds-theme [data-slot='dialog-content'], .ds-theme [data-slot='alert-dialog-content'] { max-height:85dvh; overflow-y:auto; }
+.ds-theme [data-slot='table-cell'] { overflow-wrap:anywhere; white-space:normal; }
+/* 扩展公共组件：保持本项目语义 Token，不引入参考项目 CSS。 */
+.ds-link {color:var(--ds-link);text-decoration:underline;text-underline-offset:3px}
+.ds-link[aria-disabled='true'] {color:var(--muted-foreground);cursor:not-allowed}
+.ds-detail-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--ds-space-2)}
+@media(max-width:800px){.ds-panel{padding:var(--ds-space-4)}}
+.ds-theme [data-slot='sidebar-inset'] {min-width:0}
+.ds-theme [data-slot='sheet-content'] {max-width:100vw}

@@ -2,7 +2,9 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 execFileSync(process.execPath,['scripts/verify-design-system.mjs'],{stdio:'inherit'})
-const css=fs.readFileSync('src/components/design-system/theme.css','utf8')
+// 主题按职责拆分在 theme/ 下，入口 theme.css 只做导入；检查时合并全部样式。
+const themeDir='src/components/design-system/theme'
+const css=[fs.readFileSync('src/components/design-system/theme.css','utf8'),...fs.readdirSync(themeDir).filter(f=>f.endsWith('.css')).sort().map(f=>fs.readFileSync(themeDir+'/'+f,'utf8'))].join('\n')
 assert(!/:root\s*\{/.test(css),'主题不得改变根节点')
 assert(css.includes('prefers-reduced-motion'))
 assert(!/(--[\w-]+):\s*var\(\1\)/.test(css), '主题变量不得自引用')

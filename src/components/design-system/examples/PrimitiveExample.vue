@@ -66,6 +66,6 @@ const notice = ref(false)
     <U.SidebarProvider v-else-if="family === 'sidebar'" class="min-h-0"><U.SidebarMenu><U.SidebarMenuItem><U.SidebarMenuButton :is-active="true">创作工作台</U.SidebarMenuButton></U.SidebarMenuItem><U.SidebarMenuItem><U.SidebarMenuButton>生图记录</U.SidebarMenuButton></U.SidebarMenuItem></U.SidebarMenu></U.SidebarProvider>
     <div v-else-if="family === 'image-preview'"><U.Button variant="outline" @click="preview = true">打开图片预览</U.Button><U.UiImagePreview v-model="preview" :url="[sampleImage, sampleImage]" /></div>
     <div v-else-if="family === 'sonner'"><U.Button variant="outline" @click="toast.success('操作已完成（模拟）', { toasterId: toastId })">显示通知</U.Button></div>
-    <U.DsNotice v-if="notice" title="操作已完成（模拟）" description="没有请求业务接口"><U.Button variant="ghost" @click="notice = false">关闭通知</U.Button></U.DsNotice>
+    <U.Alert v-if="notice"><U.AlertTitle>操作已完成（模拟）</U.AlertTitle><U.AlertDescription>没有请求业务接口</U.AlertDescription><U.Button variant="ghost" @click="notice = false">关闭通知</U.Button></U.Alert>
   </div>
 </template>

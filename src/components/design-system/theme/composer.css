@@ -1,0 +1,73 @@
+/* 创作表单：DsComposer / DsComposerSection / DsWorkbench、参数区、主操作、上传与参考图。 */
+.ds-upload { border:1px dashed var(--input); border-radius:var(--ds-radius); padding:var(--ds-space-6); text-align:center; }
+.ds-composer-scroll > .ds-prompt-section {flex:1;display:flex;flex-direction:column;min-height:min-content}
+.ds-prompt-section [data-slot='textarea'] {flex:1;min-height:calc(var(--ds-space-8) * 4);resize:vertical}
+.ds-reference-list {display:flex;flex-wrap:wrap;gap:var(--ds-space-3);border:1px dashed transparent;border-radius:var(--ds-radius)}
+.ds-reference-list[data-drag-over='true'] {border-color:var(--primary);background:var(--accent)}
+.ds-reference-image,.ds-upload-tile {position:relative;width:clamp(96px,10vw,144px);aspect-ratio:1;flex-shrink:0}
+.ds-reference-image[data-dragging='true'] {opacity:.5}
+.ds-theme .ds-reference-preview[data-slot='button'],.ds-theme .ds-upload-trigger[data-slot='button'] {width:100%;height:100%;padding:0;overflow:hidden;border-radius:var(--ds-image-radius);background:var(--muted);box-shadow:none}
+.ds-reference-preview img {width:100%;height:100%;object-fit:cover;pointer-events:none}
+/* 上传格：浅填充，名称写在格内；悬停出现虚线提示可拖入。 */
+.ds-theme .ds-upload-trigger[data-slot='button'] {display:flex;flex-direction:column;gap:var(--ds-space-1);padding:var(--ds-space-3);border:1px dashed transparent;background:var(--ds-field);color:var(--muted-foreground);white-space:normal;text-align:center}
+.ds-theme .ds-upload-trigger[data-slot='button']:hover:not(:disabled) {border-color:var(--ds-border-strong);background:var(--ds-field-hover)}
+.ds-theme .ds-upload-trigger[data-slot='button'] > svg {width:20px;height:20px;margin-bottom:var(--ds-space-1);color:var(--muted-foreground)}
+.ds-upload-label {font-size:13px;font-weight:var(--ds-weight-medium);color:var(--foreground)}
+.ds-upload-hint {font-size:11.5px;font-weight:400;color:var(--muted-foreground)}
+.ds-slot-image {border-radius:var(--ds-image-radius);background:var(--muted)}
+.ds-reference-remove {position:absolute;top:var(--ds-space-1);right:var(--ds-space-1)}
+/* 标准参数：一排胶囊（键 + 值），下方为全宽主操作。 */
+.ds-parameters {flex-shrink:0;container-type:inline-size}
+.ds-parameter-grid {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:var(--ds-space-3)}
+.ds-parameter {display:flex;min-width:0;max-width:100%}
+.ds-theme .ds-parameter [data-slot='select-trigger'], .ds-parameter-value {display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;min-width:0;height:32px;min-height:32px;padding:0 var(--ds-space-2) 0 var(--ds-space-3);border:1px solid transparent;border-radius:var(--ds-radius-full);background:var(--ds-field);font-size:13px;font-weight:var(--ds-weight-medium);color:var(--foreground)}
+.ds-parameter-value {padding-right:var(--ds-space-3)}
+.ds-theme .ds-parameter [data-slot='select-trigger'][data-state='open'] {background:var(--card);border-color:var(--ds-border-strong)}
+.ds-parameter-key {flex-shrink:0;font-weight:400;color:var(--muted-foreground)}
+.ds-parameter-text {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds-parameter-after {margin-top:var(--ds-space-3)}
+.ds-action-full {display:flex;flex-direction:column;align-items:stretch;border-top:0;padding-top:0}
+.ds-action-full > [data-slot='button'] {width:100%;min-height:var(--ds-control-lg);border-radius:calc(var(--ds-radius) + 4px);font-size:15px}
+.ds-action-full > [data-slot='button']:not(:disabled):hover {transform:translateY(-1px);box-shadow:0 10px 24px -10px color-mix(in srgb,var(--primary) 60%,transparent)}
+.ds-theme .ds-action-spark {color:var(--ds-brand)}
+.ds-theme [data-slot='button'].ds-action-blocked:disabled {opacity:1;background:var(--ds-field);color:var(--muted-foreground);font-weight:400;white-space:normal;text-align:center}
+.ds-theme [data-slot='button'].ds-action-blocked[data-tone='error'] > svg {color:var(--ds-brand)}
+@media(max-width:800px){ .ds-composer-scroll > .ds-prompt-section{min-height:240px} }
+.ds-textarea-with-footer { position:relative; display:flex; flex-direction:column; flex:1; min-height:0; }
+.ds-textarea-with-footer [data-slot='textarea'] { padding-bottom:var(--ds-space-8); }
+.ds-textarea-footer { position:absolute; left:var(--ds-space-3); right:var(--ds-space-6); bottom:var(--ds-space-2); pointer-events:none; }
+/* 标准参数组合及底部承载区：页面不得各自补分隔线/内边距。 */
+.ds-parameter-host { flex-shrink:0; min-width:0; }
+.ds-parameter-model-option { display:flex; width:100%; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--ds-space-2); }
+.ds-parameter-model-price { margin-left:auto; text-align:right; font-size:var(--ds-font-small); color:inherit; }
+/* 创作表单 DsComposer：头部 + 滚动表单区 + 底部固定操作区；分区 DsComposerSection 以留白分组、不加卡片外框。 */
+.ds-composer { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--card); }
+.ds-composer-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--ds-space-6); padding: var(--ds-space-6) var(--ds-space-6) var(--ds-space-5); }
+.ds-composer-scroll > * { flex-shrink: 0; }
+.ds-composer-scroll > .ds-prompt-section { flex: 1 0 auto; display: flex; flex-direction: column; min-height: min-content; }
+.ds-composer-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.ds-composer-crumb { display: flex; align-items: center; margin-bottom: var(--ds-space-1); gap: var(--ds-space-1); font-size: var(--ds-font-small); color: var(--muted-foreground); }
+.ds-composer-title { font-size: var(--ds-font-title); font-weight: var(--ds-weight-heading); letter-spacing: var(--ds-tracking); line-height: var(--ds-leading-tight); }
+.ds-theme .ds-composer-switch { height: auto; min-height: 0; margin-left: calc(var(--ds-space-2) * -1); padding: 2px var(--ds-space-2); gap: var(--ds-space-1); font-size: var(--ds-font-title); font-weight: var(--ds-weight-heading); letter-spacing: var(--ds-tracking); }
+.ds-theme .ds-composer-switch > svg { width: 18px; height: 18px; color: var(--muted-foreground); }
+.ds-composer-desc { margin-top: 2px; font-size: 13px; color: var(--muted-foreground); }
+.ds-composer-foot { flex-shrink: 0; display: flex; flex-direction: column; gap: var(--ds-space-3); padding: var(--ds-space-4) var(--ds-space-6) var(--ds-space-5); border-top: 1px solid var(--border); background: var(--card); }
+.ds-composer .ds-panel { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.ds-composer-section { display: flex; flex-direction: column; gap: var(--ds-space-3); min-width: 0; }
+.ds-composer-section-head { display: flex; align-items: center; gap: var(--ds-space-1); min-height: 24px; }
+.ds-composer-section-head > h2 { display: flex; align-items: baseline; gap: 6px; font-size: var(--ds-font-body); font-weight: var(--ds-weight-heading); }
+.ds-composer-optional { font-size: var(--ds-font-small); font-weight: 400; color: var(--muted-foreground); }
+.ds-composer-section-meta { margin-left: var(--ds-space-1); font-size: var(--ds-font-small); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.ds-composer-section-actions { display: flex; align-items: center; gap: var(--ds-space-1); margin-left: auto; }
+.ds-composer-section-actions [data-slot='button'][data-variant='link'] { padding-inline: var(--ds-space-1); }
+/* 工作台 DsWorkbench：左侧表单定宽，右侧为页面自带结果区；窄屏上下排列、整页滚动。 */
+.ds-workbench { display: grid; grid-template-columns: var(--ds-composer-width) minmax(0, 1fr); height: 100%; min-height: 0; }
+.ds-workbench-composer { min-height: 0; min-width: 0; border-right: 1px solid var(--border); }
+.ds-workbench-canvas { min-height: 0; min-width: 0; overflow: auto; padding: var(--ds-space-5) var(--ds-space-8) var(--ds-space-8); background: var(--background); }
+@media (max-width: 1023px) {
+  .ds-workbench { display: flex; flex-direction: column; overflow-y: auto; }
+  .ds-workbench-composer { border-right: 0; border-bottom: 1px solid var(--border); }
+  .ds-workbench-composer .ds-composer { height: auto; }
+  .ds-workbench-composer .ds-composer-scroll { overflow: visible; }
+  .ds-workbench-canvas { overflow: visible; padding: var(--ds-space-4); }
+}
