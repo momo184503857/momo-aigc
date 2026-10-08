@@ -116,6 +116,11 @@ export function initSchema(): void {
     db.exec(`ALTER TABLE generation_tasks ADD COLUMN user_prompt TEXT DEFAULT ''`)
   } catch { /* column already exists */ }
 
+  // Older canvas tasks stored AI/system prompts in user_prompt; provenance is required before displaying them.
+  try {
+    db.exec(`ALTER TABLE generation_tasks ADD COLUMN user_prompt_source TEXT DEFAULT ''`)
+  } catch { /* column already exists */ }
+
   // Migration: add points column to users
   try {
     db.exec(`ALTER TABLE users ADD COLUMN points REAL NOT NULL DEFAULT 0`)

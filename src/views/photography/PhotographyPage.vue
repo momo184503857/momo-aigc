@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getUserPrompt } from '@/utils/userPrompt'
 /**
  * PhotographyPage — AI摄影页面
  * 图片池 → 元素分配 → 生成，任务与全局 TaskPanel 共用。
@@ -59,7 +60,7 @@ watch(() => tm.copyParamsEvent.value, (evt) => {
       modelId: task.model,
       resolution: task.resolution,
       aspectRatio: task.aspectRatio,
-      userPrompt: task.user_prompt || '',
+      userPrompt: getUserPrompt(task),
       supplementaryImages: task.supplementaryImages,
     })
     success('参数已复制到表单')

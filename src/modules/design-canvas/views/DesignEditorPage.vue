@@ -122,6 +122,7 @@ async function onGenerate(payload: { text: string; count: number; refIds: string
   try {
     const handle = startCanvasGeneration({
       prompt: payload.text,
+      userPrompt: payload.text,
       logicalModelId: model.id,
       aspectRatio: params.aspectRatio.value,
       resolution: params.resolution.value,

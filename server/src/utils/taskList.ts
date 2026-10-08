@@ -22,6 +22,8 @@ export function taskListSelect(alias = 't'): string {
     ${alias}.toapis_task_id,
     ${alias}.client_business_id,
     ${alias}.model,
+    ${alias}.user_prompt,
+    ${alias}.user_prompt_source,
     SUBSTR(COALESCE(${alias}.prompt, ''), 1, 500) AS prompt,
     CASE WHEN LENGTH(COALESCE(${alias}.prompt, '')) > 500 THEN 1 ELSE 0 END AS prompt_truncated,
     ${alias}.size,

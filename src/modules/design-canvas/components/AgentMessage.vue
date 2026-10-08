@@ -107,10 +107,6 @@ function statusText(action: AgentAction) {
           <ImageOff v-else class="size-4" />
         </Button>
       </div>
-      <details v-if="action.type !== 'add_text'" class="agent-msg__prompt">
-        <summary>提示词</summary>
-        <p>{{ action.type === 'generate_image' ? action.prompt : action.instruction }}</p>
-      </details>
     </div>
 
     <div v-if="suggestions.length" class="agent-msg__suggestions">
@@ -264,14 +260,6 @@ function statusText(action: AgentAction) {
   color: var(--muted-foreground);
   font-size: var(--ds-font-small, 12px);
 }
-
-.agent-msg__prompt {
-  font-size: var(--ds-font-small, 12px);
-  color: var(--muted-foreground);
-}
-
-.agent-msg__prompt summary { cursor: pointer; }
-.agent-msg__prompt p { margin: 4px 0 0; white-space: pre-wrap; }
 
 .agent-msg__suggestions {
   display: flex;

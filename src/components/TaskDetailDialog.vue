@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
+import { getUserPrompt } from '@/utils/userPrompt'
 import { ref } from 'vue'
 import { CircleAlert, Copy, Download, LoaderCircle } from '@lucide/vue'
 import type { TaskItem } from './TaskList.vue'
@@ -134,23 +135,10 @@ function statusVariant(status: string): 'success' | 'destructive' | 'secondary' 
             <dt>完成时间</dt>
             <dd>{{ displayTask.completed_at || '-' }}</dd>
           </div>
-          <!-- 自由生图：直接显示完整提示词 -->
-          <div v-if="!displayTask.feature_id || displayTask.feature_id === 'free-gen'" class="detail-cell col-span-2">
+          <div v-if="getUserPrompt(displayTask).trim()" class="detail-cell col-span-2">
             <dt>提示词</dt>
-            <dd class="prompt-block">{{ displayTask.prompt }}</dd>
+            <dd class="prompt-block">{{ getUserPrompt(displayTask) }}</dd>
           </div>
-
-          <!-- 功能/AI摄影：拆分为补充提示词 + 最终提示词 -->
-          <template v-else>
-            <div class="detail-cell col-span-2">
-              <dt>补充提示词</dt>
-              <dd class="prompt-block">{{ displayTask.user_prompt || '-' }}</dd>
-            </div>
-            <div class="detail-cell col-span-2">
-              <dt>最终提示词</dt>
-              <dd class="prompt-block">{{ displayTask.prompt }}</dd>
-            </div>
-          </template>
           <div v-if="displayTask.error_message" class="detail-cell col-span-2">
             <dt>错误信息</dt>
             <dd class="text-destructive">{{ displayTask.error_message }}</dd>

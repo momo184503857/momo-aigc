@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
+import { getUserPrompt } from '@/utils/userPrompt'
 import { Input } from '@/components/design-system'
 import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
 import { RefreshCw, Trash2, Eye, LoaderCircle, Image, Copy, Download, Check, Pencil } from '@lucide/vue'
@@ -40,6 +41,7 @@ export interface TaskItem {
   is_importing?: boolean
   feature_id?: string
   user_prompt?: string
+  user_prompt_source?: string
   supplementaryImages?: { name: string; url: string }[]
   prompt_segments?: Record<string, string>
   negative_prompt?: string
@@ -175,8 +177,7 @@ function promptSummary(text: string, maxLen = 60): string {
 }
 
 function displayPrompt(task: TaskItem): string {
-  // 统一显示最终发送给模型的完整提示词，避免功能任务因 user_prompt 为空而显示空白
-  return task.prompt || ''
+  return getUserPrompt(task)
 }
 
 function formatDuration(seconds: number): string {
@@ -294,9 +295,9 @@ function handleImageDragStart(e: DragEvent, url: string) {
             <span class="task-time">{{ toBJMinute(task.created_at) }}</span>
           </div>
           <!-- Prompt -->
-          <div class="task-prompt">
-            <span class="task-prompt-text" :title="displayPrompt(task)">{{ promptSummary(displayPrompt(task)) || '（无提示词）' }}</span>
-            <Button variant="ghost" size="icon-xs" class="task-prompt-copy" title="复制提示词" aria-label="复制提示词" @click="copyToClipboard(task.prompt)">
+          <div v-if="displayPrompt(task).trim()" class="task-prompt">
+            <span class="task-prompt-text" :title="displayPrompt(task)">{{ promptSummary(displayPrompt(task)) }}</span>
+            <Button v-if="displayPrompt(task)" variant="ghost" size="icon-xs" class="task-prompt-copy" title="复制提示词" aria-label="复制提示词" @click="copyToClipboard(displayPrompt(task))">
               <Copy />
             </Button>
           </div>
@@ -391,9 +392,9 @@ function handleImageDragStart(e: DragEvent, url: string) {
           <div v-if="task.input_image_urls?.length" class="grid-input-thumbs">
             <DsThumbnail loading="lazy" v-for="(url, i) in task.input_image_urls" :key="i" :src="url" class="input-thumb-img" />
           </div>
-          <div class="grid-info-row prompt-row">
+          <div v-if="displayPrompt(task).trim()" class="grid-info-row prompt-row">
             <span class="gi-value prompt-text" :title="displayPrompt(task)">{{ promptSummary(displayPrompt(task), 40) }}</span>
-            <Button variant="ghost" size="icon-xs" title="复制提示词" @click="copyToClipboard(task.prompt)">
+            <Button v-if="displayPrompt(task)" variant="ghost" size="icon-xs" title="复制提示词" @click="copyToClipboard(displayPrompt(task))">
               <Copy />
             </Button>
           </div>

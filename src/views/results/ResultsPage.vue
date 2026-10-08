@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getUserPrompt } from '@/utils/userPrompt'
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 /**
  * ResultsPage - 生图结果
@@ -342,7 +343,7 @@ onMounted(() => {
             <DsThumbnail
               v-if="task.result_image_urls?.[0]"
               :src="task.result_image_urls[0]"
-              :alt="task.prompt || '生成结果'"
+              :alt="getUserPrompt(task) || '生成结果'"
               loading="lazy"
               class="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
             />
@@ -405,10 +406,11 @@ onMounted(() => {
           <!-- 文字层：提示词优先，参数与日期压成一行 -->
           <div class="min-w-0 flex-1 pt-2.5">
             <p
+              v-if="getUserPrompt(task).trim()"
               class="line-clamp-2 text-sm leading-5 break-words"
-              :title="task.prompt"
+              :title="getUserPrompt(task)"
             >
-              {{ task.prompt || '（无提示词）' }}
+              {{ getUserPrompt(task) }}
             </p>
             <p class="text-muted-foreground mt-1 flex min-w-0 items-center gap-1.5 text-xs tabular-nums">
               <span class="truncate">{{ modelCatalog.displayNameFor(task.model) }}</span>

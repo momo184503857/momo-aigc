@@ -1,3 +1,4 @@
+import { getUserPrompt } from '@/utils/userPrompt'
 import { ref, computed, reactive, watch } from 'vue'
 import { v4 as uuidv4 } from 'uuid'
 import { useRouter } from 'vue-router'
@@ -396,7 +397,7 @@ export function useTaskManager() {
         created_at: new Date().toISOString(),
         completed_at: null,
         feature_id: params.featureId,
-        user_prompt: params.userPrompt || '',
+        user_prompt: params.userPrompt ?? ((!params.featureId || params.featureId === 'free-gen') ? params.prompt : ''),
         supplementaryImages: undefined,
       })
 
@@ -599,10 +600,10 @@ export function useTaskManager() {
         logicalModelId: task.logical_model_id,
         model: task.model,
         modelId: task.model,
-        prompt: task.prompt,
+        prompt: getUserPrompt(task),
         resolution: task.resolution,
         aspectRatio: task.aspectRatio,
-        userPrompt: task.user_prompt || '',
+        userPrompt: getUserPrompt(task),
         input_image_urls: task.input_image_urls || [],
         feature_id: task.feature_id,
         supplementaryImages: task.supplementaryImages,
@@ -629,7 +630,7 @@ export function useTaskManager() {
         count: 1,
         refImages: (task.input_image_urls || []).map((url: string) => ({ url })),
         featureId: 'ai-photography',
-        userPrompt: task.user_prompt || '',
+        userPrompt: getUserPrompt(task),
         systemPrompt: '',  // Already baked into task.prompt
         supplementaryImages: supplementary,
       })
@@ -644,6 +645,7 @@ export function useTaskManager() {
       count: 1,
       refImages: (task.input_image_urls || []).map((url: string) => ({ url })),
       featureId: task.feature_id,
+      userPrompt: getUserPrompt(task),
     })
   }
 
@@ -709,10 +711,10 @@ export function useTaskManager() {
         logicalModelId: task.logical_model_id,
         model: task.model,
         modelId: task.model,
-        prompt: task.prompt,
+        prompt: getUserPrompt(task),
         resolution: task.resolution,
         aspectRatio: task.aspectRatio,
-        userPrompt: task.user_prompt || '',
+        userPrompt: getUserPrompt(task),
         input_image_urls: task.input_image_urls || [],
         feature_id: task.feature_id,
         supplementaryImages: task.supplementaryImages,
@@ -818,10 +820,10 @@ export function useTaskManager() {
       // image as the sole input image so it lands in the reference slot.
       sessionStorage.setItem('regenerate_task', JSON.stringify({
         model: task?.model,
-        prompt: task?.prompt || '',
+        prompt: task ? getUserPrompt(task) : '',
         resolution: task?.resolution || '',
         aspectRatio: task?.aspectRatio || '',
-        userPrompt: task?.user_prompt || '',
+        userPrompt: task ? getUserPrompt(task) : '',
         input_image_urls: [publicUrl],
         feature_id: task?.feature_id,
         supplementaryImages: task?.supplementaryImages,

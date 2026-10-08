@@ -6,6 +6,7 @@ export type CanvasTool =
   | 'select' | 'hand' | 'frame' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'pen' | 'text'
 
 export interface ElementMeta {
+  userPrompt?: string
   /** 生成中的占位卡 / 失败卡；无 status 即普通元素 */
   status?: 'pending' | 'failed'
   error?: string

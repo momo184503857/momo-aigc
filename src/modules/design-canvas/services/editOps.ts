@@ -54,6 +54,7 @@ function assertEditable(el: CanvasElement | null | undefined): asserts el is Can
 
 function generate(el: CanvasElement, ctx: EditContext, opts: {
   prompt: string
+  userPrompt?: string
   refUrl: string
   op: string
   label: string
@@ -65,6 +66,7 @@ function generate(el: CanvasElement, ctx: EditContext, opts: {
   const fit = ctx.bestRatio(size.width, size.height, opts.resolution)
   const handle = startCanvasGeneration({
     prompt: opts.prompt,
+    userPrompt: opts.userPrompt,
     logicalModelId: ctx.logicalModelId,
     aspectRatio: opts.aspectRatio ?? fit.aspectRatio,
     resolution: opts.aspectRatio ? (opts.resolution ?? ctx.resolution) : fit.resolution,
@@ -127,6 +129,7 @@ export async function expand(el: CanvasElement, ctx: EditContext, frame: Bounds,
   return submitted(generate(el, ctx, {
     refUrl: padded.url, op: 'expand', label: '扩图',
     displaySize: { width: frame.width, height: frame.height },
+    userPrompt: hint.trim(),
     prompt: `参考图中央是原始画面，四周的纯灰色（${PROMPT_COLORS.padGray}）区域是需要向外延展的空白。请无缝延展画面，补全灰色区域，使场景、透视、光线、色调与原画面自然衔接；原始画面部分保持完全不变。结果中不能残留任何灰色区域或拼接痕迹。${hint ? `延展内容要求：${hint}` : ''}`,
   }))
 }
@@ -157,6 +160,7 @@ export async function markEdit(el: CanvasElement, ctx: EditContext, points: Arra
   })))
   return submitted(generate(el, ctx, {
     refUrl: marked.url, op: 'mark-edit', label: '局部修改',
+    userPrompt: instruction.trim(),
     prompt: `参考图中带白色数字的红色圆点标记了需要修改的位置（共 ${points.length} 处）。请按以下要求只修改标记处的内容：${instruction.trim()}。${KEEP}输出图中不得保留任何红色圆点或数字标记。`,
   }))
 }
@@ -206,6 +210,7 @@ export async function editText(el: CanvasElement, ctx: EditContext, blocks: Text
   const list = changes.map((b, i) => `${i + 1}. 「${b.text.trim()}」改为「${b.next.trim()}」`).join('\n')
   return submitted(generate(el, ctx, {
     refUrl: el.src, op: 'edit-text', label: '改文字',
+    userPrompt: changes.map(b => b.next.trim()).join('\n'),
     prompt: `只修改参考图中的以下文字：\n${list}\n新文字与原文字保持相同的字体风格、字重、颜色、大小、位置与排版对齐方式，字形清晰无错别字。${KEEP}`,
   }))
 }

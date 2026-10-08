@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getUserPrompt } from '@/utils/userPrompt'
 /**
  * HomePage — 用户端首页
  *
@@ -69,7 +70,7 @@ const groups: { name: string; scenes: Scene[] }[] = [
 const creditsLabel = computed(() => formatCredits(auth.user?.points ?? 0))
 
 // ─── 最近生成 ───
-interface RecentTask { id: number; prompt?: string; feature_id?: string; result_image_urls?: string[] }
+interface RecentTask { id: number; user_prompt?: string; user_prompt_source?: string; feature_id?: string; result_image_urls?: string[] }
 const recent = ref<RecentTask[]>([])
 const recentLoaded = ref(false)
 async function loadRecent() {
@@ -120,8 +121,8 @@ onActivated(loadRecent)
         </div>
         <ul v-if="recentShown.length" class="ds-home-recent">
           <li v-for="task in recentShown" :key="task.id">
-            <Button variant="ghost" class="ds-home-recent-item" :aria-label="task.prompt || '生成结果'" @click="router.push('/assets/results')">
-              <DsThumbnail :src="task.result_image_urls![0]" :alt="task.prompt || '生成结果'" loading="lazy" />
+            <Button variant="ghost" class="ds-home-recent-item" :aria-label="getUserPrompt(task) || '生成结果'" @click="router.push('/assets/results')">
+              <DsThumbnail :src="task.result_image_urls![0]" :alt="getUserPrompt(task) || '生成结果'" loading="lazy" />
             </Button>
           </li>
         </ul>

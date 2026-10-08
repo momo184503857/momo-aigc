@@ -14,6 +14,7 @@ import { readImageSize } from '../utils/imageSource'
 
 export interface CanvasGenerationRequest {
   prompt: string
+  userPrompt?: string
   logicalModelId: number
   aspectRatio: string
   resolution: string
@@ -64,6 +65,7 @@ export function startCanvasGeneration(req: CanvasGenerationRequest, fallbackAnch
   const meta: ElementMeta = {
     status: 'pending',
     prompt: req.prompt,
+    userPrompt: req.userPrompt,
     logicalModelId: req.logicalModelId,
     aspectRatio: req.aspectRatio,
     resolution: req.resolution,
@@ -93,7 +95,7 @@ export function startCanvasGeneration(req: CanvasGenerationRequest, fallbackAnch
       const result = await submitTask({
         logicalModelId: req.logicalModelId,
         prompt: req.prompt,
-        userPrompt: req.prompt,
+        userPrompt: req.userPrompt || '',
         size: req.aspectRatio,
         resolution: req.resolution,
         n: count,
@@ -200,7 +202,7 @@ export async function retryPlaceholder(elementId: string): Promise<CanvasGenerat
     const submitted = await submitTask({
       logicalModelId: meta.logicalModelId,
       prompt: meta.prompt,
-      userPrompt: meta.prompt,
+      userPrompt: meta.userPrompt || '',
       size: meta.aspectRatio || '1:1',
       resolution: meta.resolution || '1K',
       n: 1,

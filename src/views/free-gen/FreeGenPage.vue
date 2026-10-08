@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getUserPrompt } from '@/utils/userPrompt'
 // 自由生图：创作表单；宽屏时右侧为常驻结果画布（全局任务列表）。
 import { ref, watch, onMounted, onActivated, nextTick } from 'vue'
 
@@ -71,7 +72,7 @@ watch(() => tm.copyParamsEvent.value, (evt) => {
   handleCopyParamsFromTask({
     logicalModelId: task.logical_model_id,
     modelId: task.model,
-    prompt: task.prompt,
+    prompt: getUserPrompt(task),
     resolution: task.resolution,
     aspectRatio: task.aspectRatio,
     input_image_urls: task.input_image_urls || [],

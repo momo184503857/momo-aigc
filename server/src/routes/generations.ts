@@ -457,10 +457,10 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
       const insert = db.prepare(`
         INSERT INTO generation_tasks (
           task_no, user_id, toapis_task_id, client_business_id, model, prompt, size, resolution, aspect_ratio, n,
-          template_image_ids, input_image_urls, status, progress, feature_id, user_prompt,
+          template_image_ids, input_image_urls, status, progress, feature_id, user_prompt, user_prompt_source,
           points_cost, points_balance_after, supplementary_images, prompt_segments, negative_prompt,
           suite_id, point_index, logical_model_id
-        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, 1, ?, ?, 'submitted', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, 1, ?, ?, 'submitted', 0, ?, ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       const deduct = db.prepare(`UPDATE users SET points = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
       const txnLog = db.prepare(`
@@ -476,7 +476,7 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
         const result = insert.run(
           no, userId, clientBusinessId || null, logical.code, finalPrompt, effRatio, effResolution, effRatio,
           templateImageIds ? JSON.stringify(templateImageIds) : null, JSON.stringify(refUrls),
-          featureId || null, userPrompt || '', cost, balance,
+          featureId || null, userPrompt ?? ((!featureId || featureId === 'free-gen') ? finalPrompt : ''), cost, balance,
           JSON.stringify(safeSupplementaryImages), JSON.stringify(promptSegments || {}), negativePrompt || '',
           suiteId ? Number(suiteId) : null,
           pointIndex !== undefined && pointIndex !== null ? Number(pointIndex) : null,

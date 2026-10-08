@@ -21,7 +21,7 @@ const { open: openHelp, available: helpAvailable } = useHelp()
 const creditsLabel = computed(() => formatCredits(auth.user?.points ?? 0))
 const creditsValue = computed(() => creditsLabel.value.replace(/\s*积分$/, ''))
 const isActive = (path: string) => route.path === path || route.path.startsWith(path + '/')
-// 一级入口与首页主场景一致；「更多」只收纳低频工具（AI设计 / AI画布 / 提示词库），点击展开菜单。
+// AI摄影、买家秀及其他工具统一收纳到「更多」，点击展开菜单。
 const menuItems = computed(() => [
   { ...homeItem, active: isActive(homeItem.path) },
   ...creationModes.map(item => ({ ...item, active: isActive(item.path) })),

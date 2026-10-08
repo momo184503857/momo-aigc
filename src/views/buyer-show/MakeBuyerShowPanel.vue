@@ -417,6 +417,7 @@ async function doSubmit(row: TableRow, params: SubmitParams): Promise<{ ok: bool
       resolution: params.resolution,
       refImages: [{ url: row.mainImageUrl }],
       featureId: 'buyer-show',
+      userPrompt: row.prompt,
       n: params.n,
     })
     row.taskId = result.dbTaskId

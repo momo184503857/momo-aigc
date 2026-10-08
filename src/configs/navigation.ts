@@ -19,10 +19,10 @@ export const designItem = item('/design','AI设计',Brush,'DesignProjects')
 export const resultsItem = item('/results','生图记录',Image,'ResultsPage')
 export const assetItem = item('/assets','我的作品',FolderOpen,'Assets')
 export const moreItem = item('/more','更多',Ellipsis,'More')
-/** 一级场景入口：与首页主场景一致（AI摄影、买家秀、批量工具）。 */
-export const sceneItems = [photographyItem, buyerShowItem, toolboxItem]
+/** 一级场景入口：批量工具。 */
+export const sceneItems = [toolboxItem]
 /** 「更多」：使用频率较低或流程较重的工具，不占一级主位；点击只展开菜单。 */
-export const advancedItems = [designItem, canvasItem, promptLibraryItem]
+export const advancedItems = [photographyItem, buyerShowItem, designItem, canvasItem, promptLibraryItem]
 export const isAdvancedPath = (path: string) => advancedItems.some(entry => path === entry.path || path.startsWith(entry.path + '/'))
   || path.startsWith('/ai-canvas/') || path === '/assets/prompts'
 export const assetTabs = [resultsItem,templatesItem].map(entry => ({...entry, legacyPath:entry.path, path:`/assets${entry.path}`}))

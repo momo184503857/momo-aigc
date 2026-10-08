@@ -70,7 +70,10 @@ adminActivityRouter.get('/', (req: AuthRequest, res) => {
   if (type !== 'txn') {
     branches.push(`
       SELECT 'task' AS type, t.id AS id, t.task_no, t.toapis_task_id, t.provider_code, t.user_id, u.username,
-             t.model, t.prompt, t.status,
+             t.model,
+             CASE WHEN t.feature_id = 'design-canvas' AND COALESCE(t.user_prompt_source, '') != 'user'
+               THEN '' ELSE COALESCE(t.user_prompt, '') END AS prompt,
+             t.status,
              -t.points_cost AS amount, t.points_balance_after AS balance_after,
              'generation' AS reason, '' AS operator_name, '' AS note,
              t.created_at

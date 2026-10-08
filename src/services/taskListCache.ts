@@ -4,7 +4,7 @@ export const TASK_LIST_CACHE_FRESH_MS = 60_000
 export const TASK_LIST_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const TASK_LIST_CACHE_MAX_CHARS = 1_000_000
 
-const CACHE_VERSION = 1
+const CACHE_VERSION = 2
 const CACHE_PREFIX = 'momo_task_list_cache_v1'
 
 export interface CachedTaskRecord {
@@ -14,6 +14,8 @@ export interface CachedTaskRecord {
   client_business_id?: string | null
   model: string
   prompt: string
+  user_prompt?: string
+  user_prompt_source?: string
   prompt_truncated?: boolean
   size?: string
   resolution: string
@@ -122,7 +124,9 @@ export function toCachedTaskRecord(value: unknown): CachedTaskRecord | undefined
     toapis_task_id: optionalString(item.toapis_task_id, 200),
     client_business_id: item.client_business_id === null ? null : optionalString(item.client_business_id, 200),
     model,
-    prompt: stringValue(item.prompt, 500),
+    prompt: '',
+    user_prompt: optionalString(item.user_prompt, 32000),
+    user_prompt_source: optionalString(item.user_prompt_source, 20),
     prompt_truncated: Boolean(item.prompt_truncated),
     size: optionalString(item.size, 40),
     resolution,

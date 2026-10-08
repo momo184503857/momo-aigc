@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getUserPrompt } from '@/utils/userPrompt'
 /**
  * WorkspacePage - 快速生图
  * 任务列表已移至全局 TaskPanel（MainLayout 级别）
@@ -133,7 +134,7 @@ watch(() => tm.copyParamsEvent.value, (evt) => {
   if (!task.feature_id || task.feature_id === 'free-gen') return
   handleCopyParamsFromTask({
     modelId: task.model,
-    prompt: task.user_prompt || '',
+    prompt: getUserPrompt(task),
     resolution: task.resolution,
     aspectRatio: task.aspectRatio,
     input_image_urls: task.input_image_urls || [],

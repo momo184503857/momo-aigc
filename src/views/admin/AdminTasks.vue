@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getUserPrompt } from '@/utils/userPrompt'
 import { ref, onMounted } from 'vue'
 import { ChevronDown, ChevronRight, X } from '@lucide/vue'
 import { toBJMinute } from '@/utils/datetime'
@@ -40,6 +41,9 @@ interface TaskRow {
   toapis_task_id?: string
   model: string
   prompt: string
+  user_prompt?: string
+  user_prompt_source?: string
+  feature_id?: string
   status: string
   progress: number
   created_at: string
@@ -190,7 +194,7 @@ watch([filterStatus, filterUserId], () => { page.value = 1; loadTasks() })
                   <span class="task-no">{{ row.provider_task_id || row.toapis_task_id || '-' }}</span>
                 </TableCell>
                 <TableCell>{{ modelCatalog.displayNameFor(row.model) }}</TableCell>
-                <TableCell class="max-w-52 truncate" :title="row.prompt">{{ row.prompt }}</TableCell>
+                <TableCell class="max-w-52 truncate" :title="getUserPrompt(row)">{{ getUserPrompt(row) }}</TableCell>
                 <TableCell>
                   <Badge
                     :variant="row.status === 'completed' ? 'success' : row.status === 'failed' ? 'destructive' : 'secondary'"
