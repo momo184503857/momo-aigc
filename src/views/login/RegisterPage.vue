@@ -40,7 +40,7 @@ async function handleRegister() {
   loading.value = true
   try {
     const ok = await auth.register(email.value, code.value, password.value)
-    if (ok) router.push('/workspace')
+    if (ok) router.push('/home')
   } catch (err: any) {
     error(err.response?.data?.error || '注册失败，请重试')
   } finally {

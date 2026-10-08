@@ -6,7 +6,7 @@ import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
 /**
  * PhotographyForm — AI摄影表单
  *
- * 图片池 → 元素区 拖拽分配，一图可多用（复制语义）。
+ * 点击元素格直接上传或从已上传图片中选；图片池 → 元素区拖拽保留为补充方式，一图可多用（复制语义）。
  * 管理员在后台配置元素及每元素的系统提示词。
  */
 import { ref, computed, onMounted, watch } from 'vue'
@@ -17,10 +17,11 @@ import { useServerStatusStore } from '@/stores/serverStatus'
 import { photographyApi } from '@/services/photographyApi'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import PromptEditorPanel from './PromptEditorPanel.vue'
-import { Plus, Trash2, X, LoaderCircle } from '@lucide/vue'
+import { Plus, Trash2, X, LoaderCircle, Upload } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Textarea } from '@/components/design-system/primitives/textarea'
 import { DsParameterPanel, UiEmptyState } from '@/components/design-system'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/design-system/primitives/popover'
 
 const { warning } = useUiFeedback()
 const serverStatus = useServerStatusStore()
@@ -207,34 +208,40 @@ function fileToDataUrl(file: File): Promise<string> {
   })
 }
 
-async function handleUpload() {
+/** 把文件读入图片池（受 MAX_POOL 限制），返回实际入池的图片 */
+async function addFilesToPool(files: File[]): Promise<PoolImage[]> {
+  const added: PoolImage[] = []
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue
+    if (poolImages.value.length >= MAX_POOL) {
+      warning(`最多上传 ${MAX_POOL} 张图片`)
+      break
+    }
+    const img: PoolImage = { id: generatePoolId(), dataUrl: await fileToDataUrl(file), file }
+    poolImages.value = [...poolImages.value, img]
+    added.push(img)
+  }
+  return added
+}
+
+function pickFiles(multiple: boolean, onPicked: (files: File[]) => void) {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = 'image/png,image/jpeg,image/webp,image/gif'
-  input.multiple = true
-  input.onchange = async () => {
-    if (!input.files) return
-    for (const file of Array.from(input.files)) {
-      if (poolImages.value.length >= MAX_POOL) break
-      const dataUrl = await fileToDataUrl(file)
-      poolImages.value = [...poolImages.value, { id: generatePoolId(), dataUrl, file }]
-    }
-  }
+  input.multiple = multiple
+  input.onchange = () => { if (input.files?.length) onPicked(Array.from(input.files)) }
   input.click()
+}
+
+function handleUpload() {
+  pickFiles(true, files => { void addFilesToPool(files) })
 }
 
 function handlePoolDrop(e: DragEvent) {
   e.preventDefault()
   isPoolDragOver.value = false
   if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-    for (const file of Array.from(e.dataTransfer.files)) {
-      if (poolImages.value.length >= MAX_POOL) break
-      if (file.type.startsWith('image/')) {
-        fileToDataUrl(file).then(dataUrl => {
-          poolImages.value = [...poolImages.value, { id: generatePoolId(), dataUrl, file }]
-        })
-      }
-    }
+    void addFilesToPool(Array.from(e.dataTransfer.files))
     return
   }
   // URL from task list or browser（/api/files/ = direct 存储模式的站内结果地址）
@@ -317,32 +324,63 @@ function handleElemDragLeave(elementId: number, e: DragEvent) {
   }
 }
 
-function handleElemDrop(elementId: number, e: DragEvent) {
-  elemDragOver.value = { ...elemDragOver.value, [elementId]: false }
-  const poolImageId = e.dataTransfer?.getData('application/pool-image-id')
-  if (!poolImageId) return
-
-  // Check max count
+/** 分配一张池内图片到元素（上限 / 去重校验），成功返回 true */
+function assignToElement(elementId: number, poolImageId: string): boolean {
   const el = photoElements.value.find(e => e.id === elementId)
-  if (!el) return
-  const current = getAssignedCount(elementId)
-  if (current >= el.max_images) {
+  if (!el) return false
+  if (!poolImages.value.some(p => p.id === poolImageId)) return false
+  const currentIds = elementAssignments.value[elementId] || []
+  if (currentIds.includes(poolImageId)) return false
+  if (currentIds.length >= el.max_images) {
     warning(`「${el.label}」最多接受 ${el.max_images} 张图片`)
+    return false
+  }
+  elementAssignments.value = { ...elementAssignments.value, [elementId]: [...currentIds, poolImageId] }
+  return true
+}
+
+/** 新文件入池并依次分配给元素（超出元素上限的仍留在池里，可分给别的元素） */
+async function addFilesToElement(elementId: number, files: File[]) {
+  const added = await addFilesToPool(files)
+  for (const img of added) {
+    if (!assignToElement(elementId, img.id)) break
+  }
+}
+
+// ─── 点击元素格：弹出「上传新图片 / 从已上传图片选」 ───
+const openPickerFor = ref<number | null>(null)
+
+function remainingFor(elementId: number): number {
+  const el = photoElements.value.find(e => e.id === elementId)
+  return el ? Math.max(0, el.max_images - getAssignedCount(elementId)) : 0
+}
+
+function unassignedPoolFor(elementId: number): PoolImage[] {
+  const ids = elementAssignments.value[elementId] || []
+  return poolImages.value.filter(p => !ids.includes(p.id))
+}
+
+function uploadForElement(elementId: number) {
+  openPickerFor.value = null
+  pickFiles(remainingFor(elementId) > 1, files => { void addFilesToElement(elementId, files) })
+}
+
+function pickPoolForElement(elementId: number, poolImageId: string) {
+  assignToElement(elementId, poolImageId)
+  if (remainingFor(elementId) === 0 || unassignedPoolFor(elementId).length === 0) openPickerFor.value = null
+}
+
+function handleElemDrop(elementId: number, e: DragEvent) {
+  e.preventDefault()
+  elemDragOver.value = { ...elemDragOver.value, [elementId]: false }
+  // 从电脑直接拖入文件：入池并分配给该元素
+  const files = Array.from(e.dataTransfer?.files || [])
+  if (files.length) {
+    void addFilesToElement(elementId, files)
     return
   }
-
-  // Check pool image exists
-  const poolImg = poolImages.value.find(p => p.id === poolImageId)
-  if (!poolImg) return
-
-  // Add (avoid duplicate in same element)
-  const currentIds = elementAssignments.value[elementId] || []
-  if (currentIds.includes(poolImageId)) return
-
-  elementAssignments.value = {
-    ...elementAssignments.value,
-    [elementId]: [...currentIds, poolImageId],
-  }
+  const poolImageId = e.dataTransfer?.getData('application/pool-image-id')
+  if (poolImageId) assignToElement(elementId, poolImageId)
 }
 
 function handleRemoveFromElement(elementId: number, poolImageId: string) {
@@ -551,11 +589,96 @@ onMounted(() => loadElements())
 <template>
   <div class="photography-form">
     <div class="form-scroll-area">
-      <!-- ─── Image pool ─── -->
-      <div class="pool-section">
+      <!-- ─── Element zones：主操作，点击格子即可上传或从已上传图片中选 ─── -->
+      <div class="elements-section">
+        <label class="section-label">把图片放到对应位置</label>
+        <div v-if="elementsLoading" class="text-muted-foreground flex items-center gap-2 p-6">
+          <LoaderCircle class="size-5 animate-spin" />
+          <span>加载元素配置...</span>
+        </div>
+        <div v-else-if="photoElements.length === 0" class="py-5">
+          <UiEmptyState title="暂无元素配置，请联系管理员" />
+        </div>
+        <div v-else class="flex flex-wrap gap-3.5">
+          <div
+            v-for="el in photoElements"
+            :key="el.id"
+            class="element-zone"
+            :class="{
+              'drag-over': elemDragOver[el.id],
+              'has-images': getAssignedCount(el.id) > 0,
+            }"
+            @dragover="handleElemDragOver(el.id, $event)"
+            @dragleave="handleElemDragLeave(el.id, $event)"
+            @drop="handleElemDrop(el.id, $event)"
+          >
+            <div class="zone-header">
+              <span class="zone-label">{{ el.label }}</span>
+              <span class="zone-count">{{ getAssignedCount(el.id) }}/{{ el.max_images }}</span>
+            </div>
+            <div class="zone-slot flex flex-wrap gap-1.5">
+              <div
+                v-for="img in getAssignedImages(el.id)"
+                :key="img.id"
+                class="group border-border relative size-18 overflow-hidden rounded-sm border"
+              >
+                <DsThumbnail :src="img.dataUrl" class="size-full object-cover" />
+                <Button variant="destructive"
+                  type="button"
+                  size="icon-xs"
+                  :aria-label="`从「${el.label}」移除`"
+                  class="absolute top-0.5 right-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                  @click="handleRemoveFromElement(el.id, img.id)"
+                >
+                  <X class="size-3" />
+                </Button>
+              </div>
+              <Popover
+                v-if="remainingFor(el.id) > 0"
+                :open="openPickerFor === el.id"
+                @update:open="openPickerFor = $event ? el.id : null"
+              >
+                <PopoverTrigger as-child>
+                  <Button
+                    variant="outline"
+                    :class="getAssignedCount(el.id) === 0 ? 'zone-add zone-add-empty' : 'zone-add size-18'"
+                    :aria-label="`给「${el.label}」添加图片`"
+                  >
+                    <Plus class="size-5" :stroke-width="1.5" />
+                    <span v-if="getAssignedCount(el.id) === 0" class="text-sm">点击上传或拖入</span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" class="w-64">
+                  <Button class="w-full gap-1.5" @click="uploadForElement(el.id)">
+                    <Upload class="size-4" />上传新图片
+                  </Button>
+                  <template v-if="unassignedPoolFor(el.id).length">
+                    <p class="text-muted-foreground mt-3 mb-2 text-xs">或从已上传图片中选</p>
+                    <div class="grid grid-cols-4 gap-1.5">
+                      <Button
+                        v-for="img in unassignedPoolFor(el.id)"
+                        :key="img.id"
+                        variant="ghost"
+                        class="aspect-square h-auto overflow-hidden rounded-sm border p-0"
+                        :aria-label="`把这张图放到「${el.label}」`"
+                        @click="pickPoolForElement(el.id, img.id)"
+                      >
+                        <DsThumbnail :src="img.dataUrl" class="size-full object-cover" />
+                      </Button>
+                    </div>
+                  </template>
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ─── Image pool：已上传图片，空时不占位 ─── -->
+      <div v-if="poolImages.length > 0" class="pool-section">
         <label class="section-label">
-          参考图片
-          <span class="count-hint">({{ poolImages.length }}/{{ MAX_POOL }})</span>
+          已上传图片
+          <span class="count-hint">可在多个位置复用 · {{ poolImages.length }}/{{ MAX_POOL }}</span>
         </label>
         <div
           class="pool-grid"
@@ -595,72 +718,14 @@ onMounted(() => loadElements())
             <span class="text-xs">添加图片</span>
           </div>
         </div>
-        <p v-if="poolImages.length > 0" class="text-muted-foreground/70 mt-1.5 text-xs">可拖拽图片排序，拖到下方元素区进行分配（支持一图多用）</p>
+        <p v-if="poolImages.length > 0" class="text-muted-foreground/70 mt-1.5 text-xs">也可以把图片拖到上方任意位置</p>
       </div>
 
-      <!-- ─── Element zones ─── -->
-      <div class="elements-section">
-        <label class="section-label">元素分配</label>
-
-        <div v-if="elementsLoading" class="text-muted-foreground flex items-center gap-2 p-6">
-          <LoaderCircle class="size-5 animate-spin" />
-          <span>加载元素配置...</span>
-        </div>
-
-        <div v-else-if="photoElements.length === 0" class="py-5">
-          <UiEmptyState title="暂无元素配置，请联系管理员" />
-        </div>
-
-        <div v-else class="flex flex-wrap gap-3.5">
-          <div
-            v-for="el in photoElements"
-            :key="el.id"
-            class="element-zone"
-            :class="{
-              'drag-over': elemDragOver[el.id],
-              'has-images': getAssignedCount(el.id) > 0,
-            }"
-            @dragover="handleElemDragOver(el.id, $event)"
-            @dragleave="handleElemDragLeave(el.id, $event)"
-            @drop="handleElemDrop(el.id, $event)"
-          >
-            <div class="zone-header">
-              <span class="zone-label">{{ el.label }}</span>
-              <span class="zone-count">{{ getAssignedCount(el.id) }}/{{ el.max_images }}</span>
-            </div>
-            <div class="zone-slot">
-              <div v-if="getAssignedCount(el.id) === 0" class="text-muted-foreground/70 flex flex-col items-center justify-center gap-1 py-4 text-sm">
-                <Plus class="size-6" :stroke-width="1.5" />
-                <span>拖动图片到此处</span>
-              </div>
-              <div v-else class="flex flex-wrap gap-1.5">
-                <div
-                  v-for="img in getAssignedImages(el.id)"
-                  :key="img.id"
-                  class="group border-border relative size-18 overflow-hidden rounded-sm border"
-                >
-                  <DsThumbnail :src="img.dataUrl" class="size-full object-cover" />
-                  <Button variant="destructive"
-                    type="button"
-                    class="absolute top-0.5 right-0.5 flex cursor-pointer items-center justify-center opacity-0 transition-opacity group-hover:opacity-100"
-                    @click="handleRemoveFromElement(el.id, img.id)"
-                  >
-                    <X class="size-3" />
-                  </Button>
-                </div>
-                <!-- Empty slot indicator -->
-                <div
-                  v-for="n in (el.max_images - getAssignedCount(el.id))"
-                  :key="'empty-' + n"
-                  class="border-border text-muted-foreground/50 flex size-18 items-center justify-center rounded-sm border border-dashed"
-                >
-                  <Plus class="size-4" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <p v-else class="text-muted-foreground -mt-3 mb-6 text-sm">
+        素材多？可以
+        <Button variant="link" size="sm" class="h-auto p-0" @click="handleUpload">一次上传多张</Button>
+        ，再分别放到各个位置。
+      </p>
 
       <!-- ─── User prompt ─── -->
       <div class="prompt-section">
@@ -824,6 +889,18 @@ onMounted(() => loadElements())
 
 .zone-slot {
   padding: 8px;
+  min-height: 72px;
+}
+.zone-add {
+  flex-direction: column;
+  gap: 4px;
+  height: auto;
+  padding: 0;
+  border-style: dashed;
+  color: var(--muted-foreground);
+}
+.zone-add-empty {
+  width: 100%;
   min-height: 72px;
 }
 

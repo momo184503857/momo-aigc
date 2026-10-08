@@ -5,8 +5,8 @@ import { useAuthStore } from '@/stores/auth'
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    // 已移除功能的历史链接统一回到自由生图，不再加载旧页面。
-    { path: '/:pathMatch(.*)*', redirect: '/free-gen' },
+    // 已移除功能的历史链接统一回到首页，不再加载旧页面。
+    { path: '/:pathMatch(.*)*', redirect: '/home' },
     ...(import.meta.env.DEV ? [{
       path: '/prototype/create',
       name: 'CreationPrototype',
@@ -33,7 +33,13 @@ const router = createRouter({
     },
     {
       path: '/',
-      redirect: '/free-gen',
+      redirect: '/home',
+    },
+    {
+      path: '/home',
+      name: 'Home',
+      component: () => import('@/views/home/HomePage.vue'),
+      meta: { title: '首页', requiresAuth: true },
     },
     {
       path: '/free-gen',
@@ -279,7 +285,7 @@ router.beforeEach(async (to, _from, next) => {
 
   if (to.meta.guest) {
     if (auth.isLoggedIn) {
-      next('/free-gen')
+      next('/home')
       return
     }
     next()
@@ -292,7 +298,7 @@ router.beforeEach(async (to, _from, next) => {
   }
 
   if (to.meta.requiresAdmin && !auth.isAdmin) {
-    next('/free-gen')
+    next('/home')
     return
   }
 

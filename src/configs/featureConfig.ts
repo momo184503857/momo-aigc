@@ -11,6 +11,8 @@ export interface ImageSlot {
 export interface FeatureConfig {
   id: string
   label: string
+  /** 一句话说明「能出什么图」，用于首页场景卡片与表单顶部提示 */
+  description?: string
   imageSlots: ImageSlot[]
   hasUserPrompt: boolean
   hasSupplementaryImages: boolean
@@ -22,6 +24,7 @@ export interface FeatureConfig {
 export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   'change-clothes': {
     id: 'change-clothes',
+    description: '上传模特图和衣服图，生成模特穿上这件衣服的效果',
     label: '换衣服',
     imageSlots: [
       { key: 'model', label: '模特图', maxCount: 1, required: true, section: 'reference' },
@@ -32,6 +35,7 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   },
   'change-bg': {
     id: 'change-bg',
+    description: '保留模特和服装，把背景换成参考图里的场景',
     label: '换背景',
     imageSlots: [
       { key: 'model', label: '模特图', maxCount: 1, required: true, section: 'reference' },
@@ -42,6 +46,7 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   },
   'change-face': {
     id: 'change-face',
+    description: '把源脸图的五官换到目标图的人物上，服装姿势不变',
     label: '换脸',
     imageSlots: [
       { key: 'target', label: '目标图', maxCount: 1, required: true, section: 'reference' },
@@ -52,6 +57,7 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   },
   'detail-pic': {
     id: 'detail-pic',
+    description: '根据商品图生成领口、袖口、走线等局部特写',
     label: '细节图',
     imageSlots: [
       { key: 'product', label: '商品图', maxCount: 1, required: true, section: 'reference' },
@@ -61,6 +67,7 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   },
   'fabric-pic': {
     id: 'fabric-pic',
+    description: '根据商品图生成面料纹理、质感的特写图',
     label: '面料图',
     imageSlots: [
       { key: 'product', label: '商品图', maxCount: 1, required: true, section: 'reference' },
@@ -70,6 +77,7 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   },
   'flat-pic': {
     id: 'flat-pic',
+    description: '把商品整理成干净的平铺摆拍图',
     label: '平铺图',
     imageSlots: [
       { key: 'product', label: '商品图', maxCount: 1, required: true, section: 'reference' },
@@ -79,6 +87,7 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   },
   '3d-pic': {
     id: '3d-pic',
+    description: '生成商品的立体展示效果图（如隐形模特、悬挂效果）',
     label: '3D图',
     imageSlots: [
       { key: 'product', label: '商品图', maxCount: 1, required: true, section: 'reference' },
@@ -111,6 +120,7 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   },
   'model-gen': {
     id: 'model-gen',
+    description: '按描述生成可反复使用的模特形象',
     label: '模特生成',
     imageSlots: [],
     hasUserPrompt: true,
@@ -118,6 +128,7 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
   },
   'three-view': {
     id: 'three-view',
+    description: '由一张正面图生成正面、侧面、背面三视图',
     label: '三视图',
     imageSlots: [
       { key: 'front', label: '正面图', maxCount: 1, required: true, section: 'reference' },

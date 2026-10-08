@@ -406,6 +406,10 @@ defineExpose({ setParams })
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <p v-if="config.description" class="text-muted-foreground mb-4 text-sm">
+        <span class="text-foreground font-medium">{{ config.label }}</span> · {{ config.description }}
+      </p>
+
       <!-- API Key warning -->
       <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning" class="mb-4">
         <TriangleAlert />
@@ -433,6 +437,16 @@ defineExpose({ setParams })
                 {{ slots.length }} 张 · 支持拖拽图片到框内
               </TooltipContent>
             </Tooltip>
+          </div>
+          <!-- 没有收藏模板时不占一整块面板，只在标题行给出入口 -->
+          <div v-if="!starredTemplates.length" class="flex flex-wrap items-center gap-1.5">
+            <Button size="sm" variant="ghost" class="gap-1.5" @click="handleTemplateSelect(slots[0].key)">
+              <Wand2 class="size-3.5" />
+              从模板库选
+            </Button>
+            <Button as-child variant="link" size="sm">
+              <RouterLink to="/templates">去模板图库收藏</RouterLink>
+            </Button>
           </div>
         </div>
 
@@ -468,7 +482,7 @@ defineExpose({ setParams })
       </section>
 
       <DsLinkedPanel
-        v-if="slots.length > 0"
+        v-if="slots.length > 0 && starredTemplates.length > 0"
         title="收藏模板"
         :anchor-offset="82"
         :anchor-label="slots[0].label"
@@ -490,7 +504,7 @@ defineExpose({ setParams })
             </Button>
           </div>
         </template>
-        <div v-if="starredTemplates.length" class="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-3">
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-3">
           <div v-for="t in starredTemplates" :key="t.id" class="ds-result-tile">
             <Button
               variant="ghost"
@@ -503,7 +517,6 @@ defineExpose({ setParams })
             </Button>
           </div>
         </div>
-        <p v-else class="ds-caption" role="status">还没有收藏的模板</p>
       </DsLinkedPanel>
 
       <!-- ② 补充提示词：默认折叠，收起时保留已输入内容。 -->

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Settings, LogOut, CircleHelp, Moon, Sun, Palette } from '@lucide/vue'
-import { creationModes, assetTabs, canvasItem, designItem, assetItem, accountItems, isCreationPath, isAssetPath } from '@/configs/navigation'
+import { homeItem, creationModes, assetTabs, assetItem, moreItem, advancedItems, accountItems, isAssetPath, isAdvancedPath } from '@/configs/navigation'
 import { DsBrandLogo, DsNavigationDock, Button } from '@/components/design-system'
 import { Sidebar } from '@/components/design-system/primitives/sidebar'
 import TaskDockEntry from './TaskDockEntry.vue'
@@ -20,16 +20,15 @@ const route = useRoute()
 const { open: openHelp, available: helpAvailable } = useHelp()
 const creditsLabel = computed(() => formatCredits(auth.user?.points ?? 0))
 const creditsValue = computed(() => creditsLabel.value.replace(/\s*积分$/, ''))
+const isActive = (path: string) => route.path === path || route.path.startsWith(path + '/')
+// 主功能全部平铺；仅「更多」收纳专业工具（自由生图 / AI设计 / AI画布 / 提示词库）。
 const menuItems = computed(() => [
+  { ...homeItem, active: isActive(homeItem.path) },
+  ...creationModes.map(item => ({ ...item, active: isActive(item.path) })),
+  { ...assetItem, path: assetTabs[0]!.path, active: isAssetPath(route.path) },
   {
-    ...creationModes[0], title: '创作工作台', active: isCreationPath(route.path),
-    children: creationModes.map(item => ({ ...item, active: route.path === item.path || route.path.startsWith(item.path + '/') })),
-  },
-  { ...designItem, active: route.path === designItem.path || route.path.startsWith('/design/') },
-  { ...canvasItem, active: route.path === canvasItem.path || route.path.startsWith('/ai-canvas/') },
-  {
-    ...assetItem, path: assetTabs[0]!.path, active: isAssetPath(route.path),
-    children: assetTabs.map(item => ({ ...item, active: route.path === item.path || route.path === item.legacyPath })),
+    ...moreItem, active: isAdvancedPath(route.path),
+    children: advancedItems.map(item => ({ ...item, active: isActive(item.path) || (item.path === '/canvas-projects' && route.path.startsWith('/ai-canvas/')) })),
   },
 ])
 function navigate(path: string) { router.push(path) }
@@ -40,7 +39,7 @@ function toggleColorMode() { appearance.mode = appearance.mode === 'dark' ? 'lig
 <template>
   <Sidebar variant="dock" collapsible="none">
     <div class="ds-dock-brand">
-      <Button variant="ghost" class="ds-brand-button" aria-label="墨墨，返回创作工作台" @click="navigate('/workspace')"><DsBrandLogo /></Button>
+      <Button variant="ghost" class="ds-brand-button" aria-label="墨墨，返回首页" @click="navigate('/home')"><DsBrandLogo /></Button>
     </div>
     <div class="ds-dock-content">
       <div class="ds-dock-stack">

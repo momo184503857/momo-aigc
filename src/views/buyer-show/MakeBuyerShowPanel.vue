@@ -18,6 +18,7 @@ import {
   Archive,
   Download,
   FileText,
+  ImagePlus,
   LoaderCircle,
   RefreshCw,
   Trash2,
@@ -39,6 +40,7 @@ import { translateError } from '@/utils/errors'
 import { formatCredits } from '@/types/adapter'
 import { DsParameterPanel, UiImagePreview, UiEmptyState } from '@/components/design-system'
 import ImageCompareDialog from '@/components/ImageCompareDialog.vue'
+import AddBuyerShowItemsDialog from './AddBuyerShowItemsDialog.vue'
 import type { TaskItem } from '@/components/TaskList.vue'
 import { Alert, AlertTitle } from '@/components/design-system/primitives/alert'
 import { Badge } from '@/components/design-system/primitives/badge'
@@ -270,6 +272,31 @@ function handleFileUpload(e: Event) {
     }
   }
   reader.readAsArrayBuffer(file)
+}
+
+// ─── 添加商品（不用表格，直接上传主图）───
+
+const showAddDialog = ref(false)
+
+function handleItemsAdded(payload: { batchId: string; ids: number[]; items: { productId: string; mainImageUrl: string; prompt: string }[] }) {
+  currentBatchId.value = payload.batchId
+  tableData.value = [
+    ...tableData.value,
+    ...payload.items.map((it, i) => ({
+      id: payload.ids[i]!,
+      productId: it.productId,
+      mainImageUrl: it.mainImageUrl,
+      prompt: it.prompt,
+      // 新加的商品默认勾选，添加完直接点「一键生图」
+      selected: true,
+      status: 'pending' as const,
+      progress: 0,
+      taskId: null,
+      toapisTaskId: null,
+      autoRetryCount: 0,
+    })),
+  ]
+  success(`已添加 ${payload.items.length} 个商品，勾选后即可生成`)
 }
 
 // ─── Load + resume polling ───
@@ -708,10 +735,11 @@ onUnmounted(() => {
 
     <!-- 空态 -->
     <div v-if="tableData.length === 0" class="flex flex-col items-center gap-4 pt-12">
-      <UiEmptyState title="还没有任务" description="下载模板、填好商品ID/主图链接/提示词后上传，即可批量制作买家秀。" />
-      <div class="flex gap-3">
-        <Button variant="outline" @click="downloadTemplate"><Download />下载模板</Button>
-        <Button @click="fileInputRef?.click()"><FileText />上传表格</Button>
+      <UiEmptyState title="还没有商品" description="添加商品主图即可生成买家秀；商品多时也可以下载模板，用表格批量导入。" />
+      <div class="flex flex-wrap justify-center gap-3">
+        <Button @click="showAddDialog = true"><ImagePlus />添加商品</Button>
+        <Button variant="outline" @click="fileInputRef?.click()"><FileText />上传表格</Button>
+        <Button variant="ghost" @click="downloadTemplate"><Download />下载表格模板</Button>
       </div>
     </div>
 
@@ -719,8 +747,9 @@ onUnmounted(() => {
     <template v-else>
       <div class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <Button variant="outline" @click="downloadTemplate"><Download />下载模板</Button>
-          <Button @click="fileInputRef?.click()"><FileText />上传新表格</Button>
+          <Button @click="showAddDialog = true"><ImagePlus />添加商品</Button>
+          <Button variant="outline" @click="fileInputRef?.click()"><FileText />上传新表格</Button>
+          <Button variant="ghost" @click="downloadTemplate"><Download />下载表格模板</Button>
           <Button variant="outline" :disabled="!currentBatchId" @click="archiveCurrent"><Archive />归档当前任务</Button>
           <Button variant="ghost"  @click="clearAll"><Trash2 />清空当前任务</Button>
           <span class="text-muted-foreground ml-auto text-sm">共 {{ tableData.length }} 条，已选 {{ selectedCount }} 条</span>
@@ -849,5 +878,6 @@ onUnmounted(() => {
       v-model="compareVisible" :tasks="compareTasks"
       :initial-index="compareInitialIndex" :task-id="compareTaskId"
     />
+    <AddBuyerShowItemsDialog v-model="showAddDialog" @added="handleItemsAdded" />
   </div>
 </template>

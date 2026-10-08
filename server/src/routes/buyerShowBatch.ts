@@ -202,6 +202,59 @@ buyerShowBatchRouter.post('/items', (req: AuthRequest, res) => {
   res.json({ success: true, data: { batchId, ids } })
 })
 
+// 追加（「添加商品」单个/少量快速做）：追加到当前 active 任务末尾；
+// 没有 active 任务时新建一个，不归档任何已有任务。
+buyerShowBatchRouter.post('/items/append', (req: AuthRequest, res) => {
+  const items = req.body?.items
+  if (!Array.isArray(items) || items.length === 0) {
+    res.status(400).json({ success: false, error: '缺少 items' })
+    return
+  }
+  const userId = req.user!.userId
+
+  const activeBatch = db
+    .prepare(
+      `SELECT batch_id FROM buyer_show_batches WHERE user_id = ? AND status = 'active'
+       ORDER BY id DESC LIMIT 1`
+    )
+    .get(userId) as { batch_id: string } | undefined
+  const batchId = activeBatch?.batch_id ?? String(Date.now())
+
+  const insertBatchMeta = db.prepare(
+    `INSERT INTO buyer_show_batches (user_id, batch_id, name, status) VALUES (?, ?, ?, 'active')`
+  )
+  const insertItem = db.prepare(
+    `INSERT INTO buyer_show_batch_items
+       (user_id, batch_id, product_id, main_image_url, prompt, status, progress, sort_order)
+     VALUES (?, ?, ?, ?, ?, 'pending', 0, ?)`
+  )
+
+  const ids: number[] = []
+  const txn = db.transaction((rows: any[]) => {
+    if (!activeBatch) insertBatchMeta.run(userId, batchId, '')
+    const { maxOrder } = db
+      .prepare(
+        `SELECT COALESCE(MAX(sort_order), -1) AS maxOrder FROM buyer_show_batch_items
+         WHERE user_id = ? AND batch_id = ?`
+      )
+      .get(userId, batchId) as { maxOrder: number }
+    rows.forEach((r, i) => {
+      const info = insertItem.run(
+        userId,
+        batchId,
+        String(r?.productId ?? '').trim(),
+        String(r?.mainImageUrl ?? '').trim(),
+        String(r?.prompt ?? '').trim(),
+        maxOrder + 1 + i
+      )
+      ids.push(Number(info.lastInsertRowid))
+    })
+  })
+  txn(items)
+
+  res.json({ success: true, data: { batchId, ids } })
+})
+
 // 更新单条（改提示词，或回写任务链接/状态）
 // 注意：前端传 camelCase（taskId/toapisTaskId/errorMessage），这里归一化到 snake_case 列名，
 // 否则 task_id 写不进表 → 刷新后 LEFT JOIN 取不到结果图。

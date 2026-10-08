@@ -7,6 +7,8 @@ import { ref, computed, watch, onMounted, onActivated, nextTick } from 'vue'
 
 defineOptions({ name: 'Workspace' })
 import { ChevronDown } from '@lucide/vue'
+import { useRoute } from 'vue-router'
+import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const { success } = useUiFeedback()
 import FeatureForm from '@/components/FeatureForm.vue'
@@ -59,6 +61,12 @@ const tabGroups: TabGroup[] = [
     ],
   },
 ]
+
+// 首页场景卡片深链：/workspace?f=<featureId>。页面在 KeepAlive 内，需 watch 而非仅 onMounted。
+const route = useRoute()
+watch(() => route.query.f, (f) => {
+  if (typeof f === 'string' && FEATURE_CONFIGS[f] && tabGroups.some(g => g.tabs.some(t => t.id === f))) activeTab.value = f
+}, { immediate: true })
 
 const activeLabel = computed(
   () => tabGroups.flatMap(g => g.tabs).find(t => t.id === activeTab.value)?.label || '快速生图',

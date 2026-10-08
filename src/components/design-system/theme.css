@@ -338,6 +338,8 @@
 .ds-dock-credits { text-align: center; font-size: var(--ds-font-small); color: var(--muted-foreground); }
 .ds-dock-credits strong { display: block; color: var(--foreground); font-size: var(--ds-font-body); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-height: 740px) { .ds-dock-content { align-items: flex-start; padding-block: var(--ds-space-2); } .ds-theme [data-slot='button'][data-variant='dock'] { min-height: 60px; gap: var(--ds-space-1); } }
+/* 一级菜单平铺后共 7 项：矮屏收紧图块，保证任务面板入口不被挤出首屏 */
+@media (max-height: 800px) { .ds-navigation-dock { gap: var(--ds-space-1); } .ds-theme [data-slot='button'][data-variant='dock'] { min-height: 48px; gap: 2px; padding-block: var(--ds-space-1); } .ds-theme [data-slot='button'][data-variant='dock'] > svg { width: 22px; height: 22px; } }
 
 .ds-permanent-dock { display:flex; flex-direction:column; flex-shrink:0; width:var(--ds-sidebar-width); height:100svh; padding:var(--ds-space-2); background:transparent; color:var(--sidebar-foreground); }
 .ds-section-nav { display:flex; justify-content:center; flex-shrink:0; min-width:0; padding:var(--ds-space-3) var(--ds-space-4); }

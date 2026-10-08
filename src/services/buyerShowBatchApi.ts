@@ -66,6 +66,10 @@ export const buyerShowBatchApi = {
   createBatch(items: CreateBatchItem[], name?: string) {
     return http.post('/buyer-show-batch/items', { items, name: name ?? '' })
   },
+  /** 追加到当前任务（无当前任务时自动新建，不归档旧任务）。返回 { batchId, ids } */
+  appendItems(items: CreateBatchItem[]) {
+    return http.post('/buyer-show-batch/items/append', { items })
+  },
   /** 更新单条（改提示词 / 回写任务链接与状态） */
   updateItem(id: number, data: UpdateBatchItem) {
     return http.patch(`/buyer-show-batch/items/${id}`, data)
