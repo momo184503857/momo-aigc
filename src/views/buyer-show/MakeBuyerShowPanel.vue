@@ -38,7 +38,7 @@ import { buyerShowBatchApi } from '@/services/buyerShowBatchApi'
 import type { BatchItemRow } from '@/services/buyerShowBatchApi'
 import { translateError } from '@/utils/errors'
 import { formatCredits } from '@/types/adapter'
-import { DsParameterPanel, UiImagePreview, UiEmptyState } from '@/components/design-system'
+import { DsComposer, DsComposerSection, DsParameterPanel, DsWorkbench, UiImagePreview, UiEmptyState } from '@/components/design-system'
 import ImageCompareDialog from '@/components/ImageCompareDialog.vue'
 import AddBuyerShowItemsDialog from './AddBuyerShowItemsDialog.vue'
 import type { TaskItem } from '@/components/TaskList.vue'
@@ -724,152 +724,156 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
-    <Alert
-      v-if="serverStatus.loaded && !serverStatus.canGenerate"
-      variant="warning"
-    >
-      <TriangleAlert />
-      <AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle>
-    </Alert>
+  <!-- 工作台：左侧添加商品与生成参数，右侧商品表格逐行展示状态与结果。 -->
+  <DsWorkbench label="商品列表">
+    <template #composer>
+      <DsComposer title="AI 买家秀" description="上传商品主图，批量生成真实买家实拍风格的图片">
+        <template v-if="$slots.nav" #crumb><slot name="nav" /></template>
+
+        <Alert
+          v-if="serverStatus.loaded && !serverStatus.canGenerate"
+          variant="warning"
+        >
+          <TriangleAlert />
+          <AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle>
+        </Alert>
+
+        <DsComposerSection title="商品" hint="添加商品主图即可生成；商品多时可下载模板，用表格批量导入" :meta="tableData.length ? `共 ${tableData.length} 条 · 已选 ${selectedCount} 条` : undefined">
+          <div class="flex flex-wrap gap-2">
+            <Button :variant="tableData.length ? 'outline' : 'default'" @click="showAddDialog = true"><ImagePlus />添加商品</Button>
+            <Button variant="outline" @click="fileInputRef?.click()"><FileText />{{ tableData.length ? '上传新表格' : '上传表格' }}</Button>
+            <Button variant="ghost" @click="downloadTemplate"><Download />下载表格模板</Button>
+          </div>
+        </DsComposerSection>
+
+        <DsComposerSection v-if="tableData.length" title="当前任务">
+          <div class="flex flex-wrap gap-2">
+            <Button variant="outline" :disabled="!currentBatchId" @click="archiveCurrent"><Archive />归档当前任务</Button>
+            <Button variant="ghost" @click="clearAll"><Trash2 />清空当前任务</Button>
+          </div>
+        </DsComposerSection>
+
+        <template #footer>
+          <DsParameterPanel
+            :label="`一键生图 · ${submittableCount} 个 · ${formatCredits(estimateCost)}`"
+            :busy="isGenerating"
+            :disabled="submittableCount === 0"
+            :reason="isGenerating ? '正在提交任务，请稍候' : tableData.length === 0 ? '请先添加商品' : submittableCount === 0 ? '请勾选待生成或失败的任务' : undefined"
+            @submit="handleGenerate"
+            v-model:model-id="selectedModelId"
+            :models="generationModels"
+            :models-loading="!modelCatalog.loaded"
+            v-model:aspect-ratio="aspectRatio"
+            :aspect-ratios="availableAspectRatios"
+            v-model:count="countN"
+            v-model:resolution="resolution"
+            :resolutions="availableResolutions"
+            @model-change="handleModelChange"
+            @resolution-change="handleResolutionChange"
+          >
+            <template #after>
+              <Button variant="outline" :disabled="zipping || downloadableCount === 0" @click="downloadZip"><LoaderCircle v-if="zipping" class="animate-spin" /><Download v-else />一键下载 · {{ downloadableCount }} 张</Button>
+            </template>
+          </DsParameterPanel>
+        </template>
+      </DsComposer>
+    </template>
 
     <!-- 空态 -->
-    <div v-if="tableData.length === 0" class="flex flex-col items-center gap-4 pt-12">
-      <UiEmptyState title="还没有商品" description="添加商品主图即可生成买家秀；商品多时也可以下载模板，用表格批量导入。" />
-      <div class="flex flex-wrap justify-center gap-3">
-        <Button @click="showAddDialog = true"><ImagePlus />添加商品</Button>
-        <Button variant="outline" @click="fileInputRef?.click()"><FileText />上传表格</Button>
-        <Button variant="ghost" @click="downloadTemplate"><Download />下载表格模板</Button>
-      </div>
+    <div v-if="tableData.length === 0" class="flex flex-col items-center gap-4 pt-16">
+      <UiEmptyState title="还没有商品" description="在左侧添加商品主图，或上传表格批量导入。" />
+      <Button @click="showAddDialog = true"><ImagePlus />添加商品</Button>
     </div>
 
-    <!-- 工作区 -->
-    <template v-else>
-      <div class="flex flex-col gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <Button @click="showAddDialog = true"><ImagePlus />添加商品</Button>
-          <Button variant="outline" @click="fileInputRef?.click()"><FileText />上传新表格</Button>
-          <Button variant="ghost" @click="downloadTemplate"><Download />下载表格模板</Button>
-          <Button variant="outline" :disabled="!currentBatchId" @click="archiveCurrent"><Archive />归档当前任务</Button>
-          <Button variant="ghost"  @click="clearAll"><Trash2 />清空当前任务</Button>
-          <span class="text-muted-foreground ml-auto text-sm">共 {{ tableData.length }} 条，已选 {{ selectedCount }} 条</span>
-        </div>
-
-        <DsParameterPanel
-          :label="`一键生图 · ${submittableCount} 个 · ${formatCredits(estimateCost)}`"
-          :busy="isGenerating"
-          :disabled="submittableCount === 0"
-          :reason="isGenerating ? '正在提交任务，请稍候' : submittableCount === 0 ? '请勾选待生成或失败的任务' : undefined"
-          @submit="handleGenerate"
-          v-model:model-id="selectedModelId"
-          :models="generationModels"
-          :models-loading="!modelCatalog.loaded"
-          v-model:aspect-ratio="aspectRatio"
-          :aspect-ratios="availableAspectRatios"
-          v-model:count="countN"
-          v-model:resolution="resolution"
-          :resolutions="availableResolutions"
-          @model-change="handleModelChange"
-          @resolution-change="handleResolutionChange"
+    <div v-else class="overflow-auto rounded-xl border bg-card">
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead class="w-10">
+            <Checkbox
+              :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
+              @update:model-value="toggleAll"
+            />
+          </TableHead>
+          <TableHead class="w-[84px]">主图</TableHead>
+          <TableHead class="w-[160px]">商品ID</TableHead>
+          <TableHead class="min-w-[260px]">提示词</TableHead>
+          <TableHead class="w-[120px]">状态</TableHead>
+          <TableHead class="w-[96px]">结果</TableHead>
+          <TableHead class="w-[120px]">操作</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow
+          v-for="row in tableData"
+          :key="row.id"
+          :data-state="row.selected && 'selected'"
         >
-          <template #after>
-            <Button variant="outline" :disabled="zipping || downloadableCount === 0" @click="downloadZip"><LoaderCircle v-if="zipping" class="animate-spin" /><Download v-else />一键下载 · {{ downloadableCount }} 张</Button>
-          </template>
-        </DsParameterPanel>
-      </div>
+          <TableCell>
+            <Checkbox
+              :model-value="row.selected"
+              @update:model-value="(v) => (row.selected = v === true)"
+            />
+          </TableCell>
+          <TableCell>
+            <DsThumbnail
+              v-if="row.mainImageUrl" :src="row.mainImageUrl" class="media-tile size-14 cursor-zoom-in"
+              @click="openPreview(row)"
+            />
+          </TableCell>
+          <TableCell class="max-w-40 truncate" :title="row.productId">{{ row.productId }}</TableCell>
+          <TableCell>
+            <Textarea
+              v-model="row.prompt"
+              class="min-h-9"
+              @change="onPromptChange(row)"
+            />
+          </TableCell>
+          <TableCell>
+            <Badge v-if="row.status === 'pending'" variant="secondary">待生成</Badge>
+            <Badge v-else-if="row.status === 'submitting'" variant="warning">提交中</Badge>
+            <Badge v-else-if="row.status === 'in_progress'" variant="warning">生成中 {{ row.progress }}%</Badge>
+            <Badge v-else-if="row.status === 'completed'" variant="success">成功</Badge>
+            <Badge v-else-if="row.status === 'failed'" variant="destructive" :title="row.errorMsg">失败</Badge>
+          </TableCell>
+          <TableCell>
+            <DsThumbnail
+              v-if="row.resultUrl" :src="row.resultUrl" class="media-tile size-14 cursor-zoom-in"
+              @click="openCompare(row)"
+            />
+            <Button
+              v-else-if="row.status === 'failed'"
+              variant="ghost"
+              size="sm"
 
-      <div class="min-h-0">
-        <div class="overflow-auto rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead class="w-10">
-                  <Checkbox
-                    :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
-                    @update:model-value="toggleAll"
-                  />
-                </TableHead>
-                <TableHead class="w-[84px]">主图</TableHead>
-                <TableHead class="w-[160px]">商品ID</TableHead>
-                <TableHead class="min-w-[260px]">提示词</TableHead>
-                <TableHead class="w-[120px]">状态</TableHead>
-                <TableHead class="w-[96px]">结果</TableHead>
-                <TableHead class="w-[120px]">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow
-                v-for="row in tableData"
-                :key="row.id"
-                :data-state="row.selected && 'selected'"
-              >
-                <TableCell>
-                  <Checkbox
-                    :model-value="row.selected"
-                    @update:model-value="(v) => (row.selected = v === true)"
-                  />
-                </TableCell>
-                <TableCell>
-                  <DsThumbnail
-                    v-if="row.mainImageUrl" :src="row.mainImageUrl" class="media-tile size-14 cursor-zoom-in"
-                    @click="openPreview(row)"
-                  />
-                </TableCell>
-                <TableCell class="max-w-40 truncate" :title="row.productId">{{ row.productId }}</TableCell>
-                <TableCell>
-                  <Textarea
-                    v-model="row.prompt"
-                    class="min-h-9"
-                    @change="onPromptChange(row)"
-                  />
-                </TableCell>
-                <TableCell>
-                  <Badge v-if="row.status === 'pending'" variant="secondary">待生成</Badge>
-                  <Badge v-else-if="row.status === 'submitting'" variant="warning">提交中</Badge>
-                  <Badge v-else-if="row.status === 'in_progress'" variant="warning">生成中 {{ row.progress }}%</Badge>
-                  <Badge v-else-if="row.status === 'completed'" variant="success">成功</Badge>
-                  <Badge v-else-if="row.status === 'failed'" variant="destructive" :title="row.errorMsg">失败</Badge>
-                </TableCell>
-                <TableCell>
-                  <DsThumbnail
-                    v-if="row.resultUrl" :src="row.resultUrl" class="media-tile size-14 cursor-zoom-in"
-                    @click="openCompare(row)"
-                  />
-                  <Button
-                    v-else-if="row.status === 'failed'"
-                    variant="ghost"
-                    size="sm"
+              @click="retryRow(row)"
+            >
+              <RefreshCw />重试
+            </Button>
+          </TableCell>
+          <TableCell>
+            <Button
+              v-if="row.status === 'completed'"
+              variant="ghost"
+              size="sm"
 
-                    @click="retryRow(row)"
-                  >
-                    <RefreshCw />重试
-                  </Button>
-                </TableCell>
-                <TableCell>
-                  <Button
-                    v-if="row.status === 'completed'"
-                    variant="ghost"
-                    size="sm"
+              @click="regenerateRow(row)"
+            >
+              <RefreshCw />重新生成
+            </Button>
+            <Button
+              variant="destructive"
+              size="icon-sm"
 
-                    @click="regenerateRow(row)"
-                  >
-                    <RefreshCw />重新生成
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="icon-sm"
-
-                    @click="deleteRow(row)"
-                  >
-                    <Trash2 />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
-      </div>
-    </template>
+              @click="deleteRow(row)"
+            >
+              <Trash2 />
+            </Button>
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
+    </div>
 
     <DsFileInput ref="fileInputRef" type="file" accept=".xlsx,.xls" hidden @change="handleFileUpload" />
 
@@ -879,5 +883,5 @@ onUnmounted(() => {
       :initial-index="compareInitialIndex" :task-id="compareTaskId"
     />
     <AddBuyerShowItemsDialog v-model="showAddDialog" @added="handleItemsAdded" />
-  </div>
+  </DsWorkbench>
 </template>

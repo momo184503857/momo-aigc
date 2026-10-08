@@ -26,7 +26,7 @@ const emit = defineEmits<{ navigate: [path: string] }>()
         <HoverCardContent side="right" align="start" :side-offset="12" class="ds-dock-submenu">
           <div class="ds-dock-children" role="group" :aria-label="`${item.title}子页面`">
             <Button v-for="child in item.children" :key="child.path" type="button"
-              :variant="child.active ? 'default' : 'ghost'" class="ds-dock-child"
+              :variant="child.active ? 'secondary' : 'ghost'" class="ds-dock-child"
               :aria-current="child.active ? 'page' : undefined" @click="emit('navigate', child.path)">
               <component :is="child.icon" class="size-4" aria-hidden="true" />
               {{ child.title }}

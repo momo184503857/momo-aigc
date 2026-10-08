@@ -13,7 +13,7 @@ import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
 import { ref, computed, watch, onMounted } from 'vue'
 import type { Component } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ChevronDown, ChevronUp, CircleHelp, CircleCheck, CircleX, LoaderCircle, Minus, TriangleAlert } from '@lucide/vue'
+import { ArrowLeft, ChevronDown, ChevronUp, CircleCheck, CircleX, LoaderCircle, Minus, TriangleAlert } from '@lucide/vue'
 import { useUiFeedback, confirmDialog } from '@/composables/useUiFeedback'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { featurePromptApi } from '@/services/featurePromptApi'
@@ -26,12 +26,12 @@ import { formatCredits } from '@/types/adapter'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
 import type { ModelId } from '@/types/adapter'
-import { DsParameterPanel, DsScrollPage as PageLayout, TooltipProvider, Tooltip, TooltipTrigger, TooltipContent, Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/design-system'
+import { DsComposer, DsComposerSection, DsParameterPanel, Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/design-system'
+import { toolboxTools } from '@/configs/toolbox'
 import PromptEditorPanel from '@/components/PromptEditorPanel.vue'
 import ImageSlotUpload from '@/components/ImageSlotUpload.vue'
 import type { SlotImage } from '@/components/ImageSlotUpload.vue'
 import { Alert, AlertTitle } from '@/components/design-system/primitives/alert'
-import { Badge } from '@/components/design-system/primitives/badge'
 import { Button } from '@/components/design-system/primitives/button'
 import { Progress } from '@/components/design-system/primitives/progress'
 import { Textarea } from '@/components/design-system/primitives/textarea'
@@ -48,7 +48,8 @@ const serverStatus = useServerStatusStore()
 const modelImages = ref<SlotImage[]>([])
 const garmentImages = ref<SlotImage[]>([])
 // 120px 缩略图 + 10px 间距；为共用衣服图及两区间距预留空间。
-const modelStripWidth = computed(() => Math.max(160, Math.min(modelImages.value.length + 1, 100) * 130 - 10))
+/** 页面标题与说明取自批量工具配置，与工具箱入口保持一致。 */
+const tool = toolboxTools.find(t => t.id === 'batch-clothes-swap')!
 
 // ─── Prompt ───
 
@@ -342,178 +343,130 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageLayout :dividers="false" inset-content>
-    <template #actions>
-      <Button variant="ghost" size="icon-sm" aria-label="返回工具箱" @click="router.push('/toolbox')">
-        <ArrowLeft class="size-4" />
-      </Button>
+  <DsComposer :title="tool.title" :description="tool.description">
+    <template #crumb>
+      <Button variant="ghost" aria-label="返回批量工具" @click="router.push('/toolbox')"><ArrowLeft class="size-3.5" />批量工具</Button>
     </template>
 
     <!-- API Key warning -->
-    <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning" class="content-max mb-4">
+    <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning">
       <TriangleAlert />
       <AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle>
     </Alert>
 
-    <div class="content-max flex min-w-0 flex-wrap items-start gap-x-8 gap-y-6">
-      <!-- 模特图区按内容增长，到可用宽度上限后横向滚动。 -->
-      <div class="min-w-0" :style="{ width: `min(100%, ${modelStripWidth}px)`, maxWidth: 'max(160px, calc(100% - 152px))' }">
-        <!-- ① 模特图（批量源） -->
-        <section class="border-border pb-6">
-          <div class="mb-2.5 flex flex-wrap items-center gap-2">
-            <h3 class="flex items-center gap-1 text-sm font-semibold">
-              模特图
-              <TooltipProvider :delay-duration="200">
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button variant="ghost" size="icon-xs" aria-label="模特图上传说明"><CircleHelp /></Button>
-                  </TooltipTrigger>
-                  <TooltipContent>必填 · 每张生成 1 个任务，最多 100 张，可直接拖图</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            </h3>
-            <Badge variant="outline" class="h-4 shrink-0 px-1.5 tabular-nums">
-              {{ modelImages.length }} / 100
-            </Badge>
-          </div>
-          <ImageSlotUpload
-            label=""
-            :max-count="100"
-            single-row
-            use-object-urls
-            :required="true"
-            :model-value="modelImages"
-            :size="120"
-            align-left
-            @update:model-value="modelImages = $event"
+    <!-- ① 模特图（批量源：每张生成 1 个任务） -->
+    <DsComposerSection title="模特图" hint="必填 · 每张生成 1 个任务，最多 100 张，可直接拖图" :meta="`${modelImages.length} / 100`">
+      <ImageSlotUpload
+        label=""
+        add-label="添加模特图"
+        :max-count="100"
+        single-row
+        use-object-urls
+        :required="true"
+        :model-value="modelImages"
+        :size="112"
+        align-left
+        @update:model-value="modelImages = $event"
+      />
+    </DsComposerSection>
+
+    <!-- ② 共用素材 -->
+    <DsComposerSection title="衣服图" hint="必填 · 所有任务共用">
+      <ImageSlotUpload
+        label=""
+        add-label="衣服图"
+        :max-count="1"
+        :required="true"
+        :model-value="garmentImages"
+        :size="112"
+        align-left
+        @update:model-value="garmentImages = $event"
+      />
+    </DsComposerSection>
+
+    <!-- 补充提示词位于批量摘要上方，默认折叠。 -->
+    <Collapsible v-model:open="userPromptExpanded" class="min-w-0">
+      <CollapsibleTrigger as-child>
+        <Button variant="outline" class="w-full justify-between" :aria-label="`${userPromptExpanded ? '收起' : '展开'}${userPromptLabel}`">
+          <span class="flex items-center gap-2">{{ userPromptLabel }}<LoaderCircle v-if="promptLoading" class="size-3.5 animate-spin" /></span>
+          <span class="flex items-center gap-2"><span class="text-muted-foreground tabular-nums">{{ userPrompt.length }} 字</span><ChevronUp v-if="userPromptExpanded" /><ChevronDown v-else /></span>
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent class="pt-3">
+        <p v-if="userPrompt.trim()" class="ds-caption mb-2">将拼接到全部 {{ taskCount }} 个任务</p>
+        <Textarea v-model="userPrompt" :rows="3" :aria-label="userPromptLabel" :placeholder="userPromptPlaceholder" />
+        <div v-if="SHOW_PROMPT_EDITOR_ENTRY" class="mt-3">
+          <PromptEditorPanel
+            v-model="promptPanelModel"
+            title="查看/编辑完整提示词"
+            :sections="[{ key: 'system', label: '系统提示词' }]"
+            :final-prompt="buildFullPrompt()"
+            :default-value="defaultPromptPanelModel"
+            :rows="4"
+            @reset="resetSystemPrompt"
           />
-        </section>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
 
-        <!-- ② 提交明细（仅提交过程中/提交后出现） -->
-        <section v-if="hasSubmitRun" class="border-border border-t pt-4">
-          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold">
-              提交明细
-              <span class="text-muted-foreground ml-1.5 font-normal">任务已进入全局任务面板</span>
-            </h3>
-            <span class="text-muted-foreground text-sm tabular-nums">
-              {{ submitDone }} / {{ taskCount }}
-            </span>
-          </div>
-          <ul class="divide-border max-h-72 divide-y overflow-y-auto rounded-md border">
-            <li
-              v-for="(img, i) in modelImages"
-              :key="img.id"
-              class="flex items-center gap-2.5 px-2 py-1.5"
-            >
-              <span class="text-muted-foreground w-5 shrink-0 text-right text-sm tabular-nums">
-                {{ i + 1 }}
-              </span>
-              <DsThumbnail :src="img.dataUrl" class="media-tile size-8 shrink-0" :alt="imageName(img, i)" />
-              <span class="text-foreground/90 min-w-0 flex-1 truncate text-sm">
-                {{ imageName(img, i) }}
-              </span>
-              <span
-                class="flex shrink-0 items-center gap-1 text-sm"
-                :class="ITEM_STATE_META[itemState(i)].class"
-              >
-                <component
-                  :is="ITEM_STATE_META[itemState(i)].icon"
-                  :class="cn('size-3.5', itemState(i) === 'active' && 'animate-spin')"
-                />
-                {{ ITEM_STATE_META[itemState(i)].label }}
-              </span>
-            </li>
-          </ul>
-        </section>
-
-      </div>
-
-      <!-- 右栏：共用素材 -->
-      <aside class="flex w-30 min-w-0 shrink-0 flex-col gap-6">
-        <section>
-          <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="flex items-center gap-1 text-sm font-semibold">
-              衣服图
-              <TooltipProvider :delay-duration="200">
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button variant="ghost" size="icon-xs" aria-label="衣服图上传说明"><CircleHelp /></Button>
-                  </TooltipTrigger>
-                  <TooltipContent>必填 · 所有任务共用</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            </h3>
-          </div>
-          <ImageSlotUpload
-            label=""
-            :max-count="1"
-            :required="true"
-            :model-value="garmentImages"
-            :size="120"
-            align-left
-            @update:model-value="garmentImages = $event"
-          />
-        </section>
-
-      </aside>
-
-    </div>
-
-    <!-- 统一参数与吸底操作栏 -->
-    <template #footer>
-      <!-- 补充提示词位于批量摘要上方，默认折叠。 -->
-      <Collapsible v-model:open="userPromptExpanded" class="mb-3 min-w-0">
-        <CollapsibleTrigger as-child>
-          <Button variant="outline" class="w-full justify-between" :aria-label="`${userPromptExpanded ? '收起' : '展开'}${userPromptLabel}`">
-            <span class="flex items-center gap-2">{{ userPromptLabel }}<LoaderCircle v-if="promptLoading" class="size-3.5 animate-spin" /></span>
-            <span class="flex items-center gap-2"><span class="text-muted-foreground tabular-nums">{{ userPrompt.length }} 字</span><ChevronUp v-if="userPromptExpanded" /><ChevronDown v-else /></span>
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent class="pt-3">
-          <p v-if="userPrompt.trim()" class="ds-caption mb-2">将拼接到全部 {{ taskCount }} 个任务</p>
-          <Textarea v-model="userPrompt" :rows="3" :aria-label="userPromptLabel" :placeholder="userPromptPlaceholder" />
-          <div v-if="SHOW_PROMPT_EDITOR_ENTRY" class="mt-3">
-            <PromptEditorPanel
-              v-model="promptPanelModel"
-              title="查看/编辑完整提示词"
-              :sections="[{ key: 'system', label: '系统提示词' }]"
-              :final-prompt="buildFullPrompt()"
-              :default-value="defaultPromptPanelModel"
-              :rows="4"
-              @reset="resetSystemPrompt"
+    <!-- ③ 提交明细（仅提交过程中/提交后出现） -->
+    <DsComposerSection v-if="hasSubmitRun" title="提交明细" hint="任务已进入右侧结果列表（窄屏为任务面板）" :meta="`${submitDone} / ${taskCount}`">
+      <ul class="divide-border max-h-72 divide-y overflow-y-auto rounded-md border">
+        <li
+          v-for="(img, i) in modelImages"
+          :key="img.id"
+          class="flex items-center gap-2.5 px-2 py-1.5"
+        >
+          <span class="text-muted-foreground w-5 shrink-0 text-right text-sm tabular-nums">
+            {{ i + 1 }}
+          </span>
+          <DsThumbnail :src="img.dataUrl" class="media-tile size-8 shrink-0" :alt="imageName(img, i)" />
+          <span class="text-foreground/90 min-w-0 flex-1 truncate text-sm">
+            {{ imageName(img, i) }}
+          </span>
+          <span
+            class="flex shrink-0 items-center gap-1 text-sm"
+            :class="ITEM_STATE_META[itemState(i)].class"
+          >
+            <component
+              :is="ITEM_STATE_META[itemState(i)].icon"
+              :class="cn('size-3.5', itemState(i) === 'active' && 'animate-spin')"
             />
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-      <Collapsible v-model:open="summaryExpanded" class="mb-3">
-        <CollapsibleTrigger as-child>
-          <Button variant="outline" class="w-full justify-between">
-            批量摘要
-            <ChevronUp v-if="summaryExpanded" /><ChevronDown v-else />
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent class="px-3 py-3">
-          <dl class="flex flex-col gap-1.5 text-sm">
-            <div class="flex items-baseline justify-between gap-3">
-              <dt class="text-muted-foreground">任务数</dt>
-              <dd class="tabular-nums">{{ taskCount }}</dd>
-            </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <dt class="text-muted-foreground">单价</dt>
-              <dd class="tabular-nums">{{ formatCredits(unitPrice) }} / 张</dd>
-            </div>
-            <div class="border-border flex items-baseline justify-between gap-3 border-t pt-1.5">
-              <dt class="text-muted-foreground">预计消耗</dt>
-              <dd class="font-semibold tabular-nums">{{ formatCredits(totalCost) }}</dd>
-            </div>
-            <div class="text-muted-foreground/80 pt-1 text-sm leading-4">
-              任务按每 3 秒 1 个的节奏依次提交，中途可切换页面，已提交任务不受影响。
-            </div>
-          </dl>
-        </CollapsibleContent>
-      </Collapsible>
+            {{ ITEM_STATE_META[itemState(i)].label }}
+          </span>
+        </li>
+      </ul>
+    </DsComposerSection>
 
+    <Collapsible v-model:open="summaryExpanded">
+      <CollapsibleTrigger as-child>
+        <Button variant="outline" class="w-full justify-between">
+          批量摘要
+          <ChevronUp v-if="summaryExpanded" /><ChevronDown v-else />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent class="px-3 py-3">
+        <dl class="flex flex-col gap-1.5 text-sm">
+          <div class="flex items-baseline justify-between gap-3">
+            <dt class="text-muted-foreground">任务数</dt>
+            <dd class="tabular-nums">{{ taskCount }}</dd>
+          </div>
+          <div class="flex items-baseline justify-between gap-3">
+            <dt class="text-muted-foreground">单价</dt>
+            <dd class="tabular-nums">{{ formatCredits(unitPrice) }} / 张</dd>
+          </div>
+          <div class="border-border flex items-baseline justify-between gap-3 border-t pt-1.5">
+            <dt class="text-muted-foreground">预计消耗</dt>
+            <dd class="font-semibold tabular-nums">{{ formatCredits(totalCost) }}</dd>
+          </div>
+          <div class="text-muted-foreground/80 pt-1 text-sm leading-4">
+            任务按每 3 秒 1 个的节奏依次提交，中途可切换页面，已提交任务不受影响。
+          </div>
+        </dl>
+      </CollapsibleContent>
+    </Collapsible>
+
+    <template #footer>
       <DsParameterPanel
         :label="`批量生成 · ${taskCount} 个任务 · ${formatCredits(totalCost)}`"
         :busy="isSubmitting"
@@ -538,5 +491,5 @@ onMounted(() => {
         </template>
       </DsParameterPanel>
     </template>
-  </PageLayout>
+  </DsComposer>
 </template>

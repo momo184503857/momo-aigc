@@ -56,16 +56,16 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* 圆角阶梯与 tokens/_radii.css 严格对齐（基准 8px） */
+  /* 圆角阶梯以 --ds-radius（10px）为基准 */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
   /* 公共主题阴影 */
-  --shadow-sm: var(--ds-shadow);
+  --shadow-sm: 0 1px 2px rgb(23 21 15 / 5%);
   --shadow-md: var(--ds-shadow);
-  --shadow-lg: var(--ds-shadow);
+  --shadow-lg: var(--ds-shadow-pop);
   --font-heading: var(--font-sans);
 }
 
@@ -80,7 +80,7 @@
 
   /* 键盘焦点统一可见，鼠标点击不残留焦点环 */
   :focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 }

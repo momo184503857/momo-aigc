@@ -5,13 +5,14 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useTaskPanelStore } from '@/stores/taskPanel'
 import { useInfiniteLoader } from '@/composables/useInfiniteLoader'
 import { useTaskManager } from '@/composables/useTaskManager'
+import { useStudioCanvas } from '@/composables/useStudioCanvas'
 import TaskList from '@/components/TaskList.vue'
 import TaskResultsList from '@/components/TaskResultsList.vue'
 import TaskDetailDialog from '@/components/TaskDetailDialog.vue'
 import ImageCompareDialog from '@/components/ImageCompareDialog.vue'
 import ImageEditorDialog from '@/components/ImageEditorDialog.vue'
 import type { TaskItem } from '@/components/TaskList.vue'
-import { X, Columns2, PictureInPicture2, Search, GripVertical, ChevronDown, ChevronUp } from '@lucide/vue'
+import { X, Columns2, PictureInPicture2, GripVertical, SlidersHorizontal } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/design-system/primitives/toggle-group'
 import { UiDateRangePicker } from '@/components/design-system'
@@ -20,10 +21,13 @@ const taskPanel = useTaskPanelStore()
 const narrowScreen = useMediaQuery('(max-width: 1023px)')
 const { width: viewportWidth } = useWindowSize()
 const tm = useTaskManager()
+// 创作页宽屏：任务列表作为右侧常驻结果画布，不可收起、无遮罩。
+const { canvasMode, composerWidth } = useStudioCanvas()
+const visible = computed(() => canvasMode.value || !taskPanel.isCollapsed)
 const operationsExpanded = ref(false)
 const moreMarker = ref<HTMLElement>()
 const hasMore = computed(() => tm.page.value * tm.pageSize.value < tm.total.value)
-useInfiniteLoader(moreMarker, () => taskPanel.listView === 'legacy' && !taskPanel.isCollapsed && hasMore.value && !tm.loading.value && !tm.loadingMore.value && !tm.historyError.value, () => tm.loadHistory(true))
+useInfiniteLoader(moreMarker, () => taskPanel.listView === 'legacy' && visible.value && hasMore.value && !tm.loading.value && !tm.loadingMore.value && !tm.historyError.value, () => tm.loadHistory(true))
 
 // ─── Detail dialog ───
 const taskDetailDialog = ref<InstanceType<typeof TaskDetailDialog>>()
@@ -57,15 +61,22 @@ const isDragging = ref(false)
 let suppressNextClick = false
 let dragStartX = 0
 let dragStartWidth = 0
+let dragStartComposer = 0
 let previousCursor = ''
 let previousUserSelect = ''
 const maxPanelWidth = computed(() => Math.max(360, viewportWidth.value - 320))
 function resizePanel(width: number) { taskPanel.setWidth(Math.min(maxPanelWidth.value, width)) }
+/** 方向键调宽：画布模式下调整左侧表单宽度，方向与拖动一致。 */
+function nudge(delta: number) {
+  if (canvasMode.value) taskPanel.setComposerWidth(composerWidth.value - delta)
+  else resizePanel(Math.min(taskPanel.panelWidth, maxPanelWidth.value) + delta)
+}
 
 function onSplitterPointerDown(e: PointerEvent) {
-  if (taskPanel.isCollapsed || narrowScreen.value || e.button !== 0) return
+  if (!visible.value || narrowScreen.value || e.button !== 0) return
   isDragging.value = true
   dragStartX = e.clientX
+  dragStartComposer = composerWidth.value
   dragStartWidth = (e.currentTarget as HTMLElement).closest('.task-panel')!.getBoundingClientRect().width
   previousCursor = document.body.style.cursor
   previousUserSelect = document.body.style.userSelect
@@ -77,7 +88,8 @@ function onSplitterPointerDown(e: PointerEvent) {
 function onPointerMove(e: PointerEvent) {
   if (!isDragging.value) return
   const delta = dragStartX - e.clientX
-  resizePanel(dragStartWidth + delta)
+  if (canvasMode.value) taskPanel.setComposerWidth(dragStartComposer - delta)
+  else resizePanel(dragStartWidth + delta)
 }
 
 function onPointerUp() {
@@ -107,15 +119,15 @@ onUnmounted(() => {
 
 // ─── Overlay backdrop ───
 function onBackdropClick() {
-  if (suppressNextClick) return
+  if (suppressNextClick || canvasMode.value) return
   if (taskPanel.isOverlay || narrowScreen.value) {
     taskPanel.collapse()
   }
 }
 
-const panelStyle = computed(() => ({
-  width: (narrowScreen.value ? viewportWidth.value : Math.min(taskPanel.panelWidth, viewportWidth.value - 320)) + 'px',
-}))
+const panelStyle = computed(() => canvasMode.value
+  ? { left: `calc(var(--ds-sidebar-width) + ${composerWidth.value}px)` }
+  : { width: (narrowScreen.value ? viewportWidth.value : Math.min(taskPanel.panelWidth, viewportWidth.value - 320)) + 'px' })
 
 // 分类节点仅展开子项，最终筛选仍使用原有 feature_id。
 const ALL_FEATURES = '__all__'
@@ -153,18 +165,19 @@ function clearRemarkSearch() {
 <template>
   <!-- Overlay backdrop -->
   <div
-    v-if="!taskPanel.isCollapsed && (taskPanel.isOverlay || narrowScreen)"
+    v-if="!canvasMode && !taskPanel.isCollapsed && (taskPanel.isOverlay || narrowScreen)"
     class="task-panel-backdrop"
     @click="onBackdropClick"
   />
 
-  <!-- Panel -->
+  <!-- Panel：创作页宽屏为常驻结果画布，其余为浮动/并排面板 -->
   <div
-    v-if="!taskPanel.isCollapsed"
+    v-if="visible"
     class="task-panel"
     :class="{
-      'side-by-side': taskPanel.isSideBySide && !narrowScreen,
-      'overlay': taskPanel.isOverlay || narrowScreen,
+      'canvas': canvasMode,
+      'side-by-side': !canvasMode && taskPanel.isSideBySide && !narrowScreen,
+      'overlay': !canvasMode && (taskPanel.isOverlay || narrowScreen),
     }"
     :style="panelStyle"
   >
@@ -175,34 +188,20 @@ function clearRemarkSearch() {
       class="task-panel-resize-handle"
       :data-dragging="isDragging"
       role="separator"
-      aria-label="调整任务面板宽度"
+      :aria-label="canvasMode ? '调整创作表单与结果区宽度' : '调整任务面板宽度'"
       aria-orientation="vertical"
-      :aria-valuemin="360"
-      :aria-valuemax="maxPanelWidth"
-      :aria-valuenow="Math.min(taskPanel.panelWidth, maxPanelWidth)"
+      :aria-valuenow="canvasMode ? composerWidth : Math.min(taskPanel.panelWidth, maxPanelWidth)"
       title="左右拖动调整宽度，也可使用左右方向键"
       @pointerdown="onSplitterPointerDown"
-      @keydown.left.prevent="resizePanel(Math.min(taskPanel.panelWidth, maxPanelWidth) + 24)"
-      @keydown.right.prevent="resizePanel(Math.min(taskPanel.panelWidth, maxPanelWidth) - 24)"
+      @keydown.left.prevent="nudge(24)"
+      @keydown.right.prevent="nudge(-24)"
     ><GripVertical /></Button>
 
     <div class="task-panel-inner">
       <div class="task-panel-view-switch">
-        <Button
-          size="sm"
-          variant="outline"
-          class="task-panel-operations-toggle"
-          :aria-expanded="operationsExpanded"
-          aria-controls="task-panel-filters task-panel-toolbar"
-          @click="operationsExpanded = !operationsExpanded"
-        >
-          <ChevronUp v-if="operationsExpanded" /><ChevronDown v-else />
-          {{ operationsExpanded ? '折叠操作' : '展开操作' }}
-        </Button>
         <ToggleGroup
           type="single"
-          variant="outline"
-          size="sm"
+          class="ds-pill-toggle"
           aria-label="任务列表版本"
           :model-value="taskPanel.listView"
           @update:model-value="onListViewChange"
@@ -210,11 +209,21 @@ function clearRemarkSearch() {
           <ToggleGroupItem value="new">简洁版</ToggleGroupItem>
           <ToggleGroupItem value="legacy">专业版</ToggleGroupItem>
         </ToggleGroup>
-        <div class="task-panel-header-right">
+        <Button
+          size="sm"
+          variant="ghost"
+          class="task-panel-operations-toggle"
+          :data-active="operationsExpanded"
+          :aria-expanded="operationsExpanded"
+          aria-controls="task-panel-filters task-panel-toolbar"
+          @click="operationsExpanded = !operationsExpanded"
+        >
+          <SlidersHorizontal />筛选与批量
+        </Button>
+        <div v-if="!canvasMode" class="task-panel-header-right">
           <ToggleGroup
             type="single"
-            variant="outline"
-            size="sm"
+            class="ds-pill-toggle"
             aria-label="任务面板布局"
             :model-value="taskPanel.isSideBySide ? 'side-by-side' : 'overlay'"
             @update:model-value="onModeChange"
@@ -226,7 +235,7 @@ function clearRemarkSearch() {
               <PictureInPicture2 />浮动
             </ToggleGroupItem>
           </ToggleGroup>
-          <Button size="icon-sm" variant="outline" aria-label="收起任务面板" title="收起" @click="taskPanel.collapse()">
+          <Button size="icon-sm" variant="ghost" aria-label="收起任务面板" title="收起" @click="taskPanel.collapse()">
             <X />
           </Button>
         </div>
@@ -356,42 +365,43 @@ function clearRemarkSearch() {
 .task-panel {
   position: fixed;
   top: var(--ds-space-3);
-  right: 0;
-  bottom: var(--ds-space-5);
+  right: var(--ds-space-3);
+  bottom: var(--ds-space-3);
   z-index: 40;
   display: flex;
-  border-radius: var(--ds-card-radius) 0 0 var(--ds-card-radius);
+  border: 1px solid var(--border);
+  border-radius: var(--ds-card-radius);
   /* 内容由内层裁切，外层允许手柄跨越左边缘。 */
   overflow: visible;
-  background: var(--card);
-  box-shadow: var(--ds-shadow);
+  background: var(--background);
+  box-shadow: var(--ds-shadow-pop);
   max-width: calc(100vw - var(--ds-sidebar-collapsed-width));
   animation: task-panel-slide-in 0.25s ease-out;
 }
 
-/* 与顶部导航及自由生图工作台的响应式内边距保持对齐。 */
-@media (max-width: 800px) {
-  .task-panel {
-    bottom: var(--ds-space-3);
-  }
-}
-
 @media (max-width: 767px) {
-  .task-panel { top: var(--ds-space-2); }
+  .task-panel { top: var(--ds-space-2); right: var(--ds-space-2); bottom: var(--ds-space-2); }
 }
 
 @keyframes task-panel-slide-in {
-  from { transform: translateX(100%); opacity: 0.5; }
+  from { transform: translateX(24px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
 
-.task-panel.side-by-side {
-  box-shadow: -2px 0 8px var(--ds-overlay-soft);
-}
+.task-panel.side-by-side { box-shadow: var(--ds-shadow); }
 
-.task-panel.overlay {
-  box-shadow: var(--ds-shadow);
+/* 结果画布：与创作表单同处页面，无浮层感。 */
+.task-panel.canvas {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  max-width: none;
+  border: 0;
   border-left: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
 }
 
 /* 独立手柄悬在边缘中部，不占用整列布局。 */
@@ -401,7 +411,9 @@ function clearRemarkSearch() {
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 2;
+  opacity: .6;
 }
+.task-panel-resize-handle:hover, .task-panel-resize-handle:focus-visible, .task-panel-resize-handle[data-dragging='true'] { opacity: 1; }
 
 /* 内层继承圆角并裁切内容，不裁切外侧的拖拽手柄。 */
 .task-panel-inner {
@@ -413,79 +425,48 @@ function clearRemarkSearch() {
   min-width: 0;
 }
 
-/* Header */
-.task-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.task-panel-header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.task-panel-title {
-  font-size: var(--ds-font-heading);
-  font-weight: 600;
-  color: var(--foreground);
-  white-space: nowrap;
-}
-
 .task-panel-header-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-1);
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .task-panel-view-switch {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-4) var(--ds-space-5) var(--ds-space-2);
   flex-shrink: 0;
 }
+.task-panel.canvas .task-panel-view-switch { padding: var(--ds-space-5) var(--ds-space-8) var(--ds-space-3); }
 
-.task-panel-operations-toggle { margin-right: auto; }
+.task-panel-operations-toggle { color: var(--muted-foreground); }
+.task-panel-operations-toggle[data-active='true'] { background: var(--ds-field); color: var(--foreground); }
 
 /* Filters */
-.task-panel-filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  flex-shrink: 0;
-  flex-wrap: wrap; /* 窄面板时搜索框换行，避免被压缩裁切 */
-}
-.remark-search {
-  flex: 1;
-  min-width: 150px;
-}
-
-/* Toolbar */
+.task-panel-filters,
 .task-panel-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-1) var(--ds-space-5) var(--ds-space-2);
   flex-shrink: 0;
-  flex-wrap: wrap;
+  flex-wrap: wrap; /* 窄面板时搜索框换行，避免被压缩裁切 */
+}
+.task-panel.canvas :is(.task-panel-filters, .task-panel-toolbar) { padding-inline: var(--ds-space-8); }
+.remark-search {
+  flex: 1;
+  min-width: 150px;
+  max-width: 320px;
 }
 
 .bulk-count {
   font-size: var(--ds-font-body);
   font-weight: 500;
-  color: var(--primary);
+  color: var(--foreground);
   margin-right: 4px;
 }
 
@@ -493,47 +474,9 @@ function clearRemarkSearch() {
 .task-panel-body {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 16px;
+  padding: var(--ds-space-2) var(--ds-space-5) var(--ds-space-5);
 }
+.task-panel.canvas .task-panel-body { padding: var(--ds-space-2) var(--ds-space-8) var(--ds-space-8); }
 .task-panel-body-new { padding: 0; overflow: hidden; }
-
-/* Footer */
-.task-panel-footer {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 16px;
-  border-top: 1px solid var(--border);
-}
-
-.page-size-label {
-  font-size: var(--ds-font-small);
-  color: var(--muted-foreground);
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.page-size-inline-input {
-  width: 36px;
-
-  border-bottom: 1px solid var(--border);
-
-  text-align: center;
-
-  padding: 2px 0;
-
-  -moz-appearance: textfield;
-}
-.page-size-inline-input::-webkit-inner-spin-button,
-.page-size-inline-input::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.page-size-inline-input:focus {
-  border-bottom-color: var(--primary);
-}
+.task-panel.canvas .task-panel-body-new { padding: 0; }
 </style>

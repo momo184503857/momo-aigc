@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CircleHelp } from '@lucide/vue'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/design-system/primitives/tooltip'
+import { Button } from '@/components/design-system/primitives/button'
 
 defineProps<{ label: string }>()
 </script>
@@ -8,9 +9,9 @@ defineProps<{ label: string }>()
 <template>
   <Tooltip>
     <TooltipTrigger as-child>
-      <button type="button" :aria-label="`${label}说明`" class="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex size-5 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2">
+      <Button variant="ghost" size="icon-xs" :aria-label="`${label}说明`" class="text-muted-foreground shrink-0">
         <CircleHelp class="size-3.5" />
-      </button>
+      </Button>
     </TooltipTrigger>
     <TooltipContent class="max-w-xs leading-relaxed"><slot /></TooltipContent>
   </Tooltip>

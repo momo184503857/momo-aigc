@@ -8,17 +8,27 @@ assert(css.includes('prefers-reduced-motion'))
 assert(!/(--[\w-]+):\s*var\(\1\)/.test(css), '主题变量不得自引用')
 function luminance(hex){const v=hex.replace('#','').match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722}
 function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
-for(const [text,bg] of [['#625b54','#f6f6f5'],['#625b54','#ffffff'],['#c0b7ad','#201e1b'],['#974000','#ffffff'],['#ffb66e','#201e1b']])assert(contrast(text,bg)>=4.5,`${text}/${bg} 对比不足`)
+// 正文辅助色、链接色在页面底与卡片底上均需 ≥4.5:1（浅色 #f7f7f5/#ffffff，深色卡片 #1b1a18）。
+for(const [text,bg] of [['#66625b','#f7f7f5'],['#66625b','#ffffff'],['#aaa39a','#1b1a18'],['#aaa39a','#121110'],['#974000','#ffffff'],['#ffb66e','#1b1a18']])assert(contrast(text,bg)>=4.5,`${text}/${bg} 对比不足`)
+// 主操作：墨黑底白字（浅色）与浅底墨字（深色）。
+assert(css.includes('--primary: var(--ds-ink);') && css.includes('--primary-foreground: var(--ds-white);'), '浅色主操作须为墨黑底白字')
+for(const [text,bg] of [['#ffffff','#17150f'],['#17150f','#f3efe9']]) assert(contrast(text,bg)>=7, `主操作 ${text}/${bg} 对比不足`)
+// 主题色（--ds-brand）只做点缀（导航指示、图标），按非文本 3:1；链接与浅底文字按 4.5:1。
 const accentPalettes = {
- blue: { primary:'#2563eb', lightLink:'#1d4ed8', lightBg:'#dbeafe', lightText:'#1e40af', darkBg:'#172554', darkText:'#93c5fd' },
- violet: { primary:'#7c3aed', lightLink:'#6d28d9', lightBg:'#ede9fe', lightText:'#5b21b6', darkBg:'#2e1065', darkText:'#c4b5fd' },
- rose: { primary:'#be123c', lightLink:'#be123c', lightBg:'#ffe4e6', lightText:'#9f1239', darkBg:'#4c0519', darkText:'#fda4af' },
- cyan: { primary:'#0e7490', lightLink:'#0e7490', lightBg:'#cffafe', lightText:'#155e75', darkBg:'#083344', darkText:'#67e8f9' },
+ orange: { brand:'#eb6600', lightLink:'#974000', lightBg:'#fff1e4', lightText:'#a34400', darkBg:'#3a2918', darkText:'#ffb66e' },
+ blue: { brand:'#2563eb', lightLink:'#1d4ed8', lightBg:'#e5edfd', lightText:'#1e40af', darkBg:'#172554', darkText:'#93c5fd' },
+ violet: { brand:'#7c3aed', lightLink:'#6d28d9', lightBg:'#efeafd', lightText:'#5b21b6', darkBg:'#2e1065', darkText:'#c4b5fd' },
+ rose: { brand:'#db2777', lightLink:'#be185d', lightBg:'#fce7f3', lightText:'#9d174d', darkBg:'#500724', darkText:'#f9a8d4' },
+ cyan: { brand:'#0e7490', lightLink:'#0e7490', lightBg:'#dff6fb', lightText:'#155e75', darkBg:'#083344', darkText:'#67e8f9' },
 }
 for(const [name,palette] of Object.entries(accentPalettes)) {
- assert(css.includes(`[data-accent='${name}']`), `${name} 主题缺少 CSS Token`)
- for(const [text,bg] of [[palette.primary,'#ffffff'],[palette.lightLink,'#ffffff'],[palette.lightText,palette.lightBg],[palette.darkText,palette.darkBg],[palette.darkText,'#201e1b']]) assert(contrast(text,bg)>=4.5,`${name} ${text}/${bg} 对比不足`)
+ if (name !== 'orange') assert(css.includes(`[data-accent='${name}']`), `${name} 主题缺少 CSS Token`)
+ assert(css.includes(palette.brand) && css.includes(palette.lightLink) && css.includes(palette.lightBg), `${name} 主题 Token 与测试不一致`)
+ assert(contrast(palette.brand,'#ffffff')>=3, `${name} 主题色在白底上不足 3:1`)
+ for(const [text,bg] of [[palette.lightLink,'#ffffff'],[palette.lightText,palette.lightBg],[palette.darkText,palette.darkBg],[palette.darkText,'#1b1a18']]) assert(contrast(text,bg)>=4.5,`${name} ${text}/${bg} 对比不足`)
 }
+// 玫红须与危险色区分（2026-10-08 由 #be123c 调整为品红 #db2777）。
+assert(!css.includes("--ds-brand: #b42318") && accentPalettes.rose.brand !== '#b42318' && accentPalettes.rose.brand !== '#be123c', '玫红主题色不得与危险色混淆')
 assert(fs.readFileSync('src/components/design-system/DsThemeProvider.vue','utf8').includes(':data-accent="accent"'), '主题容器必须暴露 data-accent')
 console.log('五套主题色的语义 Token 与明暗对比度检查通过。')
 const user=fs.readFileSync('src/router/index.ts','utf8')
@@ -44,5 +54,6 @@ assert(css.includes('left: clamp(var(--ds-space-6), var(--ds-linked-anchor)'), '
 assert(!linkedPanel.includes('HoverCard') && !linkedPanel.includes('Teleport'), '关联面板必须常驻在文档流内')
 console.log('关联气泡面板契约与边界检查通过。')
 
-assert(css.includes('--primary-foreground: var(--ds-white);'), '橙色实底公共组件统一白色前景')
-console.log('品牌橙底白字契约通过；该视觉例外不计入对比度达标声明。')
+// 品牌橙不再作为主操作实底，白字配亮橙的对比度例外随之取消。
+assert(!/--primary:\s*var\(--ds-orange\)/.test(css), '品牌橙不得作为主操作实底')
+console.log('墨黑主操作与品牌点缀色契约通过。')

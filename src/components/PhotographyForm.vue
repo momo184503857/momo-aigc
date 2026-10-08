@@ -20,7 +20,7 @@ import PromptEditorPanel from './PromptEditorPanel.vue'
 import { Plus, Trash2, X, LoaderCircle, Upload } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Textarea } from '@/components/design-system/primitives/textarea'
-import { DsParameterPanel, UiEmptyState } from '@/components/design-system'
+import { DsComposer, DsComposerSection, DsParameterPanel, UiEmptyState } from '@/components/design-system'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/design-system/primitives/popover'
 
 const { warning } = useUiFeedback()
@@ -587,11 +587,9 @@ onMounted(() => loadElements())
 </script>
 
 <template>
-  <div class="photography-form">
-    <div class="form-scroll-area">
+  <DsComposer title="AI 摄影" description="把模特、服装、场景等素材放到对应位置，组合成一张摄影大片">
       <!-- ─── Element zones：主操作，点击格子即可上传或从已上传图片中选 ─── -->
-      <div class="elements-section">
-        <label class="section-label">把图片放到对应位置</label>
+      <DsComposerSection title="把图片放到对应位置" hint="点击格子上传，或从已上传图片中选；也可以直接把图片拖进格子">
         <div v-if="elementsLoading" class="text-muted-foreground flex items-center gap-2 p-6">
           <LoaderCircle class="size-5 animate-spin" />
           <span>加载元素配置...</span>
@@ -599,7 +597,7 @@ onMounted(() => loadElements())
         <div v-else-if="photoElements.length === 0" class="py-5">
           <UiEmptyState title="暂无元素配置，请联系管理员" />
         </div>
-        <div v-else class="flex flex-wrap gap-3.5">
+        <div v-else class="flex flex-wrap gap-3">
           <div
             v-for="el in photoElements"
             :key="el.id"
@@ -672,14 +670,10 @@ onMounted(() => loadElements())
             </div>
           </div>
         </div>
-      </div>
+      </DsComposerSection>
 
       <!-- ─── Image pool：已上传图片，空时不占位 ─── -->
-      <div v-if="poolImages.length > 0" class="pool-section">
-        <label class="section-label">
-          已上传图片
-          <span class="count-hint">可在多个位置复用 · {{ poolImages.length }}/{{ MAX_POOL }}</span>
-        </label>
+      <DsComposerSection v-if="poolImages.length > 0" title="已上传图片" hint="可在多个位置复用，也可以把图片拖到上方任意位置" :meta="`${poolImages.length} / ${MAX_POOL}`">
         <div
           class="pool-grid"
           :class="{ 'drag-over': isPoolDragOver }"
@@ -709,38 +703,34 @@ onMounted(() => loadElements())
               <Trash2 />
             </Button>
           </div>
-          <div
-            v-if="poolImages.length < MAX_POOL"
-            class="border-border-strong text-muted-foreground/70 hover:border-primary hover:text-primary flex size-25 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-sm border-2 border-dashed transition-colors"
-            @click="handleUpload"
-          >
-            <Plus class="size-8" :stroke-width="1.5" />
-            <span class="text-xs">添加图片</span>
+          <div v-if="poolImages.length < MAX_POOL" class="size-25 shrink-0">
+            <Button variant="ghost" class="ds-upload-trigger" @click="handleUpload">
+              <Plus />
+              <span class="ds-upload-label">添加图片</span>
+            </Button>
           </div>
         </div>
-        <p v-if="poolImages.length > 0" class="text-muted-foreground/70 mt-1.5 text-xs">也可以把图片拖到上方任意位置</p>
-      </div>
+      </DsComposerSection>
 
-      <p v-else class="text-muted-foreground -mt-3 mb-6 text-sm">
+      <p v-else class="text-muted-foreground -mt-3 text-sm">
         素材多？可以
         <Button variant="link" size="sm" class="h-auto p-0" @click="handleUpload">一次上传多张</Button>
         ，再分别放到各个位置。
       </p>
 
       <!-- ─── User prompt ─── -->
-      <div class="prompt-section">
-        <label class="section-label">提示词 <span class="optional">(可选)</span></label>
+      <DsComposerSection title="提示词" optional :meta="userPrompt.length ? `${userPrompt.length} / 5000` : undefined">
         <Textarea
           v-model="userPrompt"
           :rows="3"
-          placeholder="描述你想要的摄影效果..."
+          aria-label="提示词"
+          placeholder="描述你想要的摄影效果，比如：海边日落，逆光，胶片质感"
           maxlength="5000"
         />
-        <p class="text-muted-foreground/70 mt-1 text-right text-xs">{{ userPrompt.length }}/5000</p>
-      </div>
+      </DsComposerSection>
 
       <!-- ─── Element prompt editor panel ─── -->
-      <div v-if="SHOW_PROMPT_EDITOR_ENTRY" class="prompt-section">
+      <div v-if="SHOW_PROMPT_EDITOR_ENTRY">
         <PromptEditorPanel
           v-model="elementPromptPanelModel"
           title="查看/编辑元素提示词"
@@ -752,10 +742,8 @@ onMounted(() => loadElements())
         />
       </div>
 
-    </div>
-
+    <template #footer>
     <DsParameterPanel
-      placement="dock"
       :label="generateButtonLabel"
       :disabled="!canGenerate"
       :reason="!canGenerate && serverStatus.loaded ? (serverStatus.canGenerate ? '请至少分配一张图片到元素' : '暂无可用模型，请联系管理员配置渠道与模型') : undefined"
@@ -771,70 +759,37 @@ onMounted(() => loadElements())
       @model-change="handleModelChange"
       @resolution-change="handleResolutionChange"
     />
-  </div>
+    </template>
+  </DsComposer>
 </template>
 
 <style scoped>
-.photography-form {
-  min-height: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.form-scroll-area {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--ds-space-5);
-}
-
-/* ─── Sections ─── */
-.prompt-section { margin-bottom: 24px; }
-.pool-section { margin-bottom: 24px; }
-.elements-section { margin-bottom: 24px; }
-
-.section-label {
-  display: block;
-  font-size: var(--ds-font-body);
-  font-weight: 600;
-  color: var(--foreground);
-  margin-bottom: 10px;
-}
-.optional { font-weight: 400; color: var(--muted-foreground); font-size: var(--ds-font-small); }
-.count-hint {
-  font-weight: 400;
-  color: var(--muted-foreground);
-  font-size: var(--ds-font-small);
-}
-
 /* ─── Image pool ─── */
 .pool-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  min-height: 80px;
-  padding: 8px;
-  border: 2px dashed var(--border);
-  border-radius: var(--ds-radius);
+  gap: var(--ds-space-2);
+  border: 1px dashed transparent;
+  border-radius: var(--ds-image-radius);
   transition: border-color 0.2s, background 0.2s;
 }
 .pool-grid.drag-over {
-  border-color: var(--primary);
-  background: var(--accent);
+  border-color: var(--ds-border-strong);
+  background: var(--muted);
 }
 
 .pool-card {
   position: relative;
   width: 100px;
   height: 100px;
-  border-radius: var(--ds-radius);
+  border-radius: var(--ds-image-radius);
   overflow: hidden;
   border: 2px solid transparent;
   cursor: grab;
   transition: border-color 0.2s, opacity 0.2s;
   flex-shrink: 0;
 }
-.pool-card:hover { border-color: var(--primary); }
+.pool-card:hover { border-color: var(--ds-border-strong); }
 .pool-card.dragging { opacity: 0.4; }
 
 .pool-label {
@@ -851,52 +806,51 @@ onMounted(() => loadElements())
   pointer-events: none;
 }
 
-/* ─── Element zones ─── */
+/* ─── Element zones：浅填充卡，名称与计数在上，图片/添加按钮在下 ─── */
 .element-zone {
-  width: 180px;
-  border: 2px dashed var(--border);
-  border-radius: var(--ds-radius);
+  width: calc((100% - var(--ds-space-3)) / 2);
+  min-width: 160px;
+  border: 1px dashed transparent;
+  border-radius: var(--ds-image-radius);
   overflow: hidden;
-  background: var(--muted);
-  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  background: var(--ds-field);
+  transition: border-color 0.2s, background 0.2s;
 }
 .element-zone.drag-over {
-  border-color: var(--primary);
-  background: var(--accent);
-  box-shadow: 0 0 0 4px var(--ring);
+  border-color: var(--ds-border-strong);
+  background: var(--ds-field-hover);
 }
-.element-zone.has-images {
-  border-style: solid;
-}
+.element-zone.has-images { background: var(--muted); }
 
 .zone-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
-  background: var(--muted);
-  border-bottom: 1px solid var(--border);
+  padding: var(--ds-space-3) var(--ds-space-3) 0;
 }
 .zone-label {
-  font-size: var(--ds-font-small);
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: var(--ds-weight-medium);
   color: var(--foreground);
 }
 .zone-count {
   font-size: var(--ds-font-small);
   color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 .zone-slot {
-  padding: 8px;
+  padding: var(--ds-space-2) var(--ds-space-3) var(--ds-space-3);
   min-height: 72px;
 }
 .zone-add {
   flex-direction: column;
-  gap: 4px;
+  gap: var(--ds-space-1);
   height: auto;
   padding: 0;
-  border-style: dashed;
+  border: 1px dashed var(--ds-border-strong);
+  background: transparent;
+  box-shadow: none;
   color: var(--muted-foreground);
 }
 .zone-add-empty {

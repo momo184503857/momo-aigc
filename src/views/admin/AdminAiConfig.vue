@@ -1363,7 +1363,7 @@ onMounted(() => {
                           {{ resolution }}
                           <Tooltip>
                             <TooltipTrigger as-child>
-                              <button type="button" :aria-label="`${row.name} ${resolution} 渠道成本说明`" class="text-muted-foreground hover:text-primary focus-visible:ring-ring inline-flex size-5 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2"><CircleHelp class="size-3.5" /></button>
+                              <Button variant="ghost" size="icon-xs" :aria-label="`${row.name} ${resolution} 渠道成本说明`" class="text-muted-foreground"><CircleHelp class="size-3.5" /></Button>
                             </TooltipTrigger>
                             <TooltipContent side="top" class="max-w-90">
                               <div class="cost-tip">

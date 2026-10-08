@@ -22,6 +22,8 @@ export interface StarredTemplate {
 
 const props = withDefaults(defineProps<{
   label: string
+  /** 上传格内的文案（不显示在图片下方），用于批量区等已有分区标题的场景 */
+  addLabel?: string
   maxCount: number
   required: boolean
   modelValue: SlotImage[]
@@ -169,7 +171,7 @@ function showPreview(dataUrl: string) {
       <div
         v-for="(img, i) in modelValue"
         :key="img.id"
-        class="border-border relative shrink-0 overflow-hidden rounded-md border"
+        class="ds-slot-image relative shrink-0 overflow-hidden"
         :style="{ width: size + 'px', height: size + 'px' }"
       >
         <DsThumbnail :src="img.dataUrl" class="size-full cursor-zoom-in object-cover" @click="showPreview(img.dataUrl)" />
@@ -202,10 +204,10 @@ function showPreview(dataUrl: string) {
       <DsFileInput ref="replaceInputRef" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden
         @change="handleFileReplace" />
       <!-- Add button: visible when slot is not yet filled -->
-      <DsUpload class="shrink-0" v-if="modelValue.length < maxCount" variant="tile" label="点击上传" accept="image/png,image/jpeg,image/webp,image/gif" :style="{ width: size + 'px', height: size + 'px' }" @select="addFromFiles" />
+      <DsUpload class="shrink-0" v-if="modelValue.length < maxCount" variant="tile" :label="addLabel || label || '点击上传'" :hint="addLabel || label ? (required ? '必填 · 点击或拖入' : '点击或拖入') : undefined" accept="image/png,image/jpeg,image/webp,image/gif" :style="{ width: size + 'px', height: size + 'px' }" @select="addFromFiles" />
     </div>
     </component>
-    <div v-if="label" class="text-muted-foreground mt-2 text-sm" :class="alignLeft ? 'text-left' : 'text-center'">
+    <div v-if="label && modelValue.length" class="text-muted-foreground mt-2 text-sm" :class="alignLeft ? 'text-left' : 'text-center'">
       <span v-if="required" class="text-destructive">*</span>
       {{ label }}
     </div>

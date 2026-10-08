@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DsActionBar from './DsActionBar.vue'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../primitives/select'
+import { Select, SelectContent, SelectItem, SelectTrigger } from '../primitives/select'
 import { aspectUsage, resolutionLabel } from '@/configs/aspectPresets'
 const props = withDefaults(defineProps<{
   label: string; busyLabel?: string; disabled?: boolean; busy?: boolean; reason?: string
@@ -37,9 +37,8 @@ function selectResolution(value: string) {
     <section class="ds-panel ds-parameters" aria-label="参数区">
       <div class="ds-parameter-grid">
         <div class="ds-parameter">
-          <span class="ds-caption">模型</span>
           <Select :model-value="modelId ? String(modelId) : ''" :disabled="modelsLoading || !models.length" @update:model-value="selectModel(String($event))">
-            <SelectTrigger aria-label="模型"><span class="min-w-0 flex-1 truncate text-left">{{ models.find(m => m.value === modelId)?.label || (modelsLoading ? '加载中…' : '选择模型') }}</span></SelectTrigger>
+            <SelectTrigger aria-label="模型"><span class="ds-parameter-key">模型</span><span class="ds-parameter-text">{{ models.find(m => m.value === modelId)?.label || (modelsLoading ? '加载中…' : '选择模型') }}</span></SelectTrigger>
             <SelectContent position="popper" align="start">
               <SelectItem v-for="model in models" :key="model.value" :value="String(model.value)">
                 <span class="ds-parameter-model-option"><span>{{ model.label }}</span><span v-if="model.description" class="ds-parameter-model-price">{{ model.description }}</span></span>
@@ -48,9 +47,8 @@ function selectResolution(value: string) {
           </Select>
         </div>
         <div class="ds-parameter">
-          <span class="ds-caption">用途尺寸</span>
           <Select :model-value="aspectRatio" :disabled="!aspectRatios.length" @update:model-value="emit('update:aspectRatio', String($event))">
-            <SelectTrigger aria-label="用途尺寸"><span class="min-w-0 flex-1 truncate text-left">{{ aspectRatio ? ratioText(aspectRatio) : '选择尺寸' }}</span></SelectTrigger>
+            <SelectTrigger aria-label="用途尺寸"><span class="ds-parameter-key">尺寸</span><span class="ds-parameter-text">{{ aspectRatio ? ratioText(aspectRatio) : '选择尺寸' }}</span></SelectTrigger>
             <SelectContent position="popper" align="start">
               <SelectItem v-for="ratio in aspectRatios" :key="ratio" :value="ratio">
                 <span class="ds-parameter-model-option"><span>{{ aspectUsage(ratio) || ratio }}</span><span v-if="aspectUsage(ratio)" class="ds-parameter-model-price">{{ ratio }}</span></span>
@@ -59,17 +57,15 @@ function selectResolution(value: string) {
           </Select>
         </div>
         <div class="ds-parameter">
-          <span class="ds-caption">{{ taskCount !== undefined ? '任务数量' : '生成数量' }}</span>
-          <output v-if="taskCount !== undefined" class="ds-parameter-value tabular-nums" aria-label="任务数量">{{ taskCount }} 个</output>
+          <output v-if="taskCount !== undefined" class="ds-parameter-value tabular-nums" aria-label="任务数量"><span class="ds-parameter-key">任务</span>{{ taskCount }} 个</output>
           <Select v-else :model-value="String(count)" @update:model-value="emit('update:count', Number($event))">
-            <SelectTrigger aria-label="生成数量"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="生成数量"><span class="ds-parameter-key">数量</span><span class="ds-parameter-text">{{ count }} 张</span></SelectTrigger>
             <SelectContent position="popper" align="start"><SelectItem v-for="n in countOptions" :key="n" :value="String(n)">{{ n }} 张</SelectItem></SelectContent>
           </Select>
         </div>
         <div class="ds-parameter">
-          <span class="ds-caption">清晰度</span>
           <Select :model-value="resolution" :disabled="!resolutions.length" @update:model-value="selectResolution(String($event))">
-            <SelectTrigger aria-label="清晰度"><span class="min-w-0 flex-1 truncate text-left">{{ resolution ? resolutionText(resolution) : '选择清晰度' }}</span></SelectTrigger>
+            <SelectTrigger aria-label="清晰度"><span class="ds-parameter-key">清晰度</span><span class="ds-parameter-text">{{ resolution ? resolutionText(resolution) : '选择清晰度' }}</span></SelectTrigger>
             <SelectContent position="popper" align="start"><SelectItem v-for="r in resolutions" :key="r" :value="r">{{ resolutionText(r) }}</SelectItem></SelectContent>
           </Select>
         </div>

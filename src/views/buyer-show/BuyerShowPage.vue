@@ -13,16 +13,23 @@
  * 未激活时不挂载、不请求。
  */
 import { ref, computed } from 'vue'
-import { DsScrollPage as PageLayout } from '@/components/design-system'
+import { DsScrollPage as PageLayout, DsNavigationDock } from '@/components/design-system'
 import MaterialLibrary from '@/components/buyer-show/MaterialLibrary.vue'
 import MakeBuyerShowPanel from './MakeBuyerShowPanel.vue'
 import BuyerShowHistoryPanel from './BuyerShowHistoryPanel.vue'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/design-system/primitives/tabs'
 import { Wand2, Archive, Library } from '@lucide/vue'
 
 defineOptions({ name: 'BuyerShow' })
 
-const activeTab = ref<'make' | 'history' | 'library'>('make')
+type BuyerShowTab = 'make' | 'history' | 'library'
+const activeTab = ref<BuyerShowTab>('make')
+// 三个意图用胶囊分段导航切换：制作页为左右工作台，历史与素材库为滚动页，导航位置保持一致。
+const tabItems = computed(() => ([
+  { path: 'make', title: '制作买家秀', icon: Wand2 },
+  { path: 'history', title: '任务历史', icon: Archive },
+  { path: 'library', title: '素材库', icon: Library },
+] as const).map(item => ({ ...item, active: activeTab.value === item.path })))
+function selectTab(path: string) { activeTab.value = path as BuyerShowTab }
 
 // 仅 UI：tab 说明文案，让页头那句话跟着当前视图走，避免三段说明挤在标题下
 const tabHint = computed(() =>
@@ -35,31 +42,16 @@ const tabHint = computed(() =>
 </script>
 
 <template>
-  <PageLayout>
+  <MakeBuyerShowPanel v-if="activeTab === 'make'">
+    <template #nav><DsNavigationDock :items="tabItems" orientation="horizontal" label="买家秀" @navigate="selectTab" /></template>
+  </MakeBuyerShowPanel>
+  <PageLayout v-else show-heading>
     <template #header>
       <h2>AI 买家秀</h2>
       <p class="text-muted-foreground mt-1 max-w-3xl text-sm leading-normal">{{ tabHint }}</p>
     </template>
-
-    <Tabs v-model="activeTab">
-      <!-- 页面级导航：吸顶 + 下划线，替代原来浮在内容里的一枚胶囊 tabs -->
-      <div class="bg-background sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-1 border-b pb-1">
-        <TabsList variant="line" class="h-8">
-          <TabsTrigger value="make"><Wand2 />制作买家秀</TabsTrigger>
-          <TabsTrigger value="history"><Archive />任务历史</TabsTrigger>
-          <TabsTrigger value="library"><Library />素材库</TabsTrigger>
-        </TabsList>
-      </div>
-
-      <TabsContent value="make">
-        <MakeBuyerShowPanel />
-      </TabsContent>
-      <TabsContent value="history">
-        <BuyerShowHistoryPanel v-if="activeTab === 'history'" />
-      </TabsContent>
-      <TabsContent value="library">
-        <MaterialLibrary v-if="activeTab === 'library'" />
-      </TabsContent>
-    </Tabs>
+    <div class="mb-5"><DsNavigationDock :items="tabItems" orientation="horizontal" label="买家秀" @navigate="selectTab" /></div>
+    <BuyerShowHistoryPanel v-if="activeTab === 'history'" />
+    <MaterialLibrary v-else />
   </PageLayout>
 </template>

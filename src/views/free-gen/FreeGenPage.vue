@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// 正式自由生图工作台：真实生成表单与任务结果双栏。
-import { DsStudio } from '@/components/design-system'
+// 自由生图：创作表单；宽屏时右侧为常驻结果画布（全局任务列表）。
 import { ref, watch, onMounted, onActivated, nextTick } from 'vue'
 
 defineOptions({ name: 'FreeGen' })
@@ -117,7 +116,5 @@ onActivated(async () => {
 </script>
 
 <template>
-  <DsStudio title="自由生图工作台" class="free-gen-studio">
-    <GenerationForm ref="generationForm" @generate="(p) => handleGenerate({ ...p, featureId: 'free-gen' })" />
-  </DsStudio>
+  <GenerationForm ref="generationForm" @generate="(p) => handleGenerate({ ...p, featureId: 'free-gen' })" />
 </template>

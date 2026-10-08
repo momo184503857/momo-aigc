@@ -12,8 +12,8 @@ import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const { success } = useUiFeedback()
 import FeatureForm from '@/components/FeatureForm.vue'
-import FeatureNav from '@/components/FeatureNav.vue'
-import type { TabGroup } from '@/components/FeatureNav.vue'
+/** 快速生图功能分组：标题切换器下拉按组列出。 */
+interface TabGroup { name: string; tabs: { id: string; label: string }[] }
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useTaskManager } from '@/composables/useTaskManager'
 import type { ModelId } from '@/types/adapter'
@@ -68,6 +68,7 @@ watch(() => route.query.f, (f) => {
   if (typeof f === 'string' && FEATURE_CONFIGS[f] && tabGroups.some(g => g.tabs.some(t => t.id === f))) activeTab.value = f
 }, { immediate: true })
 
+const activeGroup = computed(() => tabGroups.find(g => g.tabs.some(t => t.id === activeTab.value))?.name || '')
 const activeLabel = computed(
   () => tabGroups.flatMap(g => g.tabs).find(t => t.id === activeTab.value)?.label || '快速生图',
 )
@@ -175,45 +176,33 @@ onActivated(async () => {
 </script>
 
 <template>
-  <!-- 铺满内容区的工作台：左功能轨 / 右操作区（内容区已无外层 padding，无需负 margin 抵消） -->
-  <div class="flex h-full min-h-0 overflow-hidden">
-    <aside class="hidden w-28 shrink-0 overflow-hidden border-r lg:block xl:w-30">
-      <FeatureNav :groups="tabGroups" :active-tab="activeTab" @select="activeTab = $event" />
-    </aside>
-
-    <section class="flex min-w-0 flex-1 flex-col">
-      <!-- 小屏保留功能选择入口；桌面不再展示标题栏。 -->
-      <div class="shrink-0 px-4 pt-3 lg:hidden">
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <Button variant="outline" size="sm" class="shrink-0 gap-1 lg:hidden">
-              {{ activeLabel }}
-              <ChevronDown class="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" class="w-52">
-            <template v-for="group in tabGroups" :key="group.name">
-              <DropdownMenuLabel>{{ group.name }}</DropdownMenuLabel>
-              <DropdownMenuItem
-                v-for="tab in group.tabs"
-                :key="tab.id"
-                :class="cn(activeTab === tab.id && 'bg-accent font-medium')"
-                @click="activeTab = tab.id"
-              >
-                {{ tab.label }}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </template>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-      </div>
-
-      <!-- 操作区：FeatureForm 自带内部滚动 + sticky 生成栏 -->
-      <div class="min-h-0 flex-1 overflow-hidden">
-        <FeatureForm :key="activeTab" ref="featureForm" :feature-id="activeTab"
-          @generate="(p) => handleGenerate({ ...p, featureId: activeTab })" />
-      </div>
-    </section>
-  </div>
+  <!-- 创作表单：标题即功能切换器；宽屏时右侧为常驻结果画布（任务面板）。 -->
+  <FeatureForm :key="activeTab" ref="featureForm" :feature-id="activeTab" :crumb="`快速生图 · ${activeGroup}`"
+    @generate="(p) => handleGenerate({ ...p, featureId: activeTab })">
+    <template #title>
+      <h1 class="sr-only">快速生图 · {{ activeLabel }}</h1>
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <Button variant="ghost" class="ds-composer-switch" :aria-label="`切换功能，当前：${activeLabel}`">
+            <span>{{ activeLabel }}</span>
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" class="w-56">
+          <template v-for="(group, gi) in tabGroups" :key="group.name">
+            <DropdownMenuSeparator v-if="gi > 0" />
+            <DropdownMenuLabel>{{ group.name }}</DropdownMenuLabel>
+            <DropdownMenuItem
+              v-for="tab in group.tabs"
+              :key="tab.id"
+              :class="cn(activeTab === tab.id && 'bg-muted font-medium')"
+              @click="activeTab = tab.id"
+            >
+              {{ tab.label }}
+            </DropdownMenuItem>
+          </template>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </template>
+  </FeatureForm>
 </template>

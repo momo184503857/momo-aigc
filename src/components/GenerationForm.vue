@@ -17,7 +17,7 @@ import TemplateSelector from './TemplateSelector.vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Textarea } from '@/components/design-system/primitives/textarea'
 import { Alert, AlertDescription, AlertTitle } from '@/components/design-system/primitives/alert'
-import { DsUpload, DsReferenceImage, DsSection, DsParameterPanel, DsTextPicker, UiImagePreview } from '@/components/design-system'
+import { DsUpload, DsReferenceImage, DsComposer, DsComposerSection, DsParameterPanel, DsTextPicker, UiImagePreview } from '@/components/design-system'
 
 const emit = defineEmits<{
   (e: 'generate', params: {
@@ -362,24 +362,22 @@ defineExpose({ setParams })
 </script>
 
 <template>
-  <div class="ds-composer">
-    <div class="ds-composer-scroll">
+  <DsComposer title="自由生图" description="用参考图和一段描述，生成任意画面">
       <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning"><TriangleAlert /><AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle></Alert>
-      <DsSection title="参考图片" aria-label="图片区">
-        <template #actions><Button size="sm" variant="outline" :disabled="!canAddImage" @click="showTemplateSelector = true"><Image />从模板库选择</Button></template>
+      <DsComposerSection title="参考图片" optional :hint="`可拖入图片、拖拽排序，最多 ${maxReferenceImages} 张`" :meta="referenceImages.length ? `${referenceImages.length} / ${maxReferenceImages}` : undefined">
+        <template #actions><Button size="sm" variant="ghost" :disabled="!canAddImage" @click="showTemplateSelector = true"><Image />从模板库选择</Button></template>
         <div class="ds-reference-list" :data-drag-over="isDragOver" @dragover="handleDragOver" @dragenter="handleDragEnter" @dragleave="handleDragLeave" @drop="handleDrop">
           <DsReferenceImage v-for="(img,index) in referenceImages" :key="img.id" :src="img.dataUrl" :label="img.label" :dragging="draggedIndex === index" draggable="true" @dragstart="handleDragStart(index)" @dragover.prevent="handleDragOverItem(index)" @dragend="handleDragEnd" @preview="openPreview(img.dataUrl)" @remove="handleRemoveImage(index)" />
-          <DsUpload v-if="canAddImage" variant="tile" accept="image/png,image/jpeg,image/webp,image/gif" @select="handleFiles" />
+          <DsUpload v-if="canAddImage" variant="tile" label="添加参考图" hint="点击或拖入" accept="image/png,image/jpeg,image/webp,image/gif" @select="handleFiles" />
         </div>
-        <p v-if="referenceImages.length" class="ds-caption">可拖拽排序，最多{{ maxReferenceImages }}张</p>
-      </DsSection>
-      <DsSection title="画面描述" class="ds-prompt-section" aria-label="提示词区">
-        <template #actions><Button size="sm" variant="outline" @click="openPromptLibrary"><Library />从提示词库选择</Button></template>
-        <Textarea id="free-gen-prompt" v-model="prompt" aria-label="画面描述" required :rows="5" :aria-invalid="promptExceeded" aria-describedby="prompt-count" placeholder="描述你想要生成的图片...">
+      </DsComposerSection>
+      <DsComposerSection title="画面描述" class="ds-prompt-section">
+        <template #actions><Button size="sm" variant="ghost" @click="openPromptLibrary"><Library />从提示词库选择</Button></template>
+        <Textarea id="free-gen-prompt" v-model="prompt" aria-label="画面描述" required :rows="5" :aria-invalid="promptExceeded" aria-describedby="prompt-count" placeholder="描述你想要生成的图片，比如：浅灰背景，模特侧身站立，自然光">
           <template #footer><div id="prompt-count" class="ds-caption"><span v-if="promptExceeded" class="ds-error">超出字数限制 · </span>{{ prompt.length }}/{{ maxPromptChars }}</div></template>
         </Textarea>
-      </DsSection>
-    </div>
+      </DsComposerSection>
+    <template #footer>
     <DsParameterPanel
       :label="generateButtonLabel"
       :disabled="!canGenerate || generateLocked"
@@ -396,6 +394,7 @@ defineExpose({ setParams })
       @model-change="handleModelChange"
       @resolution-change="handleResolutionChange"
     />
+    </template>
       <!-- Template Selector Dialog -->
       <TemplateSelector
         v-model:visible="showTemplateSelector"
@@ -425,5 +424,5 @@ defineExpose({ setParams })
         @close-auto-focus="restorePromptFocus"
       />
 
-  </div>
+  </DsComposer>
 </template>

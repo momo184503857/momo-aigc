@@ -146,8 +146,8 @@ function showPreview(dataUrl: string) {
 <template>
   <div class="mb-3.5">
     <div
-      class="flex min-h-30 flex-wrap gap-3 rounded-md border-2 border-dashed border-transparent p-2 transition-colors"
-      :class="{ 'bg-accent border-primary ring-primary/35 ring-4': isDragOver }"
+      class="flex flex-wrap gap-3 rounded-xl border-2 border-dashed border-transparent transition-colors"
+      :class="{ 'bg-muted border-foreground/30': isDragOver }"
       @dragover="handleDragOver"
       @dragenter="handleDragEnter"
       @dragleave="handleDragLeave"
@@ -160,7 +160,7 @@ function showPreview(dataUrl: string) {
         :class="{ 'opacity-50': draggedIndex === index }"
       >
         <div
-          class="group border-border hover:border-primary relative size-30 cursor-grab overflow-hidden rounded-md border-2 transition-colors"
+          class="group ds-slot-image relative size-30 cursor-grab overflow-hidden"
           draggable="true"
           @dragstart="handleDragStart(index)"
           @dragover.prevent="handleDragOverItem(index)"
@@ -185,13 +185,12 @@ function showPreview(dataUrl: string) {
           @update:model-value="handleNameChange(index, $event)"
         />
       </div>
-      <div
-        v-if="canAdd"
-        class="border-border text-muted-foreground hover:border-primary hover:text-primary flex size-30 cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed transition-colors"
-        @click="handleAddImage"
-      >
-        <Plus class="size-7" :stroke-width="1.5" />
-        <span class="mt-1 text-xs">添加图片</span>
+      <div v-if="canAdd" class="size-30 shrink-0">
+        <Button variant="ghost" class="ds-upload-trigger" @click="handleAddImage">
+          <Plus />
+          <span class="ds-upload-label">添加图片</span>
+          <span class="ds-upload-hint">可选 · 最多 5 张</span>
+        </Button>
       </div>
     </div>
     <p v-if="modelValue.length > 0" class="text-muted-foreground/70 mt-1.5 text-xs">可拖拽图片排序，命名限制10个字</p>

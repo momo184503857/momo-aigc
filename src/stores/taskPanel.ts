@@ -9,6 +9,9 @@ const STORAGE_MODE = 'task_panel_mode'
 const STORAGE_WIDTH = 'task_panel_width'
 const STORAGE_LAST_EXPANDED_MODE = 'task_panel_last_expanded_mode'
 const STORAGE_LIST_VIEW = 'task_panel_list_view'
+const STORAGE_COMPOSER_WIDTH = 'studio_composer_width'
+export const COMPOSER_MIN_WIDTH = 380
+export const COMPOSER_MAX_WIDTH = 720
 
 type ExpandedMode = 'side-by-side' | 'overlay'
 
@@ -30,6 +33,15 @@ export const useTaskPanelStore = defineStore('taskPanel', () => {
   const panelWidth = ref(
     Math.max(360, Number(localStorage.getItem(STORAGE_WIDTH)) || 480)
   )
+
+  // 创作页左侧表单宽度；右侧结果画布占据其余空间。
+  const composerWidth = ref(
+    Math.min(COMPOSER_MAX_WIDTH, Math.max(COMPOSER_MIN_WIDTH, Number(localStorage.getItem(STORAGE_COMPOSER_WIDTH)) || 440))
+  )
+  function setComposerWidth(w: number) {
+    composerWidth.value = Math.round(Math.min(COMPOSER_MAX_WIDTH, Math.max(COMPOSER_MIN_WIDTH, w)))
+    localStorage.setItem(STORAGE_COMPOSER_WIDTH, String(composerWidth.value))
+  }
 
   const isCollapsed = computed(() => panelMode.value === 'collapsed')
   const isSideBySide = computed(() => panelMode.value === 'side-by-side')
@@ -79,6 +91,8 @@ export const useTaskPanelStore = defineStore('taskPanel', () => {
     panelMode,
     listView,
     panelWidth,
+    composerWidth,
+    setComposerWidth,
     isCollapsed,
     isSideBySide,
     isOverlay,

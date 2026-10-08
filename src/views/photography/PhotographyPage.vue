@@ -10,7 +10,6 @@
 import { ref, watch, onMounted, onActivated, nextTick } from 'vue'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const { success } = useUiFeedback()
-import { DsScrollPage as PageLayout } from '@/components/design-system'
 import PhotographyForm from '@/components/PhotographyForm.vue'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useTaskManager } from '@/composables/useTaskManager'
@@ -102,10 +101,6 @@ onActivated(async () => {
 </script>
 
 <template>
-  <PageLayout content-padding="0">
-    <!-- 有界工作台列：PhotographyForm 自带内部滚动与吸底生成栏，页面不再套第二层滚动 -->
-    <div class="mx-auto flex h-full min-h-0 w-full max-w-[1240px] flex-col">
-      <PhotographyForm ref="photographyForm" @generate="handleGenerate" />
-    </div>
-  </PageLayout>
+  <!-- 创作表单；宽屏时右侧为常驻结果画布（全局任务列表）。 -->
+  <PhotographyForm ref="photographyForm" @generate="handleGenerate" />
 </template>

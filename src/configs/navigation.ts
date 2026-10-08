@@ -33,5 +33,8 @@ export const adminSections = [
 const detailItems = [item('/toolbox/batch-clothes-swap','批量换姿势',Wrench,'BatchClothesSwapPage'),item('/toolbox/batch-pose-swap','批量换衣服',Wrench,'BatchPoseSwapPage'),item('/toolbox/batch-spreadsheet','批量传表格做图',Wrench,'BatchSpreadsheetPage'),item('/toolbox/batch-face-swap','批量换脸',Wrench,'BatchFaceSwapPage')]
 export const navigationItems = [item('/toolbox/remove-red','图片去红',Wrench,'ImageRemoveRedPage'),...detailItems,homeItem,...creationModes,...advancedItems,templatesItem,...accountItems,resultsItem,...adminSections.flatMap(s=>s.items)]
 export const routeMetaMap = Object.fromEntries(navigationItems.map(i=>[i.path,i]))
+/** 创作工作台：左侧表单 + 右侧结果画布（任务列表常驻）。结果在页内表格展示的买家秀、表格批量不在此列，使用 DsWorkbench。 */
+export const studioPaths = ['/workspace', '/free-gen', '/photography', '/toolbox/batch-clothes-swap', '/toolbox/batch-pose-swap', '/toolbox/batch-face-swap']
+export const isStudioPath = (path: string) => studioPaths.some(p => path === p || path.startsWith(p + '/'))
 export const isCreationPath = (path: string) => creationModes.some(i=>path===i.path || path.startsWith(i.path+'/'))
 export const canonicalAdminPath = (path: string) => path.startsWith('/admin/') ? path : `/admin${path}`

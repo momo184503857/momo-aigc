@@ -1186,5 +1186,41 @@
     "usage": "列表和小图；原图预览由调用者控制。",
     "group": "列表与卡片",
     "events": "click"
+  },
+  {
+    "id": "composite-composer",
+    "title": "创作表单",
+    "family": "composer",
+    "source": "composites/DsComposer.vue",
+    "contract": "title/description/crumb；crumb/title/default/footer 插槽。头部 + 滚动表单区 + 底部固定操作区。",
+    "group": "表单与输入",
+    "category": "公共组合",
+    "example": "composite",
+    "usage": "只接收展示数据与发出动作事件，不访问业务 API。",
+    "events": "参见源码中的 emits/v-model 契约"
+  },
+  {
+    "id": "composite-composer-section",
+    "title": "创作表单分区",
+    "family": "composer-section",
+    "source": "composites/DsComposerSection.vue",
+    "contract": "title/hint/meta/optional；actions/default 插槽。",
+    "group": "表单与输入",
+    "category": "公共组合",
+    "example": "composite",
+    "usage": "只接收展示数据与发出动作事件，不访问业务 API。",
+    "events": "参见源码中的 emits/v-model 契约"
+  },
+  {
+    "id": "composite-workbench",
+    "title": "工作台布局",
+    "family": "workbench",
+    "source": "composites/DsWorkbench.vue",
+    "contract": "label；composer/default 插槽。左侧表单定宽，右侧为页面自带结果区，窄屏上下排列。",
+    "group": "导航",
+    "category": "公共组合",
+    "example": "composite",
+    "usage": "只接收展示数据与发出动作事件，不访问业务 API。",
+    "events": "参见源码中的 emits/v-model 契约"
   }
 ]

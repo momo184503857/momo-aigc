@@ -29,17 +29,29 @@ const detail = ref<InstanceType<typeof TaskDetailDialog>>()
 const selected = ref<TaskItem | null>(null)
 const tasks = computed(() => [...tm.tasks.value].sort((a, b) => parseUTC(b.created_at) - parseUTC(a.created_at)))
 const rounds = computed(() => {
-  const groups = new Map<string, { key: string; createdAt: string; items: { task: TaskItem; url: string; index: number; key: string }[] }>()
+  const groups = new Map<string, { key: string; createdAt: string; task: TaskItem; items: { task: TaskItem; url: string; index: number; key: string }[] }>()
   tasks.value.forEach((task, taskIndex) => {
     const key = task.client_business_id || `task:${task.id || `pending-${taskIndex}`}`
     let group = groups.get(key)
-    if (!group) { group = { key, createdAt: task.created_at, items: [] }; groups.set(key, group) }
+    if (!group) { group = { key, createdAt: task.created_at, task, items: [] }; groups.set(key, group) }
     if (parseUTC(task.created_at) < parseUTC(group.createdAt)) group.createdAt = task.created_at
     const urls = task.result_image_urls?.length ? task.result_image_urls : ['']
     urls.forEach((url, index) => group!.items.push({ task, url, index, key: `${task.id || `pending-${taskIndex}`}:${index}` }))
   })
   return [...groups.values()].sort((a, b) => parseUTC(b.createdAt) - parseUTC(a.createdAt))
 })
+// 分组标题：功能名 + 时间 + 画面参数，便于在结果画布中快速定位。
+const FEATURE_LABELS: Record<string, string> = { 'ai-photography': 'AI 摄影', canvas: 'AI 画布', 'design-canvas': 'AI 设计' }
+function featureLabel(task: TaskItem) {
+  const id = task.feature_id || 'free-gen'
+  return FEATURE_LABELS[id] || tm.featureOptions.value.find(o => o.id === id)?.label || '生图'
+}
+/** 今年的记录省略年份，标题更短。 */
+function shortTime(value: string) {
+  const text = toBJMinute(value)
+  return text.startsWith(String(new Date().getFullYear()) + '-') ? text.slice(5) : text
+}
+function groupMeta(task: TaskItem) { return [task.aspectRatio, task.resolution].filter(Boolean).join(' · ') }
 const selectedTask = computed(() => tasks.value.find(t => t.id === selected.value?.id) || selected.value)
 const labels: Record<string, string> = { submitted: '已提交', queued: '排队中', in_progress: '生成中', importing: '正在保存图片', failed: '生成失败', completed: '图片已就绪' }
 function load(more = false) { return tm.loadHistory(more) }
@@ -62,12 +74,12 @@ async function reuse(task: TaskItem) {
 
 <template>
   <section class="ds-results-panel task-results-list" aria-label="简洁版">
-    <div class="ds-results-scroll pt-3">
+    <div class="ds-results-scroll">
       <div v-if="loading && !tasks.length" class="ds-results-empty" role="status"><LoaderCircle class="animate-spin" />正在加载任务</div>
       <div v-else-if="loadError && !tasks.length" class="ds-results-empty" role="alert"><CircleAlert />任务加载失败<Button variant="outline" @click="load()">重新加载</Button></div>
       <div v-else-if="!tasks.length" class="ds-results-empty"><Image :size="40" /><h3>暂无任务</h3><p>开始生成后，任务结果会显示在这里。</p></div>
       <div v-else class="ds-result-list">
-        <DsResultGroup v-for="round in rounds" :key="round.key" :label="toBJMinute(round.createdAt)" compact>
+        <DsResultGroup v-for="round in rounds" :key="round.key" :title="featureLabel(round.task)" :label="shortTime(round.createdAt)" :meta="groupMeta(round.task)" compact>
           <DsImageCard v-for="{ task, url, index, key } in round.items" :key="key" :src="url" :title="`图片 ${task.task_no || task.id}-${index + 1}`" external-preview :loading="!url && task.status !== 'failed'" :status-label="labels[task.status] || '等待结果'" :progress="task.progress" :selectable="tm.bulkMode.value && !!task.id" :selected="tm.selectedIds.value.has(task.id)" @update:selected="tm.handleToggleSelect(task.id)" @preview="preview(task,index)" @download="download(task,url,index)" @edit="reuse(task)" @detail="showDetail(task)" />
         </DsResultGroup>
       </div>
@@ -92,5 +104,5 @@ async function reuse(task: TaskItem) {
 </template>
 
 <style scoped>
-.task-results-list { height: 100%; border: 0; border-radius: 0; }
+.task-results-list { height: 100%; border: 0; border-radius: 0; background: transparent; }
 </style>

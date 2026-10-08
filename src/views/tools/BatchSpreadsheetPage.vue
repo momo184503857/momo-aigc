@@ -36,7 +36,8 @@ import { formatCredits } from '@/types/adapter'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
 import type { ModelId } from '@/types/adapter'
-import { DsParameterPanel, DsScrollPage as PageLayout } from '@/components/design-system'
+import { DsComposer, DsComposerSection, DsParameterPanel, DsWorkbench } from '@/components/design-system'
+import { toolboxTools } from '@/configs/toolbox'
 import { Alert, AlertTitle } from '@/components/design-system/primitives/alert'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Button } from '@/components/design-system/primitives/button'
@@ -470,6 +471,9 @@ function truncateUrl(url: string, max = 40): string {
   return url.length > max ? url.slice(0, max) + '…' : url
 }
 
+/** 页面标题与说明取自批量工具配置，与工具箱入口保持一致。 */
+const tool = toolboxTools.find(t => t.id === 'batch-spreadsheet')!
+
 function goBack() {
   if (step.value === 'generating') return
   if (step.value === 'preview') {
@@ -491,304 +495,281 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <PageLayout>
-    <template #actions>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="上一步"
-          :title="step === 'generating' ? '生成过程中不可返回' : undefined"
-          :disabled="step === 'generating'"
-          @click="goBack"
-        >
-          <ArrowLeft class="size-4" />
-        </Button>
-    </template>
-
-    <template #extra>
-      <ol class="border-border mr-1 hidden items-center gap-1.5 border-r pr-4 md:flex">
-        <li v-for="(s, i) in steps" :key="s.label" class="flex items-center gap-1.5 text-sm">
-          <span
-            class="flex size-4 items-center justify-center rounded-full border text-sm font-semibold tabular-nums"
-            :class="s.done ? 'border-success bg-success text-white' : 'border-border text-muted-foreground'"
+  <!-- 工作台：左侧上传表格与生成参数，右侧为列格式说明（上传前）或校对 / 进度表格。 -->
+  <DsWorkbench :label="step === 'upload' ? '表格列格式' : '任务表格'">
+    <template #composer>
+      <DsComposer :title="tool.title" :description="tool.description">
+        <template #crumb>
+          <Button
+            variant="ghost"
+            :aria-label="step === 'preview' ? '返回上传' : '返回批量工具'"
+            :title="step === 'generating' ? '生成过程中不可返回' : undefined"
+            :disabled="step === 'generating'"
+            @click="goBack"
           >
-            <CircleCheck v-if="s.done" class="size-2.5" />
-            <template v-else>{{ i + 1 }}</template>
-          </span>
-          <span :class="s.done ? 'text-foreground' : 'text-muted-foreground'">{{ s.label }}</span>
-          <ChevronRight v-if="i < steps.length - 1" class="text-muted-foreground/40 size-3" />
-        </li>
-      </ol>
+            <ArrowLeft class="size-3.5" />{{ step === 'preview' ? '返回上传' : '批量工具' }}
+          </Button>
+        </template>
 
-      <Badge v-if="step !== 'upload'" variant="secondary" class="tabular-nums">
-        {{ selectedCount }} / {{ tableData.length }} 已选
-      </Badge>
-      <Badge v-if="failedRows.length" variant="destructive" class="tabular-nums">
-        {{ failedRows.length }} 失败
-      </Badge>
-      <Button variant="outline" size="sm" class="gap-1.5" @click="downloadTemplate">
-        <Download class="size-3.5" />
-        下载模板
-      </Button>
+        <!-- API Key warning -->
+        <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning">
+          <TriangleAlert />
+          <AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle>
+        </Alert>
+
+        <DsComposerSection title="步骤">
+          <ol class="flex flex-wrap items-center gap-1.5" aria-label="步骤">
+            <li v-for="(s, i) in steps" :key="s.label" class="flex items-center gap-1.5 text-sm">
+              <span
+                class="flex size-4 items-center justify-center rounded-full border text-sm font-semibold tabular-nums"
+                :class="s.done ? 'border-success bg-success text-success-foreground' : 'border-border text-muted-foreground'"
+              >
+                <CircleCheck v-if="s.done" class="size-2.5" />
+                <template v-else>{{ i + 1 }}</template>
+              </span>
+              <span :class="s.done ? 'text-foreground' : 'text-muted-foreground'">{{ s.label }}</span>
+              <ChevronRight v-if="i < steps.length - 1" class="text-muted-foreground/40 size-3" />
+            </li>
+          </ol>
+        </DsComposerSection>
+
+        <DsComposerSection title="表格" hint="支持 .xlsx / .xls；解析后进入校对，可逐条勾选后再提交" :meta="step !== 'upload' ? `${selectedCount} / ${tableData.length} 已选` : undefined">
+          <div class="flex flex-wrap items-center gap-2">
+            <Button :variant="step === 'upload' ? 'default' : 'outline'" :disabled="step === 'generating'" @click="fileInputRef?.click()"><FileText />{{ step === 'upload' ? '上传表格' : '重新上传' }}</Button>
+            <Button variant="ghost" @click="downloadTemplate"><Download />下载模板</Button>
+            <Badge v-if="failedRows.length" variant="destructive" class="tabular-nums">{{ failedRows.length }} 失败</Badge>
+          </div>
+          <DsFileInput ref="fileInputRef" type="file" accept=".xlsx,.xls" hidden @change="handleFileUpload" />
+        </DsComposerSection>
+
+        <template #footer>
+          <DsParameterPanel
+            v-if="step !== 'generating'"
+            :label="`开始生成 · ${selectedCount} 个任务 · ${formatCredits(selectedCost)}`"
+            :disabled="step !== 'preview' || selectedCount === 0"
+            :reason="step === 'upload' ? '请先上传并校对表格' : selectedCount === 0 ? '请至少勾选一条任务' : `单价 ${formatCredits(unitPrice)} / 任务`"
+            :reason-tone="step === 'preview' && selectedCount === 0 ? 'error' : 'default'"
+            @submit="handleGenerate"
+            v-model:model-id="selectedModelId"
+            :models="generationModels"
+            :models-loading="!modelCatalog.loaded"
+            v-model:aspect-ratio="aspectRatio"
+            :aspect-ratios="availableAspectRatios"
+            :task-count="selectedCount"
+            v-model:resolution="resolution"
+            :resolutions="availableResolutions"
+            @model-change="handleModelChange"
+            @resolution-change="handleResolutionChange"
+          >
+            <template #after>
+              <p v-if="step === 'preview'" class="text-muted-foreground text-sm">任务按每 3 秒 1 个依次提交，未勾选的行不会提交</p>
+            </template>
+          </DsParameterPanel>
+
+            <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <span class="text-sm font-medium whitespace-nowrap">
+                  {{ allDone ? '全部任务已结束' : '正在生成' }}
+                </span>
+                <Progress
+                  :model-value="progressPercent"
+                  class="h-1 w-full"
+                />
+                <span class="text-muted-foreground text-sm tabular-nums">
+                  {{ completedCount }} / {{ tableData.length }} · 成功 {{ successCount }} · 失败 {{ failedRows.length }} · 进行中 {{ runningCount }}
+                </span>
+              </div>
+              <div v-if="allDone" class="flex flex-wrap items-center gap-2">
+                <Button :disabled="downloadableRows.length === 0" @click="downloadDirect">
+                  <Download />直接下载 {{ downloadableRows.length ? `(${downloadableRows.length})` : '' }}
+                </Button>
+                <Button
+                  variant="outline"
+                  :disabled="downloadableRows.length === 0"
+                  @click="downloadZip"
+                >
+                  <Download />打包下载
+                </Button>
+                <Button
+                  v-if="failedRows.length > 0"
+                  variant="outline"
+                  class="gap-1.5"
+                  @click="retryFailed"
+                >
+                  <RefreshCw class="size-3.5" />
+                  重试失败项{{ selectedFailedCount ? `（已选 ${selectedFailedCount}）` : '' }}
+                </Button>
+                <span class="text-muted-foreground text-sm">
+                  仅下载已勾选的行
+                </span>
+              </div>
+              <span v-else class="text-muted-foreground text-sm">
+                结果可下载与重试的入口会在全部任务结束后出现
+              </span>
+            </div>
+        </template>
+      </DsComposer>
     </template>
 
-    <!-- API Key warning -->
-    <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning" class="content-max mb-4">
-      <TriangleAlert />
-      <AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle>
-    </Alert>
-
-    <!-- Step 1: Upload -->
+    <!-- Step 1：列格式说明 -->
     <div v-if="step === 'upload'" class="content-narrow flex flex-col gap-4">
-      <section class="border-border bg-muted/20 rounded-lg border border-dashed px-4 py-5">
-        <div class="flex flex-wrap items-center gap-4">
-          <span class="border-border bg-background text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-md border">
-            <FileText class="size-5" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <h3 class="text-sm font-semibold">选择填好的 Excel 文件</h3>
-            <p class="text-muted-foreground mt-0.5 text-sm">
-              支持 .xlsx / .xls；解析后进入校对页，可逐条勾选后再提交。
-            </p>
-          </div>
-          <div class="flex shrink-0 items-center gap-2">
-            <Button variant="outline" @click="downloadTemplate"><Download />下载模板</Button>
-            <Button @click="fileInputRef?.click()"><FileText />上传表格</Button>
-            <DsFileInput ref="fileInputRef" type="file" accept=".xlsx,.xls" hidden @change="handleFileUpload" />
-          </div>
+    <!-- 列格式说明：原先只有一句灰字，现在是可对照填写的规格 -->
+    <section class="border-border overflow-hidden rounded-lg border">
+      <h3 class="text-muted-foreground border-border bg-muted/40 border-b px-3 py-1.5 text-sm font-medium tracking-wider uppercase">
+        表格列格式
+      </h3>
+      <dl class="divide-border divide-y text-sm">
+        <div class="flex items-baseline gap-3 px-3 py-2">
+          <dt class="w-28 shrink-0 font-medium">文件名</dt>
+          <dd class="text-muted-foreground min-w-0 flex-1">可选，仅用于下载时命名，留空则用时间戳</dd>
+          <dd class="text-muted-foreground/70 shrink-0 text-sm">示例_01</dd>
         </div>
-      </section>
-
-      <!-- 列格式说明：原先只有一句灰字，现在是可对照填写的规格 -->
-      <section class="border-border overflow-hidden rounded-lg border">
-        <h3 class="text-muted-foreground border-border bg-muted/40 border-b px-3 py-1.5 text-sm font-medium tracking-wider uppercase">
-          表格列格式
-        </h3>
-        <dl class="divide-border divide-y text-sm">
-          <div class="flex items-baseline gap-3 px-3 py-2">
-            <dt class="w-28 shrink-0 font-medium">文件名</dt>
-            <dd class="text-muted-foreground min-w-0 flex-1">可选，仅用于下载时命名，留空则用时间戳</dd>
-            <dd class="text-muted-foreground/70 shrink-0 text-sm">示例_01</dd>
-          </div>
-          <div class="flex items-baseline gap-3 px-3 py-2">
-            <dt class="w-28 shrink-0 font-medium">
-              提示词 <span class="text-destructive">*</span>
-            </dt>
-            <dd class="text-muted-foreground min-w-0 flex-1">必填，为该行生成任务的实际描述</dd>
-            <dd class="text-muted-foreground/70 shrink-0 text-sm">将模特衣服换成红色连衣裙</dd>
-          </div>
-          <div class="flex items-baseline gap-3 px-3 py-2">
-            <dt class="w-28 shrink-0 font-medium">
-              图片链接 <span class="text-destructive">*</span>
-            </dt>
-            <dd class="text-muted-foreground min-w-0 flex-1">必填，多个链接用半角/全角逗号分隔，作为参考图</dd>
-            <dd class="text-muted-foreground/70 shrink-0 text-sm">https://…/a.jpg,https://…/b.jpg</dd>
-          </div>
-        </dl>
-        <p class="text-muted-foreground border-border bg-muted/30 border-t px-3 py-2 text-sm">
-          提示词或图片链接为空的行会在解析时被跳过；列名包含「文件名 / 提示词 / 图片 / 链接」即可自动识别。
-        </p>
-      </section>
+        <div class="flex items-baseline gap-3 px-3 py-2">
+          <dt class="w-28 shrink-0 font-medium">
+            提示词 <span class="text-destructive">*</span>
+          </dt>
+          <dd class="text-muted-foreground min-w-0 flex-1">必填，为该行生成任务的实际描述</dd>
+          <dd class="text-muted-foreground/70 shrink-0 text-sm">将模特衣服换成红色连衣裙</dd>
+        </div>
+        <div class="flex items-baseline gap-3 px-3 py-2">
+          <dt class="w-28 shrink-0 font-medium">
+            图片链接 <span class="text-destructive">*</span>
+          </dt>
+          <dd class="text-muted-foreground min-w-0 flex-1">必填，多个链接用半角/全角逗号分隔，作为参考图</dd>
+          <dd class="text-muted-foreground/70 shrink-0 text-sm">https://…/a.jpg,https://…/b.jpg</dd>
+        </div>
+      </dl>
+      <p class="text-muted-foreground border-border bg-muted/30 border-t px-3 py-2 text-sm">
+        提示词或图片链接为空的行会在解析时被跳过；列名包含「文件名 / 提示词 / 图片 / 链接」即可自动识别。
+      </p>
+    </section>
     </div>
 
     <!-- Step 2 + 3: 同一张表（预览 / 生成进度） -->
-    <div v-if="step !== 'upload'" class="content-max min-w-0">
-      <div class="batch-surface border-border bg-card rounded-lg border">
-        <Table sticky-header max-height="65vh">
-          <TableHeader>
-            <TableRow>
-              <TableHead class="sticky top-0 z-10 w-9">
-                <Checkbox
-                  :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
-                  aria-label="全选"
-                  @update:model-value="toggleAll"
+    <div v-else class="min-w-0">
+    <div class="batch-surface border-border bg-card rounded-lg border">
+      <Table sticky-header max-height="65vh">
+        <TableHeader>
+          <TableRow>
+            <TableHead class="sticky top-0 z-10 w-9">
+              <Checkbox
+                :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
+                aria-label="全选"
+                @update:model-value="toggleAll"
+              />
+            </TableHead>
+            <TableHead class="sticky top-0 z-10 w-9 tabular-nums">#</TableHead>
+            <TableHead class="sticky top-0 z-10 w-36">文件名</TableHead>
+            <TableHead class="sticky top-0 z-10 min-w-52">提示词</TableHead>
+            <TableHead class="sticky top-0 z-10 w-24">参考图</TableHead>
+            <template v-if="step === 'generating'">
+              <TableHead class="sticky top-0 z-10 w-40">状态</TableHead>
+              <TableHead class="sticky top-0 z-10 w-16">结果</TableHead>
+            </template>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow
+            v-for="(row, i) in tableData"
+            :key="row.id"
+            :data-state="row.selected ? 'selected' : undefined"
+          >
+            <TableCell>
+              <Checkbox
+                :model-value="row.selected"
+                :aria-label="`选择第 ${i + 1} 条任务`"
+                @update:model-value="(v) => (row.selected = v === true)"
+              />
+            </TableCell>
+            <TableCell class="tabular-nums">{{ i + 1 }}</TableCell>
+            <TableCell class="max-w-36 truncate" :title="row.filename">
+              {{ row.filename || '—' }}
+            </TableCell>
+            <TableCell class="max-w-96 p-0">
+              <Button variant="ghost"
+                type="button"
+                class="block w-full cursor-pointer truncate text-left transition-colors"
+                :title="row.prompt"
+                @click="openDetail(row)"
+              >
+                {{ row.prompt }}
+              </Button>
+            </TableCell>
+            <TableCell>
+              <div class="flex items-center gap-1.5">
+                <DsThumbnail
+                  v-for="(url, j) in row.imageUrls.slice(0, 2)"
+                  :key="j"
+                  :src="url"
+                  class="media-tile size-7 shrink-0"
+                  :alt="fileTail(url)"
                 />
-              </TableHead>
-              <TableHead class="sticky top-0 z-10 w-9 tabular-nums">#</TableHead>
-              <TableHead class="sticky top-0 z-10 w-36">文件名</TableHead>
-              <TableHead class="sticky top-0 z-10 min-w-52">提示词</TableHead>
-              <TableHead class="sticky top-0 z-10 w-24">参考图</TableHead>
-              <template v-if="step === 'generating'">
-                <TableHead class="sticky top-0 z-10 w-40">状态</TableHead>
-                <TableHead class="sticky top-0 z-10 w-16">结果</TableHead>
-              </template>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow
-              v-for="(row, i) in tableData"
-              :key="row.id"
-              :data-state="row.selected ? 'selected' : undefined"
-            >
+                <span v-if="row.imageUrls.length > 2" class="text-muted-foreground text-sm tabular-nums">
+                  +{{ row.imageUrls.length - 2 }}
+                </span>
+                <span v-else class="text-muted-foreground text-sm tabular-nums">
+                  {{ row.imageUrls.length }} 张
+                </span>
+              </div>
+            </TableCell>
+            <template v-if="step === 'generating'">
               <TableCell>
-                <Checkbox
-                  :model-value="row.selected"
-                  :aria-label="`选择第 ${i + 1} 条任务`"
-                  @update:model-value="(v) => (row.selected = v === true)"
-                />
-              </TableCell>
-              <TableCell class="tabular-nums">{{ i + 1 }}</TableCell>
-              <TableCell class="max-w-36 truncate" :title="row.filename">
-                {{ row.filename || '—' }}
-              </TableCell>
-              <TableCell class="max-w-96 p-0">
-                <Button variant="ghost"
-                  type="button"
-                  class="block w-full cursor-pointer truncate text-left transition-colors"
-                  :title="row.prompt"
-                  @click="openDetail(row)"
-                >
-                  {{ row.prompt }}
-                </Button>
-              </TableCell>
-              <TableCell>
-                <div class="flex items-center gap-1.5">
-                  <DsThumbnail
-                    v-for="(url, j) in row.imageUrls.slice(0, 2)"
-                    :key="j"
-                    :src="url"
-                    class="media-tile size-7 shrink-0"
-                    :alt="fileTail(url)"
-                  />
-                  <span v-if="row.imageUrls.length > 2" class="text-muted-foreground text-sm tabular-nums">
-                    +{{ row.imageUrls.length - 2 }}
-                  </span>
-                  <span v-else class="text-muted-foreground text-sm tabular-nums">
-                    {{ row.imageUrls.length }} 张
+                <div class="flex items-center gap-2">
+                  <Badge
+                    :variant="STATUS_META[row.status].badge"
+                    class="shrink-0"
+                  >
+                    <LoaderCircle
+                      v-if="row.status === 'submitting' || row.status === 'in_progress'"
+                      class="size-3 animate-spin"
+                    />
+                    <CircleCheck v-else-if="row.status === 'completed'" class="size-3" />
+                    <CircleX v-else-if="row.status === 'failed'" class="size-3" />
+                    <Minus v-else class="size-3" />
+                    {{ STATUS_META[row.status].label }}
+                  </Badge>
+                  <div v-if="row.status === 'in_progress'" class="min-w-14 flex-1">
+                    <div class="bg-muted h-1 w-full overflow-hidden rounded-full">
+                      <div class="bg-primary h-full rounded-full transition-all" :style="{ width: row.progress + '%' }" />
+                    </div>
+                  </div>
+                  <span v-if="row.status === 'in_progress'" class="text-muted-foreground text-sm tabular-nums">
+                    {{ row.progress }}%
                   </span>
                 </div>
+                <p v-if="row.errorMsg" class="text-destructive/90 mt-1 truncate text-sm" :title="row.errorMsg">
+                  {{ row.errorMsg }}
+                </p>
               </TableCell>
-              <template v-if="step === 'generating'">
-                <TableCell>
-                  <div class="flex items-center gap-2">
-                    <Badge
-                      :variant="STATUS_META[row.status].badge"
-                      class="shrink-0"
-                    >
-                      <LoaderCircle
-                        v-if="row.status === 'submitting' || row.status === 'in_progress'"
-                        class="size-3 animate-spin"
-                      />
-                      <CircleCheck v-else-if="row.status === 'completed'" class="size-3" />
-                      <CircleX v-else-if="row.status === 'failed'" class="size-3" />
-                      <Minus v-else class="size-3" />
-                      {{ STATUS_META[row.status].label }}
-                    </Badge>
-                    <div v-if="row.status === 'in_progress'" class="min-w-14 flex-1">
-                      <div class="bg-muted h-1 w-full overflow-hidden rounded-full">
-                        <div class="bg-primary h-full rounded-full transition-all" :style="{ width: row.progress + '%' }" />
-                      </div>
-                    </div>
-                    <span v-if="row.status === 'in_progress'" class="text-muted-foreground text-sm tabular-nums">
-                      {{ row.progress }}%
-                    </span>
-                  </div>
-                  <p v-if="row.errorMsg" class="text-destructive/90 mt-1 truncate text-sm" :title="row.errorMsg">
-                    {{ row.errorMsg }}
-                  </p>
-                </TableCell>
-                <TableCell>
-                  <DsThumbnail
-                    v-if="row.resultUrl"
-                    :src="row.resultUrl"
-                    class="media-tile size-10 cursor-pointer"
-                    alt="生成结果"
-                    @click="openDetail(row)"
-                  />
-                  <Button
-                    v-else-if="row.status === 'failed'"
-                    variant="ghost"
-                    size="sm"
+              <TableCell>
+                <DsThumbnail
+                  v-if="row.resultUrl"
+                  :src="row.resultUrl"
+                  class="media-tile size-10 cursor-pointer"
+                  alt="生成结果"
+                  @click="openDetail(row)"
+                />
+                <Button
+                  v-else-if="row.status === 'failed'"
+                  variant="ghost"
+                  size="sm"
 
-                    @click="retryRow(row)"
-                  >
-                    <RefreshCw />重试
-                  </Button>
-                </TableCell>
-              </template>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </div>
-
-      <p class="text-muted-foreground mt-2 text-sm">
-        点击提示词或结果缩略图查看该条任务详情；表格内容以 Excel 为准，不在此页编辑。
-      </p>
+                  @click="retryRow(row)"
+                >
+                  <RefreshCw />重试
+                </Button>
+              </TableCell>
+            </template>
+          </TableRow>
+        </TableBody>
+      </Table>
     </div>
 
-    <!-- 常驻命令栏：参数（校对阶段）+ 主操作 + 进度 -->
-    <template #footer>
-      <div class="content-max flex flex-col gap-2.5">
-        <DsParameterPanel
-          v-if="step !== 'generating'"
-          :label="`开始生成 · ${selectedCount} 个任务 · ${formatCredits(selectedCost)}`"
-          :disabled="step !== 'preview' || selectedCount === 0"
-          :reason="step === 'upload' ? '请先上传并校对表格' : selectedCount === 0 ? '请至少勾选一条任务' : `单价 ${formatCredits(unitPrice)} / 任务`"
-          :reason-tone="step === 'preview' && selectedCount === 0 ? 'error' : 'default'"
-          @submit="handleGenerate"
-          v-model:model-id="selectedModelId"
-          :models="generationModels"
-          :models-loading="!modelCatalog.loaded"
-          v-model:aspect-ratio="aspectRatio"
-          :aspect-ratios="availableAspectRatios"
-          :task-count="selectedCount"
-          v-model:resolution="resolution"
-          :resolutions="availableResolutions"
-          @model-change="handleModelChange"
-          @resolution-change="handleResolutionChange"
-        >
-          <template #after>
-            <div v-if="step === 'preview'" class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-muted-foreground text-sm">任务按每 3 秒 1 个依次提交，未勾选的行不会提交</span>
-            <Button variant="outline" size="sm" class="gap-1.5" @click="step = 'upload'"><FileText class="size-3.5" />重新上传</Button>
-            </div>
-          </template>
-        </DsParameterPanel>
-
-          <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
-            <div class="flex items-center gap-3">
-              <span class="text-sm font-medium whitespace-nowrap">
-                {{ allDone ? '全部任务已结束' : '正在生成' }}
-              </span>
-              <Progress
-                :model-value="progressPercent"
-                class="h-1 w-full max-w-md "
-              />
-              <span class="text-muted-foreground text-sm tabular-nums whitespace-nowrap">
-                {{ completedCount }} / {{ tableData.length }} · 成功 {{ successCount }} · 失败 {{ failedRows.length }} · 进行中 {{ runningCount }}
-              </span>
-            </div>
-            <div v-if="allDone" class="flex flex-wrap items-center gap-2">
-              <Button :disabled="downloadableRows.length === 0" @click="downloadDirect">
-                <Download />直接下载 {{ downloadableRows.length ? `(${downloadableRows.length})` : '' }}
-              </Button>
-              <Button
-                variant="outline"
-                :disabled="downloadableRows.length === 0"
-                @click="downloadZip"
-              >
-                <Download />打包下载
-              </Button>
-              <Button
-                v-if="failedRows.length > 0"
-                variant="outline"
-                class="gap-1.5"
-                @click="retryFailed"
-              >
-                <RefreshCw class="size-3.5" />
-                重试失败项{{ selectedFailedCount ? `（已选 ${selectedFailedCount}）` : '' }}
-              </Button>
-              <span class="text-muted-foreground text-sm">
-                仅下载已勾选的行
-              </span>
-            </div>
-            <span v-else class="text-muted-foreground text-sm">
-              结果可下载与重试的入口会在全部任务结束后出现
-            </span>
-          </div>
-      </div>
-    </template>
-  </PageLayout>
+    <p class="text-muted-foreground mt-2 text-sm">
+      点击提示词或结果缩略图查看该条任务详情；表格内容以 Excel 为准，不在此页编辑。
+    </p>
+    </div>
+  </DsWorkbench>
 
   <!-- 行详情（只读） -->
   <Dialog v-model:open="detailOpen">

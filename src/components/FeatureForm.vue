@@ -20,16 +20,16 @@ import TemplateSelector from './TemplateSelector.vue'
 import SupplementaryImageUpload from './SupplementaryImageUpload.vue'
 import type { SupplementaryImage } from './SupplementaryImageUpload.vue'
 import { templateApi } from '@/services/templateApi'
-import { TriangleAlert, Info, LoaderCircle, Wand2, LayoutTemplate, CircleHelp, ChevronDown, ChevronUp } from '@lucide/vue'
+import { TriangleAlert, Info, LoaderCircle, Wand2, ChevronDown, ChevronUp } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Textarea } from '@/components/design-system/primitives/textarea'
 import { Alert, AlertTitle } from '@/components/design-system/primitives/alert'
-import { DsParameterPanel, DsLinkedPanel, Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/design-system'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/design-system/primitives/tooltip'
+import { DsComposer, DsComposerSection, DsParameterPanel, DsLinkedPanel, Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/design-system'
 
 const { warning } = useUiFeedback()
 
-const props = defineProps<{ featureId: string }>()
+/** crumb：表单头部面包屑；标题可由 title 插槽替换（如快速生图的功能切换器）。 */
+const props = defineProps<{ featureId: string; crumb?: string }>()
 
 const emit = defineEmits<{
   (e: 'generate', params: {
@@ -395,98 +395,64 @@ defineExpose({ setParams })
 </script>
 
 <template>
-  <div
+  <DsComposer
     v-if="config"
-    class="relative flex h-full min-h-0 flex-col"
+    class="relative"
+    :title="config.label"
+    :crumb="crumb"
+    :description="config.description"
     @keydown.meta.enter="canGenerate && handleGenerate()"
     @keydown.ctrl.enter="canGenerate && handleGenerate()"
   >
+    <template v-if="$slots.title" #title><slot name="title" /></template>
+
     <div v-if="promptLoading" class="bg-background/60 absolute inset-0 z-10 flex items-center justify-center">
       <LoaderCircle class="text-muted-foreground size-6 animate-spin" />
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-      <p v-if="config.description" class="text-muted-foreground mb-4 text-sm">
-        <span class="text-foreground font-medium">{{ config.label }}</span> · {{ config.description }}
-      </p>
+    <!-- API Key warning -->
+    <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning">
+      <TriangleAlert />
+      <AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle>
+    </Alert>
 
-      <!-- API Key warning -->
-      <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning" class="mb-4">
-        <TriangleAlert />
-        <AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle>
-      </Alert>
+    <!-- Prompt load error -->
+    <Alert v-if="promptError">
+      <Info />
+      <AlertTitle>提示词加载失败，将使用默认配置</AlertTitle>
+    </Alert>
 
-      <!-- Prompt load error -->
-      <Alert v-if="promptError" class="mb-4">
-        <Info />
-        <AlertTitle>提示词加载失败，将使用默认配置</AlertTitle>
-      </Alert>
-
-      <!-- ① 参考图与细节补充 -->
-      <section v-if="slots.length > 0 || config.hasSupplementaryImages" class="pb-5">
-        <div v-if="slots.length > 0" class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex min-w-0 items-center gap-1">
-            <h2 class="text-sm font-semibold">参考图</h2>
-            <Tooltip :delay-duration="200">
-              <TooltipTrigger as-child>
-                <Button variant="ghost" size="icon-xs" aria-label="参考图说明">
-                  <CircleHelp class="size-3.5" aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top">
-                {{ slots.length }} 张 · 支持拖拽图片到框内
-              </TooltipContent>
-            </Tooltip>
-          </div>
-          <!-- 没有收藏模板时不占一整块面板，只在标题行给出入口 -->
-          <div v-if="!starredTemplates.length" class="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="ghost" class="gap-1.5" @click="handleTemplateSelect(slots[0].key)">
-              <Wand2 class="size-3.5" />
-              从模板库选
-            </Button>
-            <Button as-child variant="link" size="sm">
-              <RouterLink to="/templates">去模板图库收藏</RouterLink>
-            </Button>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-start gap-4">
-          <ImageSlotUpload
-            v-for="slot in slots" :key="slot.key"
-            :label="slot.label"
-            :max-count="slot.maxCount"
-            :required="slot.required"
-            :model-value="getSlotImages(slot.key)"
-            :show-template-btn="false"
-            :size="164"
-            align-left
-            @update:model-value="setSlotImages(slot.key, $event)"
-          />
-          <div v-if="config.hasSupplementaryImages" class="min-w-40 flex-1">
-            <div class="mb-3 flex items-center gap-1">
-              <h2 class="text-sm font-semibold">细节补充</h2>
-              <Tooltip>
-                <TooltipTrigger as-child>
-                  <Button variant="ghost" size="icon-xs" aria-label="细节补充说明">
-                    <CircleHelp class="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  可选，最多 5 张，每张需命名（如：领口、袖口、面料）
-                </TooltipContent>
-              </Tooltip>
-            </div>
-            <SupplementaryImageUpload v-model="supplementaryImages" />
-          </div>
-        </div>
-      </section>
-
+    <!-- ① 参考图（含收藏模板） -->
+    <DsComposerSection v-if="slots.length > 0" title="参考图" :hint="`${slots.length} 张 · 支持拖拽图片到框内`">
+      <!-- 没有收藏模板时不占一整块面板，只在标题行给出入口 -->
+      <template v-if="!starredTemplates.length" #actions>
+        <Button size="sm" variant="ghost" class="gap-1.5" @click="handleTemplateSelect(slots[0].key)">
+          <Wand2 class="size-3.5" />
+          从模板库选
+        </Button>
+        <Button as-child variant="link" size="sm">
+          <RouterLink to="/templates">去模板图库收藏</RouterLink>
+        </Button>
+      </template>
+      <div class="flex flex-wrap items-start gap-4">
+        <ImageSlotUpload
+          v-for="slot in slots" :key="slot.key"
+          :label="slot.label"
+          :max-count="slot.maxCount"
+          :required="slot.required"
+          :model-value="getSlotImages(slot.key)"
+          :show-template-btn="false"
+          :size="156"
+          align-left
+          @update:model-value="setSlotImages(slot.key, $event)"
+        />
+      </div>
       <DsLinkedPanel
         v-if="slots.length > 0 && starredTemplates.length > 0"
         title="收藏模板"
         :anchor-offset="82"
         :anchor-label="slots[0].label"
-        class="mb-5 w-full min-w-0"
+        class="w-full min-w-0"
       >
         <template #actions>
           <div class="flex flex-wrap items-center gap-1.5">
@@ -518,61 +484,67 @@ defineExpose({ setParams })
           </div>
         </div>
       </DsLinkedPanel>
+    </DsComposerSection>
 
-      <!-- ② 补充提示词：默认折叠，收起时保留已输入内容。 -->
-      <Collapsible v-if="config.hasUserPrompt" v-model:open="userPromptExpanded" class="pb-3">
-        <CollapsibleTrigger as-child>
-          <Button variant="outline" class="w-full justify-between" :aria-label="`${userPromptExpanded ? '收起' : '展开'}${userPromptLabel}`">
-            <span>{{ userPromptLabel }}</span>
-            <span class="flex items-center gap-2">
-              <span class="text-muted-foreground text-sm tabular-nums">{{ userPrompt.length }} 字</span>
-              <ChevronUp v-if="userPromptExpanded" /><ChevronDown v-else />
-            </span>
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent class="pt-3">
-          <Textarea
-            v-model="userPrompt"
-            :rows="3"
-            :aria-label="userPromptLabel"
-            :placeholder="userPromptPlaceholder"
-          />
-        </CollapsibleContent>
-      </Collapsible>
+    <!-- 细节补充 -->
+    <DsComposerSection v-if="config.hasSupplementaryImages" title="细节补充" optional hint="最多 5 张，每张需命名（如：领口、袖口、面料）">
+      <SupplementaryImageUpload v-model="supplementaryImages" />
+    </DsComposerSection>
 
-      <!-- ③ 提示词（高级，默认收起） -->
-      <section v-if="SHOW_PROMPT_EDITOR_ENTRY" class="pb-1">
-        <PromptEditorPanel
-          v-model="promptPanelModel"
-          title="查看/编辑完整提示词"
-          :sections="[{ key: 'system', label: '系统提示词' }]"
-          :final-prompt="buildFullPrompt()"
-          :default-value="defaultPromptPanelModel"
-          :rows="4"
-          @reset="resetSystemPrompt"
+    <!-- ② 补充提示词：默认折叠，收起时保留已输入内容。 -->
+    <Collapsible v-if="config.hasUserPrompt" v-model:open="userPromptExpanded">
+      <CollapsibleTrigger as-child>
+        <Button variant="outline" class="w-full justify-between" :aria-label="`${userPromptExpanded ? '收起' : '展开'}${userPromptLabel}`">
+          <span>{{ userPromptLabel }}</span>
+          <span class="flex items-center gap-2">
+            <span class="text-muted-foreground text-sm tabular-nums">{{ userPrompt.length }} 字</span>
+            <ChevronUp v-if="userPromptExpanded" /><ChevronDown v-else />
+          </span>
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent class="pt-3">
+        <Textarea
+          v-model="userPrompt"
+          :rows="3"
+          :aria-label="userPromptLabel"
+          :placeholder="userPromptPlaceholder"
         />
-      </section>
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
 
-    <DsParameterPanel
-      placement="dock"
-      :label="generateButtonLabel"
-      :disabled="!canGenerate"
-      :reason="blockingHint || undefined"
-      reason-tone="error"
-      @submit="handleGenerate"
-      v-model:model-id="selectedModelId"
-      :models="generationModels"
-      :models-loading="!modelCatalog.loaded"
-      v-model:aspect-ratio="aspectRatio"
-      :aspect-ratios="availableAspectRatios"
-      v-model:count="count"
-      v-model:resolution="resolution"
-      :resolutions="availableResolutions"
-      @model-change="handleModelChange"
-      @resolution-change="handleResolutionChange"
-    />
-  </div>
+    <!-- ③ 提示词（高级，默认收起） -->
+    <section v-if="SHOW_PROMPT_EDITOR_ENTRY">
+      <PromptEditorPanel
+        v-model="promptPanelModel"
+        title="查看/编辑完整提示词"
+        :sections="[{ key: 'system', label: '系统提示词' }]"
+        :final-prompt="buildFullPrompt()"
+        :default-value="defaultPromptPanelModel"
+        :rows="4"
+        @reset="resetSystemPrompt"
+      />
+    </section>
+
+    <template #footer>
+      <DsParameterPanel
+        :label="generateButtonLabel"
+        :disabled="!canGenerate"
+        :reason="blockingHint || undefined"
+        reason-tone="error"
+        @submit="handleGenerate"
+        v-model:model-id="selectedModelId"
+        :models="generationModels"
+        :models-loading="!modelCatalog.loaded"
+        v-model:aspect-ratio="aspectRatio"
+        :aspect-ratios="availableAspectRatios"
+        v-model:count="count"
+        v-model:resolution="resolution"
+        :resolutions="availableResolutions"
+        @model-change="handleModelChange"
+        @resolution-change="handleResolutionChange"
+      />
+    </template>
+  </DsComposer>
 
   <!-- Unknown feature fallback -->
   <div v-else class="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">

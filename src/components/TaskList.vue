@@ -256,7 +256,7 @@ function handleImageDragStart(e: DragEvent, url: string) {
         >
         <!-- Selection circle -->
         <div v-if="bulkMode" class="task-select-circle" :class="{ checked: isSelected(task.id) }" @click.stop="emit('toggleSelect', task.id)">
-          <Check v-if="isSelected(task.id)" class="size-3.5 text-white" />
+          <Check v-if="isSelected(task.id)" class="size-3.5" />
         </div>
         <div class="task-thumb" @click="!bulkMode && emit('compareImages', idx)">
           <DsThumbnail loading="lazy" v-if="task.result_image_urls?.[0]" :src="task.result_image_urls[0]" alt=""
@@ -288,28 +288,26 @@ function handleImageDragStart(e: DragEvent, url: string) {
           <div class="task-header">
             <span class="task-status-group">
               <Badge :variant="statusVariant(task.status)">{{ statusText(task.status) }}</Badge>
-              <span v-if="task.status === 'failed'" class="task-duration task-error-msg">{{ task.error_message || '生成失败' }}</span>
+              <span v-if="task.status === 'failed'" class="task-duration task-error-msg" :title="task.error_message">{{ task.error_message || '生成失败' }}</span>
               <span v-else class="task-duration">{{ statusLabel(task) }}</span>
             </span>
             <span class="task-time">{{ toBJMinute(task.created_at) }}</span>
           </div>
+          <!-- Prompt -->
+          <div class="task-prompt">
+            <span class="task-prompt-text" :title="displayPrompt(task)">{{ promptSummary(displayPrompt(task)) || '（无提示词）' }}</span>
+            <Button variant="ghost" size="icon-xs" class="task-prompt-copy" title="复制提示词" aria-label="复制提示词" @click="copyToClipboard(task.prompt)">
+              <Copy />
+            </Button>
+          </div>
           <div class="task-content-row">
-            <div class="task-content-main">
-              <!-- Prompt -->
-              <div class="task-prompt">
-                <span class="task-prompt-text" :title="displayPrompt(task)">{{ promptSummary(displayPrompt(task)) }}</span>
-                <Button variant="ghost" size="icon-xs" title="复制提示词" @click="copyToClipboard(task.prompt)">
-                  <Copy />
-                </Button>
-              </div>
-              <!-- Input image thumbs -->
-              <div v-if="task.input_image_urls?.length" class="task-input-thumbs">
-                <DsThumbnail loading="lazy" v-for="(url, i) in task.input_image_urls" :key="i" :src="url" class="input-thumb-img" />
-              </div>
+            <!-- Input image thumbs -->
+            <div v-if="task.input_image_urls?.length" class="task-input-thumbs" aria-label="参考图">
+              <DsThumbnail loading="lazy" v-for="(url, i) in task.input_image_urls" :key="i" :src="url" class="input-thumb-img" />
             </div>
             <div class="task-meta">
-              <span class="task-res">{{ aspectLabel(task) }}</span>
-              <span class="task-model">{{ modelDisplayName(task.model) }}</span>
+              <span class="task-chip">{{ aspectLabel(task) }}</span>
+              <span class="task-chip">{{ modelDisplayName(task.model) }}</span>
               <div class="task-remark-row">
                 <Input
                   v-if="editingRemarkId === task.id"
@@ -337,12 +335,12 @@ function handleImageDragStart(e: DragEvent, url: string) {
               </div>
             </div>
           </div>
-        </div>
-        <div v-if="!bulkMode" class="task-actions">
-          <Button size="sm" variant="default" @click="emit('copyParams', task)"><Copy />复用参数</Button>
-          <Button size="sm" variant="outline" :disabled="!task.result_image_urls?.[0]" @click="emit('download', task)"><Download />下载</Button>
-          <Button size="sm" variant="outline" @click="emit('viewDetail', task)"><Eye />详情</Button>
-          <Button size="sm" variant="destructive"  @click="emit('delete', task)"><Trash2 />删除</Button>
+          <div v-if="!bulkMode" class="task-actions">
+            <Button size="sm" variant="secondary" @click="emit('copyParams', task)"><Copy />复用参数</Button>
+            <Button size="sm" variant="ghost" :disabled="!task.result_image_urls?.[0]" @click="emit('download', task)"><Download />下载</Button>
+            <Button size="sm" variant="ghost" @click="emit('viewDetail', task)"><Eye />详情</Button>
+            <Button size="icon-sm" variant="ghost" class="task-delete" title="删除" aria-label="删除任务" @click="emit('delete', task)"><Trash2 /></Button>
+          </div>
         </div>
       </div>
     </div>
@@ -358,7 +356,7 @@ function handleImageDragStart(e: DragEvent, url: string) {
         >
         <!-- Selection circle -->
         <div v-if="bulkMode" class="task-select-circle" :class="{ checked: isSelected(task.id) }" @click.stop="emit('toggleSelect', task.id)">
-          <Check v-if="isSelected(task.id)" class="size-3.5 text-white" />
+          <Check v-if="isSelected(task.id)" class="size-3.5" />
         </div>
         <div class="grid-thumb" @click="!bulkMode && emit('compareImages', idx)">
           <DsThumbnail loading="lazy" v-if="task.result_image_urls?.[0]" :src="task.result_image_urls[0]" alt=""
@@ -432,8 +430,8 @@ function handleImageDragStart(e: DragEvent, url: string) {
 
 /* ─── Bulk selection ─── */
 .task-select-circle {
-  position: absolute; top: 10px; left: 10px; z-index: 3;
-  width: 24px; height: 24px; border-radius: 50%;
+  position: absolute; top: 18px; left: 18px; z-index: 3;
+  width: 22px; height: 22px; border-radius: 50%;
   border: 2px solid var(--ds-white);
   background: var(--ds-overlay);
   display: flex; align-items: center; justify-content: center;
@@ -441,31 +439,28 @@ function handleImageDragStart(e: DragEvent, url: string) {
   cursor: pointer;
   flex-shrink: 0;
 }
-.task-select-circle.checked {
-  background: var(--primary);
-  border-color: var(--primary);
-}
-.task-card.bulk-selected { box-shadow: 0 0 0 2px var(--primary); }
-.task-grid-item.bulk-selected { box-shadow: 0 0 0 2px var(--primary); }
+.task-select-circle.checked { background: var(--primary); border-color: var(--primary); }
+.task-select-circle.checked > svg { color: var(--primary-foreground); }
+.task-card.bulk-selected,
+.task-grid-item.bulk-selected { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
 
-.task-cards { display: flex; flex-direction: column; gap: 10px; }
+/* ─── 专业版列表：白底行卡，图片在左，信息与操作在右 ─── */
+.task-cards { display: flex; flex-direction: column; gap: var(--ds-space-3); }
 
 .task-card {
-  display: flex; gap: 12px; padding: 12px;
-  background: var(--muted);
+  display: flex; gap: var(--ds-space-4); padding: var(--ds-space-3);
+  background: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--ds-radius);
-  transition: box-shadow 0.2s;
+  border-radius: var(--ds-card-radius);
+  transition: box-shadow 0.2s, border-color 0.2s;
   position: relative;
 }
-.task-card:hover { box-shadow: var(--ds-shadow); }
+.task-card:hover { border-color: transparent; box-shadow: var(--ds-shadow); }
 
 .task-thumb {
-  width: 140px; height: 140px; aspect-ratio: 1; flex-shrink: 0;
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: var(--ds-radius); overflow: hidden;
-  background: var(--card);
+  width: 148px; height: 148px; flex-shrink: 0;
+  border-radius: var(--ds-image-radius); overflow: hidden;
+  background: var(--muted);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
 }
@@ -476,62 +471,55 @@ function handleImageDragStart(e: DragEvent, url: string) {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 6px; width: 100%; height: 100%; color: var(--muted-foreground);
 }
-.thumb-status-text {
-  font-size: var(--ds-font-small); color: var(--muted-foreground);
-}
-.grid-thumb-status {
-  position: absolute; inset: 0;
-}
+.thumb-status-text { font-size: var(--ds-font-small); color: var(--muted-foreground); }
+.grid-thumb-status { position: absolute; inset: 0; }
 
-.task-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.task-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ds-space-2); padding-block: 2px; }
 
 /* Header row */
-.task-header { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; height: 22px; overflow: hidden; flex-shrink: 0; }
-.task-status-group { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.task-header { display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--ds-space-2); min-height: 22px; flex-shrink: 0; }
+.task-status-group { display: flex; align-items: center; gap: var(--ds-space-2); min-width: 0; max-width: 100%; white-space: nowrap; }
 .task-duration { font-size: var(--ds-font-small); color: var(--muted-foreground); }
-.task-model { font-size: var(--ds-font-small); color: var(--muted-foreground); }
-.task-res { font-size: var(--ds-font-small); color: var(--muted-foreground); }
-.task-time { font-size: var(--ds-font-small); color: var(--muted-foreground); margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.task-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; overflow: hidden; flex-shrink: 0; }
-.task-remark-row { display: flex; align-items: center; justify-content: flex-end; gap: 2px; max-width: 180px; }
-.task-remark { font-size: var(--ds-font-small); color: var(--muted-foreground); min-width: 0; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.task-remark-input { width:100%; min-width:0; }
+.task-time { font-size: var(--ds-font-small); color: var(--muted-foreground); margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.task-error-msg { color: var(--destructive); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.task-content-row { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-height: 0; }
-.task-content-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+/* Prompt：两行，正文色，便于快速辨认 */
+.task-prompt { display: flex; align-items: flex-start; gap: var(--ds-space-1); flex-shrink: 0; }
+.task-prompt-text {
+  flex: 1; min-width: 0;
+  font-size: 13px; line-height: 1.55; color: var(--foreground);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.task-prompt-copy { opacity: 0; transition: opacity .15s; }
+.task-card:hover .task-prompt-copy, .task-prompt-copy:focus-visible { opacity: 1; }
+@media (hover: none) { .task-prompt-copy { opacity: 1; } }
 
-/* Prompt */
-.task-prompt {
-  font-size: var(--ds-font-small); color: var(--muted-foreground);
-  display: flex; align-items: center; gap: 4px;
-  height: 20px; overflow: hidden; flex-shrink: 0;
+.task-content-row { display: flex; align-items: center; gap: var(--ds-space-3); flex-wrap: wrap; min-width: 0; }
+.task-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-space-1); min-width: 0; }
+.task-chip {
+  display: inline-flex; align-items: center; height: 22px; padding-inline: var(--ds-space-2);
+  border-radius: var(--ds-radius-full); background: var(--ds-field);
+  font-size: var(--ds-font-small); color: var(--muted-foreground); white-space: nowrap;
 }
-.task-prompt-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.task-error-msg {
-  font-size: var(--ds-font-small); color: var(--destructive); max-width: 200px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.grid-error-msg {
-  font-size: var(--ds-font-small); color: var(--destructive); margin-left: 6px;
-  max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+.task-remark-row { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 220px; }
+.task-remark { font-size: var(--ds-font-small); color: var(--muted-foreground); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task-remark-input { width: 100%; min-width: 0; }
 
-/* Actions */
-.task-actions {
-  display: flex; flex-direction: column; gap: 4px;
-  flex-shrink: 0; width: 96px;
-}
-.task-actions :is(button, a) { width: 100%; justify-content: flex-start; }
+/* Actions：一行横排，主操作为浅填充，删除为独立图标 */
+.task-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-space-1); margin-top: auto; }
+.task-actions .task-delete { margin-left: auto; color: var(--muted-foreground); }
+.task-actions .task-delete:hover { color: var(--destructive); background: var(--ds-danger-surface); }
 
 /* ─── Grid View ─── */
 .task-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  gap: var(--ds-space-3);
 }
 .task-grid-item {
-  border-radius: var(--ds-radius); overflow: hidden;
-  background: var(--muted);
+  border-radius: var(--ds-card-radius); overflow: hidden;
+  background: var(--card);
   border: 1px solid var(--border);
   transition: box-shadow 0.2s;
   display: flex; flex-direction: column;
@@ -553,44 +541,40 @@ function handleImageDragStart(e: DragEvent, url: string) {
 }
 
 .grid-card-info {
-  padding: 8px 10px; display: flex; flex-direction: column; gap: 4px;
+  padding: var(--ds-space-2) var(--ds-space-3); display: flex; flex-direction: column; gap: var(--ds-space-1);
   flex: 1; overflow: hidden;
 }
 .grid-info-row { display: flex; align-items: center; }
 .grid-info-row.prompt-row { align-items: flex-start; }
 .gi-value { font-size: var(--ds-font-small); color: var(--muted-foreground); }
-.gi-value.prompt-text {
-  flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: var(--foreground);
-}
+.gi-value.prompt-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--foreground); }
 .gi-value.time { color: var(--muted-foreground); }
 .grid-duration { margin-left: 6px; font-size: var(--ds-font-small); color: var(--muted-foreground); }
+.grid-error-msg {
+  font-size: var(--ds-font-small); color: var(--destructive); margin-left: 6px;
+  max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 .grid-card-actions {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 6px 10px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-1); padding: var(--ds-space-2) var(--ds-space-3);
   border-top: 1px solid var(--border);
 }
 .grid-card-actions > :is(button, a) { width: 100%; }
 
 /* Input image thumbnails */
-.task-input-thumbs {
-  display: flex; gap: 4px; margin-top: 4px;
-  overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none;
-}
-.task-input-thumbs::-webkit-scrollbar { display: none; }
-
+.task-input-thumbs,
 .grid-input-thumbs {
-  display: flex; gap: 4px; margin-bottom: 4px;
+  display: flex; gap: var(--ds-space-1);
   overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none;
 }
+.task-input-thumbs { max-width: 100%; }
+.grid-input-thumbs { margin-bottom: var(--ds-space-1); }
+.task-input-thumbs::-webkit-scrollbar,
 .grid-input-thumbs::-webkit-scrollbar { display: none; }
 
 .input-thumb-img {
-  width: 56px; height: 56px; object-fit: cover; flex-shrink: 0;
-  border-radius: var(--ds-radius);
-  border: 1px solid var(--border);
+  width: 44px; height: 44px; object-fit: cover; flex-shrink: 0;
+  border-radius: calc(var(--ds-radius) - 2px);
+  background: var(--muted);
 }
-
-/* 并排卡片：无 ID 行后放大参考图，使中间三行总高恰等于左侧结果图 140px（22 状态 + 20 提示词 + 4+86 参考图 + 8 间距） */
-.task-input-thumbs .input-thumb-img { width: 86px; height: 86px; }
 </style>
