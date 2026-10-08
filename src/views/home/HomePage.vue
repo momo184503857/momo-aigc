@@ -15,6 +15,7 @@ import {
 import { DsScrollPage as PageLayout, DsToolCard, Button } from '@/components/design-system'
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
+import { HOME_DEMOS } from '@/configs/homeDemos'
 import { taskApi } from '@/services/taskApi'
 import { useAuthStore } from '@/stores/auth'
 import { formatCredits } from '@/types/adapter'
@@ -55,7 +56,7 @@ const groups: { name: string; scenes: Scene[] }[] = [
     name: '买家秀与批量',
     scenes: [
       { title: '买家秀', description: '上传商品主图，生成真实买家实拍风格的图片', icon: ShoppingBag, to: '/buyer-show', featureId: 'buyer-show' },
-      { title: '批量工具', description: '一组素材一次配置，批量换装、换脸、去红或按表格批量生成', icon: Wrench, to: '/toolbox' },
+      { title: '批量工具', description: '一组素材一次配置，批量换装、换脸、去红或按表格批量生成', icon: Wrench, to: '/toolbox', featureId: 'batch-tools' },
     ],
   },
   {
@@ -75,7 +76,7 @@ const recent = ref<RecentTask[]>([])
 const recentLoaded = ref(false)
 async function loadRecent() {
   try {
-    // 一次取近 40 条：前 8 张作「最近生成」，同时按功能取最新一张作场景卡封面。
+    // 用户结果只用于「最近生成」，不作为功能介绍图。
     const res = await taskApi.list({ page: 1, pageSize: 40, status: 'completed' })
     recent.value = (res.data.data?.records || []).filter((t: RecentTask) => t.result_image_urls?.[0])
   } catch {
@@ -85,15 +86,6 @@ async function loadRecent() {
   }
 }
 const recentShown = computed(() => recent.value.slice(0, 8))
-/** 场景卡封面：用户该功能最近一次的结果；没有则显示图标占位。 */
-const covers = computed(() => {
-  const map: Record<string, string> = {}
-  for (const task of recent.value) {
-    const id = task.feature_id || 'free-gen'
-    if (!map[id] && task.result_image_urls?.[0]) map[id] = task.result_image_urls[0]
-  }
-  return map
-})
 onActivated(loadRecent)
 </script>
 
@@ -109,7 +101,7 @@ onActivated(loadRecent)
         <h2 class="ds-home-group-title">{{ group.name }}</h2>
         <ul class="ds-tool-grid">
           <li v-for="scene in group.scenes" :key="scene.to" class="min-w-0">
-            <DsToolCard :title="scene.title" :description="scene.description" :icon="scene.icon" :image-url="scene.featureId ? covers[scene.featureId] : ''" @enter="router.push(scene.to)" />
+            <DsToolCard v-bind="scene.featureId ? HOME_DEMOS[scene.featureId] : undefined" :title="scene.title" :description="scene.description" :icon="scene.icon" @enter="router.push(scene.to)" />
           </li>
         </ul>
       </section>

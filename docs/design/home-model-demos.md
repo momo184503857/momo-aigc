@@ -1,0 +1,34 @@
+# 首页模特功能展示图
+
+## AI摄影当前生成提示词：多素材组合
+
+Create one photorealistic professional ecommerce feature demonstration as a horizontal TWO-PANEL diptych, overall aspect ratio 8:3; each independent panel exactly 4:3. This demonstrates multi-element AI fashion photography composition, NOT a clothing before/after swap. LEFT PANEL: clean premium contact-sheet arrangement on warm ivory background showing FIVE DISTINCT SEPARATE INPUT ASSETS, all clearly recognizable at thumbnail size, with generous spacing and no overlap: (1) a standalone ivory silk long-sleeve blouse photographed laid flat with no person, (2) standalone charcoal wide-leg tailored trousers photographed laid flat, (3) a square headshot portrait of an adult East Asian female model with softly waved dark shoulder-length hair, (4) a rectangular reference photo of an elegant sunlit limestone courtyard with plants and archway, (5) gold hoop earrings and a small tan leather shoulder bag together as one accessories input. Compose the input contact sheet as a tidy aesthetic 2x3 collage with exactly these five assets, no text, no arrows, no captions or numbers, no card outlines or UI buttons. RIGHT PANEL: one finished photorealistic fashion photograph of the EXACT woman from the face headshot, wearing the EXACT ivory blouse and charcoal wide-leg trousers, with the gold hoop earrings and tan leather bag, standing naturally in the EXACT limestone courtyard background from the input photo. Framing from head to below knee, high-end editorial sunlight, natural clothing fit, realistic material and skin detail. The output must clearly combine the provided clothing, face identity, setting and accessories. Left must visibly look like several separate raw material assets, right one coherent professionally photographed scene. No text, no labels, no logos, no watermark, no outer border. Balanced fashion brand quality and clear educational readability.
+
+使用内置 ImageGen 制作双联前后图，再提取为本地 WebP 素材。每张 640 × 480。静态前后对比、悬浮动画、同步移动分割线沿用换衣服方案。配置：`src/configs/homeDemos.ts`。
+
+| 功能 | 展示 | 素材 |
+|---|---|---|
+| 换背景 | 纯色摄影棚 → 庭院花园，模特与衣服保持一致 | `public/home-demos/change-bg-before.webp`、`change-bg-after.webp` |
+| 换脸 | 改变面部身份，保持发型、服装、构图 | `public/home-demos/change-face-before.webp`、`change-face-after.webp` |
+| AI摄影 | 上衣、下衣、人脸、背景、饰品 → 组合摄影成片；标签为输入素材 / 组合效果 | `public/home-demos/ai-photography-before.webp`、`ai-photography-after.webp` |
+
+打包：`node scripts/build-home-clothes-demo.mjs <双联图路径> <功能名称>`。
+
+## 生成提示词
+
+### change-bg
+
+Create a photorealistic premium fashion ecommerce BEFORE/AFTER asset as one horizontal diptych: TWO perfectly aligned equal 4:3 landscape panels, overall aspect ratio 8:3. No text, labels, borders, logos or watermarks. Same adult East Asian female model in BOTH panels, identical facial identity, shoulder-length dark hair, relaxed standing pose, coordinates and camera framing from head to mid-thigh. She wears a light blue button-down blouse with sleeves rolled once and ivory tailored trousers, same outfit, body, hands and expression in both. LEFT: clean warm ivory indoor studio background. RIGHT: replace only the background with a lush elegant sunlit European courtyard garden, leafy climbing vines and pale limestone arches softly defocused; natural perspective and convincing contact lighting. Keep the woman pixel-aligned as closely as possible; unchanged clothing and pose. Soft editorial realistic photography, sophisticated natural colors. This demonstrates background replacement, so a clear indoor-to-garden transformation while the subject remains exactly the same is essential.
+
+### change-face
+
+Create one photorealistic paired face replacement demonstration, TWO equal horizontally adjoining 4:3 landscape photo panels, overall aspect ratio 8:3. No text, labels, borders, logos or watermark. Tightly framed shoulder-up portrait for legibility on a small website card. Both panels have perfectly matching camera angle, neck, shoulders, hair silhouette, simple black round-neck top, warm ivory studio backdrop and soft photographic lighting. LEFT: adult East Asian woman with a slender oval face, small slightly upturned nose, narrower almond eyes and thinner lips, gentle neutral smile. RIGHT: replace ONLY the facial identity with a different adult East Asian woman with a clearly rounder softer face, wider larger expressive eyes, broader rounded nose and fuller lips, equally natural gentle smile. BOTH have exactly the same dark shoulder-length hair tucked behind ears, hairline, pose and placement. Ensure they look noticeably like two different real adult women without resembling celebrities; do not create a caricature. Photoreal detailed skin, tasteful premium beauty photography. The two heads and eyes should be aligned at the same coordinates, to allow a wipe comparison of face replacement.
+
+### ai-photography（初版，已由下方多素材版本替换）
+
+Create a premium photorealistic fashion photography transformation asset, one horizontal TWO-PANEL diptych, equal 4:3 landscape panels, total aspect ratio 8:3. No text, labels, divider, logos or watermark. Both frames show exactly the same adult East Asian woman with long softly waved dark hair, identical confident standing pose, hands down, identical camera framing from head to mid-thigh and matching subject coordinates. LEFT: ordinary soft neutral-light reference photo against an unstyled plain warm ivory studio wall, wearing a simple cream knit top and charcoal trousers. RIGHT: the same woman styled in a sophisticated black tailored midi dress with long sleeves, a subtle belt and elegant jewelry, standing in a luxury editorial photography set with warm architectural stone, softly defocused sculptural shadows and golden late-afternoon light. Cinematic yet natural fashion campaign photography, believable fabric and realistic skin. Keep face, hair, body position and silhouette alignment stable so the before/after wipe reads clearly. The right must visibly demonstrate the combined clothing, scenery and photographic lighting upgrade, a convincing professional fashion shoot rather than a surreal illustration.
+
+### 换脸的最终编辑提示词
+
+Edit this face-swap diptych. Preserve the LEFT panel exactly unchanged. In the RIGHT panel replace ONLY the face with a clearly different adult European woman: blue eyes, pronounced high nose bridge, defined cheekbones, fair lightly freckled skin, different curved eyebrows and thinner upper lip. Keep exactly the same dark hair, hairline, ears, neck, black shirt, shoulder pose, expression, head coordinates, camera and ivory background. Photoreal natural attractive adult face, not a celebrity, not caricature, no heavy makeup. The identity difference must be unmistakable at small thumbnail size while preserving aligned eyes and facial position for a comparison wipe. Keep the same 8:3 horizontal diptych of two equal 4:3 panels, no text, no borders or watermark.
+
