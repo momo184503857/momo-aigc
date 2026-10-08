@@ -727,7 +727,7 @@ onUnmounted(() => {
   <!-- 工作台：左侧添加商品与生成参数，右侧商品表格逐行展示状态与结果。 -->
   <DsWorkbench label="商品列表">
     <template #composer>
-      <DsComposer title="AI 买家秀" description="上传商品主图，批量生成真实买家实拍风格的图片">
+      <DsComposer title="AI买家秀" description="上传商品主图，批量生成真实买家实拍风格的图片">
         <template v-if="$slots.nav" #crumb><slot name="nav" /></template>
 
         <Alert

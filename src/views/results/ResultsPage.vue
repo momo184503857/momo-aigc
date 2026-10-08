@@ -27,7 +27,7 @@ import {
 } from '@/components/design-system/primitives/dropdown-menu'
 import { taskApi } from '@/services/taskApi'
 import { downloadUrl } from '@/utils/download'
-import { FEATURE_CONFIGS } from '@/configs/featureConfig'
+import { getFeatureLabel } from '@/configs/featureConfig'
 import { cn } from '@/lib/utils'
 import { toBJDate } from '@/utils/datetime'
 import type { TaskItem } from '@/components/TaskList.vue'
@@ -78,11 +78,8 @@ const loadFailed = ref(false)
 const bulkMode = ref(false)
 const selectedIds = ref(new Set<number>())
 
-// 仅 UI：feature_id → 功能名角标
-function featureLabel(id?: string) {
-  if (!id) return ''
-  return FEATURE_CONFIGS[id]?.label || id
-}
+// 仅 UI：feature_id → 功能名角标（统一取 getFeatureLabel，不显示内部 id）
+const featureLabel = (id?: string) => getFeatureLabel(id)
 
 async function loadResults() {
   loading.value = tasks.value.length === 0

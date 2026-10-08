@@ -138,9 +138,9 @@ const featureGroups = computed(() => {
     { value: ALL_FEATURES, label: '全部功能' },
     { value: 'free-gen', label: '自由生图' },
     { value: '__quick__', label: '快速生图', children: quick },
-    { value: 'ai-photography', label: 'AI 摄影' },
-    { value: 'canvas', label: 'AI 画布' },
-    { value: 'design-canvas', label: 'AI 设计' },
+    { value: 'ai-photography', label: 'AI摄影' },
+    { value: 'canvas', label: 'AI画布' },
+    { value: 'design-canvas', label: 'AI设计' },
   ]
 })
 function onFeatureFilterChange(v: unknown) {
@@ -202,12 +202,12 @@ function clearRemarkSearch() {
         <ToggleGroup
           type="single"
           class="ds-pill-toggle"
-          aria-label="任务列表版本"
+          aria-label="结果视图"
           :model-value="taskPanel.listView"
           @update:model-value="onListViewChange"
         >
-          <ToggleGroupItem value="new">简洁版</ToggleGroupItem>
-          <ToggleGroupItem value="legacy">专业版</ToggleGroupItem>
+          <ToggleGroupItem value="new">图片墙</ToggleGroupItem>
+          <ToggleGroupItem value="legacy">任务列表</ToggleGroupItem>
         </ToggleGroup>
         <Button
           size="sm"

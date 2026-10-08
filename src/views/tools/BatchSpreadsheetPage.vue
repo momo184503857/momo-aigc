@@ -4,7 +4,7 @@ import { useGenerationModelOptions } from '@/composables/useGenerationModelOptio
 const generationModels = useGenerationModelOptions()
 import { DsFileInput } from '@/components/design-system'
 /**
- * 批量传表格做图 —— Excel 驱动的批量生图
+ * 表格批量生图 —— Excel 驱动的批量生图
  *
  * 三段流程（上传 → 校对 → 生成）保留原有 step 状态机，但预览表与进度表合并为同一张
  * 表（生成阶段多出「状态 / 结果」两列），避免切换步骤时重挂载与双滚动条；表头吸顶，
@@ -206,7 +206,7 @@ function downloadTemplate() {
   ws['!cols'] = [{ wch: 15 }, { wch: 40 }, { wch: 50 }]
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, '任务列表')
-  XLSX.writeFile(wb, '批量做图模板.xlsx')
+  XLSX.writeFile(wb, '表格批量生图模板.xlsx')
 }
 
 // ─── File upload & parse ───

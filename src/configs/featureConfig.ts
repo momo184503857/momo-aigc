@@ -139,6 +139,17 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
 
 }
 
-export function getFeatureLabel(featureId: string): string {
-  return FEATURE_CONFIGS[featureId]?.label || featureId
+/** 不在快速生图配置里的功能：任务的 feature_id 统一由此翻译为用户可读名称。 */
+const OTHER_FEATURE_LABELS: Record<string, string> = {
+  'free-gen': '自由生图',
+  'ai-photography': 'AI摄影',
+  'buyer-show': '买家秀',
+  canvas: 'AI画布',
+  'design-canvas': 'AI设计',
+}
+
+/** 功能名：空值视为自由生图（历史任务未记录 feature_id）；未知值显示「生图」而不是内部 id。 */
+export function getFeatureLabel(featureId?: string | null): string {
+  const id = featureId || 'free-gen'
+  return FEATURE_CONFIGS[id]?.label || OTHER_FEATURE_LABELS[id] || '生图'
 }

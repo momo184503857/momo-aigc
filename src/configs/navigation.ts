@@ -13,14 +13,16 @@ export const creationModes = [
 ]
 export const promptLibraryItem = item('/prompts','提示词库',BookOpen,'PromptLibraryPage')
 export const templatesItem = item('/templates','模板图库',LayoutTemplate,'TemplatesPage')
-export const accountItems = [item('/settings','个人设置',Settings,'UserSettings'),item('/my-quota','我的额度',Coins,'MyQuota'),item('/my-consumption','我的消耗',TrendingUp,'MyConsumption'),item('/pricing','计费说明',Wallet,'Pricing')]
+export const accountItems = [item('/settings','个人设置',Settings,'UserSettings'),item('/my-quota','我的积分',Coins,'MyQuota'),item('/my-consumption','我的消耗',TrendingUp,'MyConsumption'),item('/pricing','计费说明',Wallet,'Pricing')]
 export const canvasItem = item('/canvas-projects','AI画布',Workflow,'CanvasProjects')
 export const designItem = item('/design','AI设计',Brush,'DesignProjects')
 export const resultsItem = item('/results','生图记录',Image,'ResultsPage')
 export const assetItem = item('/assets','我的作品',FolderOpen,'Assets')
 export const moreItem = item('/more','更多',Ellipsis,'More')
-/** 「更多」：使用频率较低或流程较重的工具，不占一级主位。 */
-export const advancedItems = [photographyItem, buyerShowItem, toolboxItem, designItem, canvasItem, promptLibraryItem]
+/** 一级场景入口：与首页主场景一致（AI摄影、买家秀、批量工具）。 */
+export const sceneItems = [photographyItem, buyerShowItem, toolboxItem]
+/** 「更多」：使用频率较低或流程较重的工具，不占一级主位；点击只展开菜单。 */
+export const advancedItems = [designItem, canvasItem, promptLibraryItem]
 export const isAdvancedPath = (path: string) => advancedItems.some(entry => path === entry.path || path.startsWith(entry.path + '/'))
   || path.startsWith('/ai-canvas/') || path === '/assets/prompts'
 export const assetTabs = [resultsItem,templatesItem].map(entry => ({...entry, legacyPath:entry.path, path:`/assets${entry.path}`}))
@@ -30,8 +32,8 @@ export const adminSections = [
  {title:'内容与素材',items:[item('/admin/toolbox','工具介绍图',Wrench,'AdminToolbox'),item('/admin/templates','模板管理',LayoutTemplate,'AdminTemplates'),item('/admin/feature-prompts','功能提示词',PenLine,'AdminFeaturePrompts'),item('/admin/photography','AI摄影配置',Camera,'AdminPhotography')]},
  {title:'系统与规范',items:[item('/admin/ai-config','模型配置',Settings,'AdminAiConfig'),item('/admin/ui-components','UI 组件库',Blocks,'AdminUiComponents')]},
 ]
-const detailItems = [item('/toolbox/batch-clothes-swap','批量换姿势',Wrench,'BatchClothesSwapPage'),item('/toolbox/batch-pose-swap','批量换衣服',Wrench,'BatchPoseSwapPage'),item('/toolbox/batch-spreadsheet','批量传表格做图',Wrench,'BatchSpreadsheetPage'),item('/toolbox/batch-face-swap','批量换脸',Wrench,'BatchFaceSwapPage')]
-export const navigationItems = [item('/toolbox/remove-red','图片去红',Wrench,'ImageRemoveRedPage'),...detailItems,homeItem,...creationModes,...advancedItems,templatesItem,...accountItems,resultsItem,...adminSections.flatMap(s=>s.items)]
+const detailItems = [item('/toolbox/batch-clothes-swap','批量换姿势',Wrench,'BatchClothesSwapPage'),item('/toolbox/batch-pose-swap','批量换衣服',Wrench,'BatchPoseSwapPage'),item('/toolbox/batch-spreadsheet','表格批量生图',Wrench,'BatchSpreadsheetPage'),item('/toolbox/batch-face-swap','批量换脸',Wrench,'BatchFaceSwapPage')]
+export const navigationItems = [item('/toolbox/remove-red','图片去红',Wrench,'ImageRemoveRedPage'),...detailItems,homeItem,...creationModes,...sceneItems,...advancedItems,templatesItem,...accountItems,resultsItem,...adminSections.flatMap(s=>s.items)]
 export const routeMetaMap = Object.fromEntries(navigationItems.map(i=>[i.path,i]))
 /** 创作工作台：左侧表单 + 右侧结果画布（任务列表常驻）。结果在页内表格展示的买家秀、表格批量不在此列，使用 DsWorkbench。 */
 export const studioPaths = ['/workspace', '/free-gen', '/photography', '/toolbox/batch-clothes-swap', '/toolbox/batch-pose-swap', '/toolbox/batch-face-swap']

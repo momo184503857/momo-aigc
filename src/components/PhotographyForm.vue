@@ -587,7 +587,7 @@ onMounted(() => loadElements())
 </script>
 
 <template>
-  <DsComposer title="AI 摄影" description="把模特、服装、场景等素材放到对应位置，组合成一张摄影大片">
+  <DsComposer title="AI摄影" description="把模特、服装、场景等素材放到对应位置，组合成一张摄影大片">
       <!-- ─── Element zones：主操作，点击格子即可上传或从已上传图片中选 ─── -->
       <DsComposerSection title="把图片放到对应位置" hint="点击格子上传，或从已上传图片中选；也可以直接把图片拖进格子">
         <div v-if="elementsLoading" class="text-muted-foreground flex items-center gap-2 p-6">

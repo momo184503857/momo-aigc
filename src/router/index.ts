@@ -132,7 +132,7 @@ const router = createRouter({
       path: '/my-quota',
       name: 'MyQuota',
       component: () => import('@/views/user/MyQuotaPage.vue'),
-      meta: { title: '我的额度', requiresAuth: true },
+      meta: { title: '我的积分', requiresAuth: true },
     },
     {
       path: '/my-consumption',
@@ -162,7 +162,7 @@ const router = createRouter({
       path: '/toolbox/batch-spreadsheet',
       name: 'BatchSpreadsheet',
       component: () => import('@/views/tools/BatchSpreadsheetPage.vue'),
-      meta: { title: '批量传表格做图', requiresAuth: true },
+      meta: { title: '表格批量生图', requiresAuth: true },
     },
     {
       path: '/toolbox/batch-face-swap',

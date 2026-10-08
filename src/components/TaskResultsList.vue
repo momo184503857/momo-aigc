@@ -3,6 +3,7 @@ import { ref, computed, onActivated, onDeactivated, nextTick } from 'vue'
 import { Image, LoaderCircle, CircleAlert } from '@lucide/vue'
 import { useInfiniteLoader } from '@/composables/useInfiniteLoader'
 import { useTaskManager } from '@/composables/useTaskManager'
+import { getFeatureLabel } from '@/configs/featureConfig'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { downloadUrl } from '@/utils/download'
 import { toBJMinute, parseUTC } from '@/utils/datetime'
@@ -41,11 +42,7 @@ const rounds = computed(() => {
   return [...groups.values()].sort((a, b) => parseUTC(b.createdAt) - parseUTC(a.createdAt))
 })
 // 分组标题：功能名 + 时间 + 画面参数，便于在结果画布中快速定位。
-const FEATURE_LABELS: Record<string, string> = { 'ai-photography': 'AI 摄影', canvas: 'AI 画布', 'design-canvas': 'AI 设计' }
-function featureLabel(task: TaskItem) {
-  const id = task.feature_id || 'free-gen'
-  return FEATURE_LABELS[id] || tm.featureOptions.value.find(o => o.id === id)?.label || '生图'
-}
+const featureLabel = (task: TaskItem) => getFeatureLabel(task.feature_id)
 /** 今年的记录省略年份，标题更短。 */
 function shortTime(value: string) {
   const text = toBJMinute(value)
@@ -73,7 +70,7 @@ async function reuse(task: TaskItem) {
 </script>
 
 <template>
-  <section class="ds-results-panel task-results-list" aria-label="简洁版">
+  <section class="ds-results-panel task-results-list" aria-label="图片墙">
     <div class="ds-results-scroll">
       <div v-if="loading && !tasks.length" class="ds-results-empty" role="status"><LoaderCircle class="animate-spin" />正在加载任务</div>
       <div v-else-if="loadError && !tasks.length" class="ds-results-empty" role="alert"><CircleAlert />任务加载失败<Button variant="outline" @click="load()">重新加载</Button></div>

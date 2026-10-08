@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Settings, LogOut, CircleHelp, Moon, Sun, Palette } from '@lucide/vue'
-import { homeItem, creationModes, assetTabs, assetItem, moreItem, advancedItems, accountItems, isAssetPath, isAdvancedPath } from '@/configs/navigation'
+import { homeItem, creationModes, sceneItems, assetTabs, assetItem, moreItem, advancedItems, accountItems, isAssetPath, isAdvancedPath } from '@/configs/navigation'
 import { DsBrandLogo, DsNavigationDock, Button } from '@/components/design-system'
 import { Sidebar } from '@/components/design-system/primitives/sidebar'
 import TaskDockEntry from './TaskDockEntry.vue'
@@ -21,13 +21,14 @@ const { open: openHelp, available: helpAvailable } = useHelp()
 const creditsLabel = computed(() => formatCredits(auth.user?.points ?? 0))
 const creditsValue = computed(() => creditsLabel.value.replace(/\s*积分$/, ''))
 const isActive = (path: string) => route.path === path || route.path.startsWith(path + '/')
-// 主功能全部平铺；仅「更多」收纳专业工具（自由生图 / AI设计 / AI画布 / 提示词库）。
+// 一级入口与首页主场景一致；「更多」只收纳低频工具（AI设计 / AI画布 / 提示词库），点击展开菜单。
 const menuItems = computed(() => [
   { ...homeItem, active: isActive(homeItem.path) },
   ...creationModes.map(item => ({ ...item, active: isActive(item.path) })),
+  ...sceneItems.map(item => ({ ...item, active: isActive(item.path) })),
   { ...assetItem, path: assetTabs[0]!.path, active: isAssetPath(route.path) },
   {
-    ...moreItem, active: isAdvancedPath(route.path),
+    ...moreItem, active: isAdvancedPath(route.path), menuOnly: true,
     children: advancedItems.map(item => ({ ...item, active: isActive(item.path) || (item.path === '/canvas-projects' && route.path.startsWith('/ai-canvas/')) })),
   },
 ])

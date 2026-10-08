@@ -24,7 +24,7 @@ import {
 defineOptions({ name: 'MyQuota' })
 
 /**
- * 我的额度（fixed-channels：渠道由平台统一配置，计费单轨积分）。
+ * 我的积分（原「我的额度」；fixed-channels：渠道由平台统一配置，计费单轨积分）。
  * 所有模型生图按定价扣积分（本页展示余额与流水）；生成失败自动全额退款。
  */
 const { error } = useUiFeedback()
@@ -53,7 +53,7 @@ onMounted(async () => {
     const res = await pointsApi.getMyQuota()
     quota.value = res.data.data
   } catch (e: any) {
-    error('加载额度失败: ' + (e.response?.data?.error || e.message))
+    error('加载积分失败: ' + (e.response?.data?.error || e.message))
   } finally {
     loading.value = false
   }
@@ -83,7 +83,7 @@ function badgeVariantFor(reason: string): NonNullable<BadgeVariants['variant']> 
 <template>
   <PageLayout>
     <template #header>
-      <h2>我的额度</h2>
+      <h2>我的积分</h2>
       <p class="text-muted-foreground mt-1 text-sm">
         平台统一计费账户的积分余额与最近变动。
       </p>

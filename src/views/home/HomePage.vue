@@ -54,7 +54,7 @@ const groups: { name: string; scenes: Scene[] }[] = [
     name: '买家秀与批量',
     scenes: [
       { title: '买家秀', description: '上传商品主图，生成真实买家实拍风格的图片', icon: ShoppingBag, to: '/buyer-show', featureId: 'buyer-show' },
-      { title: '批量工具', description: '一组素材一次配置，批量换装、换脸、去红或按表格出图', icon: Wrench, to: '/toolbox' },
+      { title: '批量工具', description: '一组素材一次配置，批量换装、换脸、去红或按表格批量生成', icon: Wrench, to: '/toolbox' },
     ],
   },
   {
@@ -101,7 +101,7 @@ onActivated(loadRecent)
     <div class="ds-home content-max">
       <header class="ds-home-hero">
         <h1>今天要做什么图？</h1>
-        <p>选一个场景，上传图片就能出图 · 剩余 {{ creditsLabel }}</p>
+        <p>选一个场景，上传图片就能生成 · 剩余 {{ creditsLabel }}</p>
       </header>
 
       <section v-for="group in groups" :key="group.name" class="ds-home-group" :aria-label="group.name">

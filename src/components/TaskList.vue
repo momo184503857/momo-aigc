@@ -444,7 +444,7 @@ function handleImageDragStart(e: DragEvent, url: string) {
 .task-card.bulk-selected,
 .task-grid-item.bulk-selected { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
 
-/* ─── 专业版列表：白底行卡，图片在左，信息与操作在右 ─── */
+/* ─── 任务列表视图：白底行卡，图片在左，信息与操作在右 ─── */
 .task-cards { display: flex; flex-direction: column; gap: var(--ds-space-3); }
 
 .task-card {

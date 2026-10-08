@@ -47,7 +47,7 @@ const tabHint = computed(() =>
   </MakeBuyerShowPanel>
   <PageLayout v-else show-heading>
     <template #header>
-      <h2>AI 买家秀</h2>
+      <h2>AI买家秀</h2>
       <p class="text-muted-foreground mt-1 max-w-3xl text-sm leading-normal">{{ tabHint }}</p>
     </template>
     <div class="mb-5"><DsNavigationDock :items="tabItems" orientation="horizontal" label="买家秀" @navigate="selectTab" /></div>

@@ -4,7 +4,7 @@ import { useMediaQuery, useWindowSize } from '@vueuse/core'
 import { isStudioPath } from '@/configs/navigation'
 import { useTaskPanelStore } from '@/stores/taskPanel'
 
-/** 结果画布最小宽度：保证简洁版至少两列、专业版一行完整显示。 */
+/** 结果画布最小宽度：保证图片墙至少两列、任务列表一行完整显示。 */
 export const CANVAS_MIN_WIDTH = 440
 
 /**
