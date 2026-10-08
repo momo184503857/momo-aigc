@@ -2,7 +2,7 @@
 /**
  * DsScrollPage — 页面外壳（用户端 / 管理端共用）
  *
- * 区域：可选标题（header）、独立工具栏（actions + extra + filters）、滚动主体（default）、动作栏（footer）。
+ * 区域：可选标题（header；开启后 actions/extra/filters 并入标题区）、独立工具栏（无标题时）、滚动主体（default）、动作栏（footer）。
  * 外壳只划分区域与归属滚动，不包裹卡片；主体若需要独立表面（表格、画布、图集）由页面自己声明。
  *
  * 契约（不可破坏）：
@@ -42,22 +42,32 @@ const props = withDefaults(defineProps<Props>(), {
 
 const slots = useSlots()
 const hasFooter = computed(() => props.showFooter ?? !!slots.footer)
+/** 带标题时主体与页头左右对齐（--ds-page-inline 随屏宽变化），页头下方留小间距。 */
+const headed = computed(() => props.showHeading && !!(slots.header || props.title))
+const contentStyle = computed(() => headed.value && props.contentPadding !== '0'
+  ? { padding: 'var(--ds-space-2) var(--ds-page-inline) var(--ds-space-8)' }
+  : { padding: props.contentPadding, marginInline: props.insetContent ? 'var(--ds-space-6)' : undefined, paddingInline: props.insetContent ? '0' : undefined })
 </script>
 
 <template>
   <div class="page-container flex h-full min-h-0 flex-col">
-    <header
-      v-if="showHeading && (slots.header || props.title)"
-      class="page-header shrink-0 bg-background px-(--ds-space-6) pt-4 pb-3"
-    >
-      <slot name="header">
-        <h2 v-if="props.title">{{ props.title }}</h2>
-        <p v-if="props.subtitle" class="text-muted-foreground mt-1 max-w-3xl ds-caption leading-normal">{{ props.subtitle }}</p>
-      </slot>
+    <!-- 带标题版式：一行「返回 + 标题说明 + 右侧操作」，下方一行筛选；与首页留白对齐。 -->
+    <header v-if="showHeading && (slots.header || props.title)" class="page-header shrink-0">
+      <div class="page-header-row">
+        <div v-if="slots.actions" class="page-header-actions"><slot name="actions" /></div>
+        <div class="page-header-text">
+          <slot name="header">
+            <h1 v-if="props.title">{{ props.title }}</h1>
+            <p v-if="props.subtitle">{{ props.subtitle }}</p>
+          </slot>
+        </div>
+        <div v-if="slots.extra" class="page-header-extra"><slot name="extra" /></div>
+      </div>
+      <div v-if="slots.filters" class="page-header-filters"><slot name="filters" /></div>
     </header>
 
-    <!-- 功能操作与页级标题分离，移除标题不影响返回、筛选和业务动作。 -->
-    <div v-if="slots.actions || slots.extra || slots.filters" class="page-toolbar shrink-0 bg-background px-(--ds-space-6) pt-4 pb-3">
+    <!-- 无标题版式：功能操作与筛选独立成工具栏，移除标题不影响返回、筛选和业务动作。 -->
+    <div v-else-if="slots.actions || slots.extra || slots.filters" class="page-toolbar shrink-0 bg-background px-(--ds-space-6) pt-4 pb-3">
       <div v-if="slots.actions || slots.extra" class="flex flex-wrap items-center justify-between gap-3">
         <div v-if="slots.actions" class="flex min-w-0 flex-wrap items-center gap-2"><slot name="actions" /></div>
         <div v-if="slots.extra" class="page-header-extra ml-auto flex flex-wrap items-center gap-2"><slot name="extra" /></div>
@@ -67,7 +77,7 @@ const hasFooter = computed(() => props.showFooter ?? !!slots.footer)
 
     <div
       class="page-content animate-in min-h-0 flex-1 overflow-auto duration-200 fade-in"
-      :style="{ padding: props.contentPadding, marginInline: insetContent ? 'var(--ds-space-6)' : undefined, paddingInline: insetContent ? '0' : undefined }"
+      :style="contentStyle"
     >
       <div v-if="props.maxWidth" class="mx-auto w-full" :style="{ maxWidth: props.maxWidth }">
         <slot />

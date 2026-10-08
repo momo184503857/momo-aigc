@@ -8,10 +8,10 @@
 import { computed, onActivated, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  ArrowUpRight, Blocks, Camera, ChevronRight, Crosshair, LayoutGrid, LayoutTemplate, Paintbrush,
+  Blocks, Camera, ChevronRight, Crosshair, LayoutGrid, LayoutTemplate, Paintbrush,
   PictureInPicture2, Scissors, ShoppingBag, User, Wrench, ZoomIn,
 } from '@lucide/vue'
-import { DsScrollPage as PageLayout, Button } from '@/components/design-system'
+import { DsScrollPage as PageLayout, DsToolCard, Button } from '@/components/design-system'
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import { taskApi } from '@/services/taskApi'
@@ -106,19 +106,9 @@ onActivated(loadRecent)
 
       <section v-for="group in groups" :key="group.name" class="ds-home-group" :aria-label="group.name">
         <h2 class="ds-home-group-title">{{ group.name }}</h2>
-        <ul class="ds-scene-grid">
+        <ul class="ds-tool-grid">
           <li v-for="scene in group.scenes" :key="scene.to" class="min-w-0">
-            <Button variant="ghost" class="ds-scene-card" @click="router.push(scene.to)">
-              <span class="ds-scene-media" :data-empty="!(scene.featureId && covers[scene.featureId])">
-                <DsThumbnail v-if="scene.featureId && covers[scene.featureId]" :src="covers[scene.featureId]!" alt="" loading="lazy" />
-                <component :is="scene.icon" v-else aria-hidden="true" />
-              </span>
-              <span class="ds-scene-title">
-                {{ scene.title }}
-                <ArrowUpRight aria-hidden="true" />
-              </span>
-              <span class="ds-scene-desc">{{ scene.description }}</span>
-            </Button>
+            <DsToolCard :title="scene.title" :description="scene.description" :icon="scene.icon" :image-url="scene.featureId ? covers[scene.featureId] : ''" @enter="router.push(scene.to)" />
           </li>
         </ul>
       </section>

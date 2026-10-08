@@ -13,11 +13,12 @@ import { useUiFeedback } from '@/composables/useUiFeedback'
 import { useImagePreview } from '@/composables/useImagePreview'
 import { Download, Trash2, Image as ImageIcon, Check, X, Ellipsis, RefreshCw, TriangleAlert, FileText } from '@lucide/vue'
 import { DsScrollPage as PageLayout } from '@/components/design-system'
+import CreationModeNav from '@/components/CreationModeNav.vue'
+import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { UiEmptyState, UiImagePreview, UiPagination } from '@/components/design-system'
 import { Button } from '@/components/design-system/primitives/button'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Skeleton } from '@/components/design-system/primitives/skeleton'
-import { Separator } from '@/components/design-system/primitives/separator'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -78,6 +79,7 @@ const loadFailed = ref(false)
 const bulkMode = ref(false)
 const selectedIds = ref(new Set<number>())
 
+const modelCatalog = useModelCatalogStore()
 // 仅 UI：feature_id → 功能名角标（统一取 getFeatureLabel，不显示内部 id）
 const featureLabel = (id?: string) => getFeatureLabel(id)
 
@@ -215,12 +217,17 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageLayout>
+  <PageLayout show-heading>
     <template #header>
-      <h2>生图结果</h2>
+      <h1>我的作品</h1>
+      <p>生成成功的图片都在这里，可预览、下载，或批量选择后打包</p>
+    </template>
+    <template #filters>
+      <CreationModeNav />
+      <span class="text-muted-foreground text-sm tabular-nums">共 {{ total }} 张<template v-if="pageCount > 1"> · 第 {{ page }} / {{ pageCount }} 页</template></span>
     </template>
     <template #extra>
-      <Button v-if="!bulkMode" variant="outline" size="sm" class="gap-1.5" @click="toggleBulkMode">
+      <Button v-if="!bulkMode" variant="ghost" size="sm" class="gap-1.5" @click="toggleBulkMode">
         <Check class="size-3.5" />批量选择
       </Button>
       <Button
@@ -235,18 +242,11 @@ onMounted(() => {
       </Button>
     </template>
 
-    <!-- 常驻工具栏：列表概览 +（批量模式下）选择态与批量动作，贴在滚动区顶部 -->
+    <!-- 批量模式：选择态与批量动作浮在滚动区顶部 -->
     <div
-      class="bg-background sticky top-0 z-20 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-b pb-2"
+      v-if="bulkMode"
+      class="bg-card sticky top-0 z-20 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2 shadow-md"
     >
-      <span class="text-sm font-medium tabular-nums">共 {{ total }} 张</span>
-      <span aria-hidden="true" class="text-muted-foreground/50 text-sm">·</span>
-      <span class="text-muted-foreground text-sm tabular-nums">
-        第 {{ page }} / {{ pageCount }} 页，每页 {{ pageSize }} 张
-      </span>
-
-      <template v-if="bulkMode">
-        <Separator orientation="vertical" class="h-4" />
         <span class="text-sm font-medium tabular-nums">已选 {{ selectedIds.size }} 项</span>
         <Button variant="ghost"
           type="button"
@@ -288,7 +288,6 @@ onMounted(() => {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      </template>
     </div>
 
     <!-- 加载失败 -->
@@ -307,11 +306,11 @@ onMounted(() => {
     </div>
 
     <!-- 图集：图块本身即数据表面，只留 1px 描边不做卡片堆叠 -->
-    <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">
+    <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-4 gap-y-6">
       <template v-if="loading && tasks.length === 0">
-        <div v-for="i in 12" :key="`sk-${i}`" class="overflow-hidden rounded-lg border">
-          <Skeleton class="aspect-square w-full rounded-none" />
-          <div class="flex flex-col gap-1.5 p-2.5">
+        <div v-for="i in 12" :key="`sk-${i}`">
+          <Skeleton class="aspect-[3/4] w-full rounded-xl" />
+          <div class="flex flex-col gap-1.5 pt-2.5">
             <Skeleton class="h-3 w-full" />
             <Skeleton class="h-3 w-1/2" />
           </div>
@@ -331,14 +330,13 @@ onMounted(() => {
         <article
           v-for="task in tasks"
           :key="task.id"
-          class="group relative flex flex-col overflow-hidden rounded-lg border bg-card transition-[border-color,box-shadow] hover:border-input"
-          :class="cn(bulkMode && selectedIds.has(task.id) && 'border-primary ring-1 ring-primary/45')"
+          class="group relative flex min-w-0 flex-col"
           @click="bulkMode && toggleSelect(task.id)"
         >
           <!-- 缩略图 + 悬停操作层 -->
           <div
-            class="relative aspect-square overflow-hidden bg-muted"
-            :class="cn(bulkMode ? 'cursor-pointer' : 'cursor-zoom-in')"
+            class="relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl bg-muted transition-shadow"
+            :class="cn(bulkMode ? 'cursor-pointer' : 'cursor-zoom-in', bulkMode && selectedIds.has(task.id) && 'ring-foreground ring-offset-background ring-2 ring-offset-2')"
             @click="!bulkMode && task.result_image_urls?.[0] && openPreview(task.result_image_urls[0])"
           >
             <DsThumbnail
@@ -346,14 +344,14 @@ onMounted(() => {
               :src="task.result_image_urls[0]"
               :alt="task.prompt || '生成结果'"
               loading="lazy"
-              class="size-full object-cover transition-transform duration-300 group-hover:scale-[1.025]"
+              class="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
             />
             <ImageIcon v-else class="text-muted-foreground/50 size-8" />
 
             <Badge
               v-if="featureLabel(task.feature_id)"
               variant="secondary"
-              class="absolute top-1.5 left-1.5 h-5 border border-border/60"
+              class="bg-card/85 absolute top-2 left-2 h-5 backdrop-blur-sm"
             >
               {{ featureLabel(task.feature_id) }}
             </Badge>
@@ -378,20 +376,21 @@ onMounted(() => {
             <!-- 悬停/键盘聚焦时才出现的操作层 -->
             <div
               v-if="!bulkMode"
-              class="absolute right-1.5 bottom-1.5 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+              class="bg-card/85 absolute right-2 bottom-2 left-2 z-20 flex items-center gap-1 rounded-xl p-1 opacity-0 shadow-md backdrop-blur-md transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
             >
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="sm"
+                class="flex-1"
                 title="查看详情"
                 :aria-label="`查看任务详情：${task.task_no || task.id}`"
                 @click.stop="showDetail(task)"
               >
-                <FileText class="size-3.5" />查看详情
+                <FileText class="size-3.5" />详情
               </Button>
               <Button
                 v-if="task.result_image_urls?.[0]"
-                variant="secondary"
+                variant="ghost"
                 size="icon-sm"
                 title="下载"
                 aria-label="下载"
@@ -404,15 +403,15 @@ onMounted(() => {
           </div>
 
           <!-- 文字层：提示词优先，参数与日期压成一行 -->
-          <div class="min-w-0 flex-1 px-2.5 py-2">
+          <div class="min-w-0 flex-1 pt-2.5">
             <p
               class="line-clamp-2 text-sm leading-5 break-words"
               :title="task.prompt"
             >
               {{ task.prompt || '（无提示词）' }}
             </p>
-            <p class="text-muted-foreground mt-1 flex min-w-0 items-center gap-1.5 text-sm tabular-nums">
-              <span class="truncate">{{ task.model }}</span>
+            <p class="text-muted-foreground mt-1 flex min-w-0 items-center gap-1.5 text-xs tabular-nums">
+              <span class="truncate">{{ modelCatalog.displayNameFor(task.model) }}</span>
               <span aria-hidden="true">·</span>
               <span class="shrink-0">{{ task.resolution || '—' }} {{ task.aspectRatio || '' }}</span>
               <span aria-hidden="true">·</span>

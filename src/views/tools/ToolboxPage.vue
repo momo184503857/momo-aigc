@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onActivated, ref } from 'vue'
-import { ArrowRight } from '@lucide/vue'
+import { Droplets, Shirt, PersonStanding, FileSpreadsheet, ScanFace, Sparkles, Image } from '@lucide/vue'
+import type { Component } from 'vue'
 import { useRouter } from 'vue-router'
-import { DsScrollPage as PageLayout, DsToolCard, Badge, Button } from '@/components/design-system'
+import { DsScrollPage as PageLayout, DsToolCard, Button } from '@/components/design-system'
 import { toolboxTools, imageCorrectionTool } from '@/configs/toolbox'
 import { toolboxApi } from '@/services/toolboxApi'
 import { useUiFeedback } from '@/composables/useUiFeedback'
@@ -10,7 +11,10 @@ const router = useRouter()
 const { error } = useUiFeedback()
 const images = ref<Record<string, string>>({})
 const redPreviewUrl = `${import.meta.env.BASE_URL}image-tools/remove-red-preview.svg`
-const tools = [{ ...imageCorrectionTool, disabled: false }, ...toolboxTools.map(tool => ({ ...tool, disabled: false })), { id: 'placeholder-1', title: '敬请期待', description: '更多 AI 工具正在开发中，即将上线……', disabled: true }]
+/** 无介绍图时的占位图标（按工具语义）。 */
+const TOOL_ICONS: Record<string, Component> = { 'remove-red': Droplets, 'batch-clothes-swap': PersonStanding, 'batch-pose-swap': Shirt, 'batch-spreadsheet': FileSpreadsheet, 'batch-face-swap': ScanFace }
+const tools = [{ ...imageCorrectionTool, disabled: false }, ...toolboxTools.map(tool => ({ ...tool, disabled: false })), { id: 'placeholder-1', title: '更多工具', description: '更多批量工具正在开发中，即将上线', disabled: true }]
+  .map(tool => ({ ...tool, icon: TOOL_ICONS[tool.id] || Sparkles }))
 onActivated(async () => {
   try { images.value = await toolboxApi.images() }
   catch { error('工具介绍图加载失败，请稍后重试') }
@@ -18,30 +22,21 @@ onActivated(async () => {
 </script>
 
 <template>
-  <PageLayout>
+  <PageLayout show-heading>
     <template #header>
-      <h2>AI 工具箱</h2>
-      <p class="text-muted-foreground mt-0.5 text-sm">
-        批量流水线入口：一组素材 × 一次配置，提交为多个生图任务
-      </p>
+      <h1>批量工具</h1>
+      <p>一组素材、一次配置，批量提交生图任务；结果会出现在右侧结果区和「我的作品」</p>
     </template>
-
     <template #extra>
-      <Badge variant="secondary" class="tabular-nums">{{ tools.filter(t => !t.disabled).length }} 个工具可用</Badge>
-      <Button variant="outline" size="sm" class="gap-1.5" @click="router.push('/results')">
-        <ArrowRight class="size-3.5" />
-        生成结果
-      </Button>
+      <Button variant="ghost" size="sm" @click="router.push('/assets/results')"><Image />查看生图记录</Button>
     </template>
 
-    <section class="content-max" aria-label="批量工具">
-      <ul class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <li v-for="tool in tools" :key="tool.id" class="min-w-0">
-          <DsToolCard :title="tool.title" :description="tool.description" :image-url="images[tool.id]" :disabled="tool.disabled" @enter="router.push(`/toolbox/${tool.id}`)">
-            <template v-if="tool.id === 'remove-red'" #media><img :src="redPreviewUrl" alt="图片去红效果示意" class="size-full object-cover" /></template>
-          </DsToolCard>
-        </li>
-      </ul>
-    </section>
+    <ul class="ds-tool-grid" aria-label="批量工具">
+      <li v-for="tool in tools" :key="tool.id" class="min-w-0">
+        <DsToolCard :title="tool.title" :description="tool.description" :icon="tool.icon" :image-url="images[tool.id]" :disabled="tool.disabled" @enter="router.push(`/toolbox/${tool.id}`)">
+          <template v-if="tool.id === 'remove-red'" #media><img :src="redPreviewUrl" alt="图片去红效果示意" /></template>
+        </DsToolCard>
+      </li>
+    </ul>
   </PageLayout>
 </template>

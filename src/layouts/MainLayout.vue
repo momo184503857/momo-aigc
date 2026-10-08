@@ -6,7 +6,6 @@ import { useServerStatusStore } from '@/stores/serverStatus'
 import { useTaskPanelStore } from '@/stores/taskPanel'
 import { useStudioCanvas } from '@/composables/useStudioCanvas'
 import SidebarMenu from '@/components/SidebarMenu.vue'
-import CreationModeNav from '@/components/CreationModeNav.vue'
 import TaskPanel from '@/components/TaskPanel.vue'
 import HelpDrawer from '@/components/help/HelpDrawer.vue'
 import { SidebarInset, SidebarProvider } from '@/components/design-system/primitives/sidebar'
@@ -37,7 +36,6 @@ onMounted(() => {
     <SidebarMenu />
 
     <SidebarInset :style="contentStyle" class="h-svh overflow-hidden" :data-studio-composer="canvasMode || undefined">
-      <CreationModeNav />
       <!-- 滚动与内边距全部交给页面外壳 PageLayout（.page-content 是唯一滚动容器），
            页面才能做全出血布局与吸底动作栏 -->
       <div class="min-h-0 flex-1 overflow-hidden">

@@ -1,24 +1,28 @@
 <script setup lang="ts">
 defineOptions({ name: 'PromptLibraryPage' })
 import { ref, onMounted } from 'vue'
-import { Plus, Pencil, Trash2, Star, LoaderCircle } from '@lucide/vue'
+import { Plus, Pencil, Trash2, Star, LoaderCircle, X } from '@lucide/vue'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const { success, error, confirmDanger } = useUiFeedback()
 import { promptLibraryApi } from '@/services/promptLibraryApi'
 import type { PromptLibraryItem } from '@/services/promptLibraryApi'
 import { usePromptLibrary } from '@/composables/usePromptLibrary'
 import {
-  Button, Input, Textarea, Badge, Switch, UiEmptyState, UiPagination,
-  DsPage, DsSection, DsField, Skeleton,
+  Button, Input, Textarea, Badge, UiEmptyState, UiPagination,
+  DsScrollPage as PageLayout, DsSearchInput, DsField, Skeleton,
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/design-system'
+import { ToggleGroup, ToggleGroupItem } from '@/components/design-system/primitives/toggle-group'
 
 // 列表/筛选/分页/收藏 共享逻辑
 const {
   loading, allTags, displayItems, total,
   keyword, activeTag, onlyFavorites, page, pageSize,
   load, toggleFavorite,
-} = usePromptLibrary({ pageSize: 10 })
+} = usePromptLibrary({ pageSize: 12 })
+
+const ALL_TAGS = '__all__'
+function selectTag(value: unknown) { activeTag.value = !value || value === ALL_TAGS ? undefined : String(value) }
 
 const dialogVisible = ref(false)
 const isEditing = ref(false)
@@ -108,38 +112,46 @@ onMounted(loadList)
 </script>
 
 <template>
-  <DsPage title="提示词库">
-    <template #actions><Button @click="openCreate"><Plus />新建提示词</Button></template>
-    <template #filters>
-      <div class="ds-row">
-        <Input v-model="keyword" aria-label="搜索提示词" placeholder="搜索提示词标题和正文" />
-        <div class="ds-row"><Switch id="prompt-favorites" v-model="onlyFavorites" aria-label="仅看收藏" /><label for="prompt-favorites" class="ds-caption">仅看收藏</label></div>
-      </div>
-      <div v-if="allTags.length" class="ds-row" role="group" aria-label="标签筛选">
-        <Button size="sm" :variant="!activeTag ? 'default' : 'outline'" :aria-pressed="!activeTag" @click="activeTag = undefined">全部</Button>
-        <Button v-for="tag in allTags" :key="tag" size="sm" :variant="activeTag === tag ? 'default' : 'outline'" :aria-pressed="activeTag === tag" @click="activeTag = tag">{{ tag }}</Button>
-      </div>
+  <PageLayout show-heading>
+    <template #header>
+      <h1>提示词库</h1>
+      <p>把常用的画面描述存在这里；自由生图时点「从提示词库选择」即可一键带入</p>
     </template>
-    <div v-if="loading" role="status" aria-label="正在加载提示词" class="ds-stack"><Skeleton v-for="n in 3" :key="n" class="h-20" /></div>
-    <UiEmptyState v-else-if="!displayItems.length" title="暂无提示词" description="调整筛选条件或新建提示词" />
-    <div v-else class="ds-stack">
-      <DsSection v-for="item in displayItems" :key="item.id" :title="item.name">
-        <template #actions>
-          <Button size="icon-sm" :variant="item.is_starred ? 'secondary' : 'ghost'" :aria-label="`${item.is_starred ? '取消收藏' : '收藏'}${item.name}`" :aria-pressed="item.is_starred" @click="toggleFavorite(item)"><Star /></Button>
-        </template>
-        <p class="ds-content-excerpt">{{ item.content }}</p>
-        <div class="ds-row">
+    <template #extra><Button @click="openCreate"><Plus />新建提示词</Button></template>
+    <template #filters>
+      <div class="w-72 max-w-full"><DsSearchInput v-model="keyword" aria-label="搜索提示词" placeholder="搜索标题和正文" /></div>
+      <Button size="sm" :variant="onlyFavorites ? 'secondary' : 'ghost'" :aria-pressed="onlyFavorites" @click="onlyFavorites = !onlyFavorites">
+        <Star :class="{ 'fill-current': onlyFavorites }" />只看收藏
+      </Button>
+      <ToggleGroup v-if="allTags.length" type="single" class="ds-pill-toggle" aria-label="标签筛选" :model-value="activeTag || ALL_TAGS" @update:model-value="selectTag">
+        <ToggleGroupItem :value="ALL_TAGS">全部</ToggleGroupItem>
+        <ToggleGroupItem v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</ToggleGroupItem>
+      </ToggleGroup>
+    </template>
+
+    <div v-if="loading" role="status" aria-label="正在加载提示词" class="ds-text-card-grid"><Skeleton v-for="n in 6" :key="n" class="h-44 rounded-2xl" /></div>
+    <UiEmptyState v-else-if="!displayItems.length" :title="keyword || activeTag || onlyFavorites ? '没有符合条件的提示词' : '还没有提示词'" :description="keyword || activeTag || onlyFavorites ? '换个关键词或标签试试。' : '把常用的画面描述保存下来，生成时一键带入。'">
+      <Button v-if="!keyword && !activeTag && !onlyFavorites" variant="outline" @click="openCreate"><Plus />新建提示词</Button>
+    </UiEmptyState>
+    <ul v-else class="ds-text-card-grid">
+      <li v-for="item in displayItems" :key="item.id" class="ds-text-card">
+        <div class="ds-text-card-head">
+          <h2 class="ds-text-card-title" :title="item.name">{{ item.name }}</h2>
+          <Button size="icon-sm" variant="ghost" class="ds-text-card-star" :data-active="item.is_starred || undefined" :aria-label="`${item.is_starred ? '取消收藏' : '收藏'}${item.name}`" :aria-pressed="item.is_starred" @click="toggleFavorite(item)"><Star :class="{ 'fill-current': item.is_starred }" /></Button>
+        </div>
+        <p class="ds-text-card-body">{{ item.content }}</p>
+        <div v-if="item.tags?.length || Object.values(item.segments || {}).some(Boolean)" class="ds-text-card-tags">
           <Badge v-if="Object.values(item.segments || {}).some(Boolean)" variant="success">结构化</Badge>
           <Badge v-for="tag in item.tags" :key="tag" variant="secondary">{{ tag }}</Badge>
         </div>
-        <template #footer>
-          <Button size="sm" variant="outline" @click="openEdit(item)"><Pencil />编辑</Button>
-          <Button size="sm" variant="destructive" @click="handleDelete(item)"><Trash2 />删除</Button>
-        </template>
-      </DsSection>
-    </div>
-    <template #footer>
-      <UiPagination v-if="total > pageSize" v-model:current-page="page" :page-size="pageSize" :page-sizes="[pageSize]" :total="total" />
+        <div class="ds-text-card-actions">
+          <Button size="sm" variant="ghost" @click="openEdit(item)"><Pencil />编辑</Button>
+          <Button size="icon-sm" variant="ghost" class="ds-text-card-delete" :aria-label="`删除${item.name}`" title="删除" @click="handleDelete(item)"><Trash2 /></Button>
+        </div>
+      </li>
+    </ul>
+    <template v-if="total > pageSize" #footer>
+      <UiPagination v-model:current-page="page" :page-size="pageSize" :page-sizes="[pageSize]" :total="total" />
     </template>
     <Dialog :open="dialogVisible" @update:open="(v: boolean) => { if (!saving) dialogVisible = v }">
       <DialogContent class="sm:max-w-4xl" @pointer-down-outside.prevent>
@@ -147,7 +159,7 @@ onMounted(loadList)
         <form id="prompt-edit-form" class="ds-stack" @submit.prevent="handleSave">
           <DsField v-slot="field" label="标签">
             <div class="ds-row">
-              <div v-for="tag in form.tags" :key="tag" class="ds-row"><Badge variant="secondary">{{ tag }}</Badge><Button size="icon-sm" variant="destructive" :disabled="saving" :aria-label="`移除标签${tag}`" @click="removeTag(tag)">×</Button></div>
+              <Badge v-for="tag in form.tags" :key="tag" variant="secondary" class="gap-0.5 pr-0.5">{{ tag }}<Button size="icon-xs" variant="ghost" :disabled="saving" :aria-label="`移除标签${tag}`" @click="removeTag(tag)"><X /></Button></Badge>
               <Input :id="field.id" v-model="tagInput" :aria-describedby="field.describedby" placeholder="输入标签后回车" :disabled="saving" list="prompt-tag-options" @keydown.enter.prevent="addTagFromInput" />
               <datalist id="prompt-tag-options"><option v-for="tag in allTags" :key="tag" :value="tag" /></datalist>
             </div>
@@ -165,5 +177,5 @@ onMounted(loadList)
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </DsPage>
+  </PageLayout>
 </template>

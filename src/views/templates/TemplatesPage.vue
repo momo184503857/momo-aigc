@@ -20,6 +20,7 @@ import {
 } from '@lucide/vue'
 import { templateApi, type TemplateTag } from '@/services/templateApi'
 import { useTemplateUpload } from '@/composables/useTemplateUpload'
+import CreationModeNav from '@/components/CreationModeNav.vue'
 import { DsScrollPage as PageLayout } from '@/components/design-system'
 import GalleryTagInput from '@/components/gallery/GalleryTagInput.vue'
 import { UiEmptyState, UiImagePreview, UiPagination } from '@/components/design-system'
@@ -28,7 +29,6 @@ import { Input } from '@/components/design-system/primitives/input'
 import { Label } from '@/components/design-system/primitives/label'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Skeleton } from '@/components/design-system/primitives/skeleton'
-import { Separator } from '@/components/design-system/primitives/separator'
 import { cn } from '@/lib/utils'
 import {
   Dialog,
@@ -419,16 +419,62 @@ async function removeFromStarred(tmpl: TemplateItem) {
 </script>
 
 <template>
-  <PageLayout>
+  <PageLayout show-heading>
     <template #header>
-      <h2>模板图库</h2>
-      <p class="text-muted-foreground mt-1 max-w-3xl text-sm leading-normal">
-        上传、打标签并检索参考图。被收藏的图片会按你排定的顺序出现在工作台的「收藏模板」里。
-      </p>
+      <h1>我的作品</h1>
+      <p>上传、打标签并检索参考图；收藏的图片会按你排定的顺序出现在快速生图的「收藏模板」里</p>
+    </template>
+    <template #filters>
+      <CreationModeNav />
+    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="按标签筛选">
+      <Badge
+        as="button"
+        type="button"
+        :variant="selectedTagId === undefined ? 'default' : 'secondary'"
+        :aria-pressed="selectedTagId === undefined"
+        class="cursor-pointer select-none"
+        @click="selectedTagId = undefined"
+      >
+        全部
+      </Badge>
+      <Badge
+        as="button"
+        type="button"
+        :variant="selectedTagId === 'starred' ? 'default' : 'secondary'"
+        :aria-pressed="selectedTagId === 'starred'"
+        class="cursor-pointer select-none"
+        @click="selectedTagId = 'starred'"
+      >
+        我的收藏
+      </Badge>
+      <Badge
+        v-for="tag in tags"
+        :key="tag.id"
+        as="button"
+        type="button"
+        :variant="selectedTagId === tag.id ? 'default' : 'secondary'"
+        :aria-pressed="selectedTagId === tag.id"
+        class="cursor-pointer select-none"
+        @click="selectedTagId = tag.id"
+      >
+        {{ tag.name }} ({{ tag.usage_count }})
+      </Badge>
+    </div>
+      <span class="text-muted-foreground text-sm tabular-nums">共 {{ total }} 张<template v-if="pageCount > 1"> · 第 {{ currentPage }} / {{ pageCount }} 页</template></span>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        title="刷新"
+        aria-label="刷新图库"
+        :disabled="loading"
+        @click="loadTemplates"
+      >
+        <RefreshCw class="size-4" :class="cn('transition-transform', loading && 'animate-spin')" />
+      </Button>
     </template>
     <template #extra>
       <Button
-        :variant="starredMode ? 'secondary' : 'outline'"
+        :variant="starredMode ? 'secondary' : 'ghost'"
         size="sm"
         class="gap-1.5"
         @click="toggleStarredMode"
@@ -443,82 +489,26 @@ async function removeFromStarred(tmpl: TemplateItem) {
       </Button>
     </template>
 
-    <!-- 吸顶工具栏：标签筛选 / 列表概览 / 选择态动作 -->
-    <div class="bg-background sticky top-0 z-20 mb-3 border-b pb-2.5">
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="按标签筛选">
-          <Badge
-            as="button"
-            type="button"
-            :variant="selectedTagId === undefined ? 'default' : 'secondary'"
-            :aria-pressed="selectedTagId === undefined"
-            class="cursor-pointer select-none"
-            @click="selectedTagId = undefined"
-          >
-            全部
-          </Badge>
-          <Badge
-            as="button"
-            type="button"
-            :variant="selectedTagId === 'starred' ? 'default' : 'secondary'"
-            :aria-pressed="selectedTagId === 'starred'"
-            class="cursor-pointer select-none"
-            @click="selectedTagId = 'starred'"
-          >
-            我的收藏
-          </Badge>
-          <Badge
-            v-for="tag in tags"
-            :key="tag.id"
-            as="button"
-            type="button"
-            :variant="selectedTagId === tag.id ? 'default' : 'secondary'"
-            :aria-pressed="selectedTagId === tag.id"
-            class="cursor-pointer select-none"
-            @click="selectedTagId = tag.id"
-          >
-            {{ tag.name }} ({{ tag.usage_count }})
-          </Badge>
-        </div>
-
-        <Separator orientation="vertical" class="h-4" />
-
-        <span class="text-muted-foreground text-sm tabular-nums">
-          共 {{ total }} 张 · 第 {{ currentPage }} / {{ pageCount }} 页
-        </span>
-
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title="刷新"
-          aria-label="刷新图库"
-          :disabled="loading"
-          @click="loadTemplates"
-        >
-          <RefreshCw class="size-4" :class="cn('transition-transform', loading && 'animate-spin')" />
+    <!-- 选择态：只有选了东西才出现，浮在滚动区顶部 -->
+    <div
+      v-if="selectedIds.size > 0 && !starredMode"
+      class="bg-card sticky top-0 z-20 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2 shadow-md"
+    >
+      <span class="text-sm font-medium tabular-nums">已选 {{ selectedIds.size }} 张</span>
+      <div class="ml-auto flex items-center gap-2">
+        <Button variant="ghost" size="sm" class="gap-1.5" @click="clearSelection">
+          <X class="size-3.5" />取消选择
         </Button>
-
-        <!-- 选择态：只有选了东西才出现，替代原来常驻的批量条 -->
-        <template v-if="selectedIds.size > 0 && !starredMode">
-          <Separator orientation="vertical" class="h-4" />
-          <span class="text-sm font-medium tabular-nums">已选 {{ selectedIds.size }} 张</span>
-          <div class="ml-auto flex items-center gap-2">
-            <Button variant="ghost" size="sm" class="gap-1.5" @click="clearSelection">
-              <X class="size-3.5" />取消选择
-            </Button>
-            <Button variant="destructive" size="sm" class="gap-1.5" @click="batchDelete">
-              <Trash2 class="size-3.5" />批量删除
-            </Button>
-          </div>
-        </template>
+        <Button variant="destructive" size="sm" class="gap-1.5" @click="batchDelete">
+          <Trash2 class="size-3.5" />批量删除
+        </Button>
       </div>
-
-      <!-- 收藏模式说明：贴着工具栏，不再单独占一条彩色横幅 -->
-      <p v-if="starredMode" class="text-muted-foreground flex items-center gap-1.5 pt-2 text-sm">
-        <GripVertical class="size-3.5 shrink-0" />
-        把图片拖到下方「收藏序列」即可设为收藏；在序列里左右拖动调整顺序，越靠左越靠前。
-      </p>
     </div>
+    <!-- 收藏模式说明 -->
+    <p v-if="starredMode" class="text-muted-foreground mb-4 flex items-center gap-1.5 text-sm">
+      <GripVertical class="size-3.5 shrink-0" />
+      把图片拖到下方「收藏序列」即可设为收藏；在序列里左右拖动调整顺序，越靠左越靠前。
+    </p>
 
     <!-- 加载失败 -->
     <div
@@ -533,11 +523,11 @@ async function removeFromStarred(tmpl: TemplateItem) {
     </div>
 
     <!-- 图块即数据表面：1px 描边，不再套一层灰底卡 -->
-    <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(172px,1fr))] gap-3">
+    <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-4 gap-y-6">
       <template v-if="loading && templates.length === 0">
-        <div v-for="i in 12" :key="`sk-${i}`" class="overflow-hidden rounded-lg border">
-          <Skeleton class="aspect-square w-full rounded-none" />
-          <div class="flex flex-col gap-1.5 p-2.5">
+        <div v-for="i in 12" :key="`sk-${i}`">
+          <Skeleton class="aspect-[3/4] w-full rounded-xl" />
+          <div class="flex flex-col gap-1.5 pt-2.5">
             <Skeleton class="h-3.5 w-4/5" />
             <Skeleton class="h-3 w-2/5" />
           </div>
@@ -561,17 +551,14 @@ async function removeFromStarred(tmpl: TemplateItem) {
         <article
           v-for="t in templates"
           :key="t.id"
-          class="group relative flex flex-col overflow-hidden rounded-lg border bg-card transition-colors hover:border-input"
-          :class="cn(
-            selectedIds.has(t.id) && !starredMode && 'border-primary ring-1 ring-primary/45',
-            starredMode && t.is_starred && 'border-dashed opacity-60',
-          )"
+          class="group relative flex min-w-0 flex-col"
+          :class="cn(starredMode && t.is_starred && 'opacity-50')"
           :draggable="starredMode"
           @dragstart="handleGridDragStart($event, t)"
         >
           <div
-            class="relative aspect-square overflow-hidden bg-muted"
-            :class="starredMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'"
+            class="relative aspect-[3/4] overflow-hidden rounded-xl bg-muted"
+            :class="cn(starredMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in', selectedIds.has(t.id) && !starredMode && 'ring-foreground ring-offset-background ring-2 ring-offset-2')"
             @click="!starredMode && openPreview(t.public_url)"
           >
             <DsThumbnail
@@ -579,12 +566,12 @@ async function removeFromStarred(tmpl: TemplateItem) {
               :alt="t.name || t.original_filename"
               draggable="false"
               loading="lazy"
-              class="size-full object-cover transition-transform duration-300 group-hover:scale-[1.025]"
+              class="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
             />
 
             <!-- 收藏状态：图块角标 -->
-            <div v-if="t.is_starred" class="absolute top-1.5 left-1.5 z-10">
-              <Badge variant="warning" class="h-5 gap-1 border border-border/60 px-1.5">
+            <div v-if="t.is_starred" class="absolute top-2 left-2 z-10">
+              <Badge variant="secondary" class="bg-card/85 h-5 gap-1 px-1.5 backdrop-blur-sm">
                 <Star class="size-3 fill-current" />收藏
               </Badge>
             </div>
@@ -605,7 +592,7 @@ async function removeFromStarred(tmpl: TemplateItem) {
               :title="selectedIds.has(t.id) ? '取消选择' : '选择这张'"
               :aria-label="selectedIds.has(t.id) ? '取消选择' : '选择这张'"
               :aria-pressed="selectedIds.has(t.id)"
-              class="absolute top-1.5 right-1.5 z-20 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+              class="absolute top-2 right-2 z-20 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
               :class="selectedIds.has(t.id) && 'opacity-100'"
               @click.stop="toggleSelect(t.id)"
             >
@@ -615,10 +602,10 @@ async function removeFromStarred(tmpl: TemplateItem) {
             <!-- 悬停操作层：预览、编辑、收藏与删除 -->
             <div
               v-if="!starredMode"
-              class="absolute left-1.5 bottom-1.5 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+              class="bg-card/85 absolute right-2 bottom-2 left-2 z-20 flex items-center justify-between gap-1 rounded-xl p-1 opacity-0 shadow-md backdrop-blur-md transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
             >
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="icon-sm"
                 title="看大图"
                 aria-label="看大图"
@@ -627,11 +614,11 @@ async function removeFromStarred(tmpl: TemplateItem) {
               >
                 <Eye class="size-3.5" />
               </Button>
-              <Button variant="secondary" size="icon-sm" title="编辑名称与标签" aria-label="编辑名称与标签" @click.stop="openEdit(t)">
+              <Button variant="ghost" size="icon-sm" title="编辑名称与标签" aria-label="编辑名称与标签" @click.stop="openEdit(t)">
                 <Pencil class="size-3.5" />
               </Button>
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="icon-sm"
                 :title="t.is_starred ? '取消收藏' : '收藏图片'"
                 :aria-label="t.is_starred ? '取消收藏' : '收藏图片'"
@@ -642,20 +629,20 @@ async function removeFromStarred(tmpl: TemplateItem) {
                 <LoaderCircle v-if="updatingStarIds.has(t.id)" class="size-3.5 animate-spin" />
                 <Star v-else class="size-3.5" :class="{ 'fill-current': !!t.is_starred }" />
               </Button>
-              <Button variant="secondary" size="icon-sm" title="删除图片" aria-label="删除图片" @click.stop="handleDelete(t)">
+              <Button variant="ghost" size="icon-sm" title="删除图片" aria-label="删除图片" @click.stop="handleDelete(t)">
                 <Trash2 class="size-3.5 text-destructive" />
               </Button>
             </div>
           </div>
 
-          <div class="min-w-0 px-2.5 py-2">
+          <div class="min-w-0 pt-2.5">
             <p
               class="truncate text-sm leading-5 font-medium"
               :title="t.name || t.original_filename"
             >
               {{ t.name || t.original_filename }}
             </p>
-            <p class="text-muted-foreground mt-0.5 truncate text-sm tabular-nums" :title="templateSpec(t)">
+            <p class="text-muted-foreground mt-0.5 truncate text-xs tabular-nums" :title="templateSpec(t)">
               {{ templateSpec(t) || '未标注尺寸' }}
             </p>
           </div>
@@ -665,14 +652,10 @@ async function removeFromStarred(tmpl: TemplateItem) {
 
     <!-- 分页（收藏模式下不需要翻页，故整条隐藏） -->
     <div
-      v-if="total > 0 && !starredMode"
-      class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
+      v-if="total > pageSize && !starredMode"
+      class="mt-8 flex flex-wrap items-center justify-between gap-3"
     >
-      <span v-if="total <= pageSize" class="text-muted-foreground text-sm tabular-nums">
-        共 {{ total }} 张图片，全部在本页
-      </span>
       <UiPagination
-        v-else
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
         :page-sizes="pageSizeOptions"
@@ -696,8 +679,8 @@ async function removeFromStarred(tmpl: TemplateItem) {
         <span v-if="dragState" class="text-muted-foreground text-sm">松手即保存顺序</span>
       </div>
       <div
-        class="border-border bg-card relative rounded-lg border-2 border-dashed p-2.5 transition-colors"
-        :class="{ 'border-primary bg-accent': isDropZoneActive }"
+        class="bg-card relative rounded-xl border border-dashed p-2.5 shadow-md transition-colors"
+        :class="{ 'border-foreground/40 bg-muted': isDropZoneActive }"
         @dragover="handleDropZoneDragOver"
         @dragleave="handleDropZoneDragLeave"
         @drop="handleDropZoneDrop"
@@ -714,7 +697,7 @@ async function removeFromStarred(tmpl: TemplateItem) {
             :class="{ 'is-dragging': dragState && dragState.index === index }"
             @mousedown="handleItemMouseDown($event, index)"
           >
-            <div class="border-border group-hover/zone:border-primary relative aspect-square overflow-hidden rounded-md border-2 transition-colors">
+            <div class="relative aspect-square overflow-hidden rounded-lg bg-muted">
               <DsThumbnail :src="t.public_url" :alt="t.name" class="pointer-events-none size-full object-cover" />
               <span
                 class="bg-primary text-primary-foreground absolute top-1 left-1 flex size-4.5 items-center justify-center rounded text-sm font-semibold tabular-nums"
