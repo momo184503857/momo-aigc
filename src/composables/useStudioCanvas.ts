@@ -2,10 +2,8 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMediaQuery, useWindowSize } from '@vueuse/core'
 import { isStudioPath } from '@/configs/navigation'
-import { useTaskPanelStore } from '@/stores/taskPanel'
+import { TASK_PANEL_MIN_WIDTH, useTaskPanelStore } from '@/stores/taskPanel'
 
-/** 结果画布最小宽度：保证图片墙至少两列、任务列表一行完整显示。 */
-export const CANVAS_MIN_WIDTH = 440
 /** 快速生图常驻功能导航宽度，独立于可拖动的表单宽度。 */
 export const FEATURE_NAV_WIDTH = 128
 
@@ -20,7 +18,14 @@ export function useStudioCanvas() {
   const { width: viewportWidth } = useWindowSize()
   const canvasMode = computed(() => wideScreen.value && isStudioPath(route.path) && taskPanel.isSideBySide)
   const featureNavWidth = computed(() => route.path === '/workspace' ? FEATURE_NAV_WIDTH : 0)
-  /** 实际创作区宽度包含功能导航，给画布至少留出 CANVAS_MIN_WIDTH。 */
-  const composerWidth = computed(() => Math.max(320 + featureNavWidth.value, Math.min(taskPanel.composerWidth + featureNavWidth.value, viewportWidth.value - 76 - CANVAS_MIN_WIDTH)))
-  return { canvasMode, composerWidth, featureNavWidth }
+  // 主菜单宽 76px；浮动面板另留 12px 的右侧间距。
+  const availableWidth = computed(() => Math.max(TASK_PANEL_MIN_WIDTH, viewportWidth.value - 76))
+  const maxComposerWidth = computed(() => availableWidth.value - TASK_PANEL_MIN_WIDTH)
+  const composerWidth = computed(() => Math.max(0, Math.min(taskPanel.composerWidth + featureNavWidth.value, maxComposerWidth.value)))
+  const maxPanelWidth = computed(() => Math.max(TASK_PANEL_MIN_WIDTH, availableWidth.value - 12))
+  const panelWidth = computed(() => Math.min(taskPanel.panelWidth, maxPanelWidth.value))
+  function setComposerWidth(width: number) {
+    taskPanel.setComposerWidth(Math.max(0, Math.min(width, maxComposerWidth.value)) - featureNavWidth.value)
+  }
+  return { canvasMode, composerWidth, maxComposerWidth, setComposerWidth, maxPanelWidth, panelWidth }
 }

@@ -2,7 +2,7 @@
 import { DsSearchInput, DsCascaderPicker } from '@/components/design-system'
 import { useMediaQuery, useWindowSize } from '@vueuse/core'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { useTaskPanelStore } from '@/stores/taskPanel'
+import { TASK_PANEL_MIN_WIDTH, useTaskPanelStore } from '@/stores/taskPanel'
 import { useInfiniteLoader } from '@/composables/useInfiniteLoader'
 import { useTaskManager } from '@/composables/useTaskManager'
 import { useStudioCanvas } from '@/composables/useStudioCanvas'
@@ -22,7 +22,7 @@ const narrowScreen = useMediaQuery('(max-width: 1023px)')
 const { width: viewportWidth } = useWindowSize()
 const tm = useTaskManager()
 // 创作页宽屏并排模式：任务列表作为右侧结果画布，仍支持切换和收起。
-const { canvasMode, composerWidth, featureNavWidth } = useStudioCanvas()
+const { canvasMode, composerWidth, maxComposerWidth, setComposerWidth, maxPanelWidth, panelWidth } = useStudioCanvas()
 const visible = computed(() => !taskPanel.isCollapsed)
 const operationsExpanded = ref(false)
 const moreMarker = ref<HTMLElement>()
@@ -64,19 +64,18 @@ let dragStartWidth = 0
 let dragStartComposer = 0
 let previousCursor = ''
 let previousUserSelect = ''
-const maxPanelWidth = computed(() => Math.max(360, viewportWidth.value - 320))
 function resizePanel(width: number) { taskPanel.setWidth(Math.min(maxPanelWidth.value, width)) }
 /** 方向键调宽：画布模式下调整左侧表单宽度，方向与拖动一致。 */
 function nudge(delta: number) {
-  if (canvasMode.value) taskPanel.setComposerWidth(composerWidth.value - featureNavWidth.value - delta)
-  else resizePanel(Math.min(taskPanel.panelWidth, maxPanelWidth.value) + delta)
+  if (canvasMode.value) setComposerWidth(composerWidth.value - delta)
+  else resizePanel(panelWidth.value + delta)
 }
 
 function onSplitterPointerDown(e: PointerEvent) {
   if (!visible.value || narrowScreen.value || e.button !== 0) return
   isDragging.value = true
   dragStartX = e.clientX
-  dragStartComposer = composerWidth.value - featureNavWidth.value
+  dragStartComposer = composerWidth.value
   dragStartWidth = (e.currentTarget as HTMLElement).closest('.task-panel')!.getBoundingClientRect().width
   previousCursor = document.body.style.cursor
   previousUserSelect = document.body.style.userSelect
@@ -88,7 +87,7 @@ function onSplitterPointerDown(e: PointerEvent) {
 function onPointerMove(e: PointerEvent) {
   if (!isDragging.value) return
   const delta = dragStartX - e.clientX
-  if (canvasMode.value) taskPanel.setComposerWidth(dragStartComposer - delta)
+  if (canvasMode.value) setComposerWidth(dragStartComposer - delta)
   else resizePanel(dragStartWidth + delta)
 }
 
@@ -127,7 +126,7 @@ function onBackdropClick() {
 
 const panelStyle = computed(() => canvasMode.value
   ? { left: `calc(var(--ds-sidebar-width) + ${composerWidth.value}px)` }
-  : { width: (narrowScreen.value ? viewportWidth.value : Math.min(taskPanel.panelWidth, viewportWidth.value - 320)) + 'px' })
+  : { width: (narrowScreen.value ? viewportWidth.value : panelWidth.value) + 'px' })
 
 // 分类节点仅展开子项，最终筛选仍使用原有 feature_id。
 const ALL_FEATURES = '__all__'
@@ -190,7 +189,9 @@ function clearRemarkSearch() {
       role="separator"
       :aria-label="canvasMode ? '调整创作表单与结果区宽度' : '调整任务面板宽度'"
       aria-orientation="vertical"
-      :aria-valuenow="canvasMode ? composerWidth : Math.min(taskPanel.panelWidth, maxPanelWidth)"
+      :aria-valuemin="canvasMode ? 0 : TASK_PANEL_MIN_WIDTH"
+      :aria-valuemax="canvasMode ? maxComposerWidth : maxPanelWidth"
+      :aria-valuenow="canvasMode ? composerWidth : panelWidth"
       title="左右拖动调整宽度，也可使用左右方向键"
       @pointerdown="onSplitterPointerDown"
       @keydown.left.prevent="nudge(24)"
