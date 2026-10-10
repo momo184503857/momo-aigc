@@ -242,10 +242,6 @@ defineExpose({ open })
       <DialogHeader :class="studio ? 'studio-compare-header' : 'sr-only'">
         <DialogTitle>图片对比</DialogTitle>
       </DialogHeader>
-    <div class="compare-nav-hint">
-      <span>按 <kbd>&uarr;</kbd> <kbd>&darr;</kbd> 方向键切换任务</span>
-      <span class="compare-nav-pos">{{ currentIndex + 1 }} / {{ tasks.length }}</span>
-    </div>
     <template v-if="modelValue && currentTask">
       <div class="compare-layout">
         <!-- 左：参考图 -->
@@ -331,7 +327,13 @@ defineExpose({ open })
           @process="processCorrection" @reset="resetCorrection" @close="closeCorrectionPanel" />
       </div>
       <div class="compare-footer">
-        <span class="compare-footer-status" role="status" aria-live="polite">{{ redBusy ? '正在处理当前结果图…' : correctedUrl ? '当前显示去红结果' : '' }}</span>
+        <div class="compare-footer-info">
+          <div class="compare-nav-hint">
+            <span class="compare-nav-pos">{{ currentIndex + 1 }} / {{ tasks.length }}</span>
+            <span class="compare-keyboard-hint">按 <kbd>&uarr;</kbd> <kbd>&darr;</kbd> 方向键切换任务</span>
+          </div>
+          <span class="compare-footer-status" role="status" aria-live="polite">{{ redBusy ? '正在处理当前结果图…' : correctedUrl ? '当前显示去红结果' : '' }}</span>
+        </div>
         <Button variant="outline" :disabled="!sourceResultUrl || downloading || redBusy" @click="downloadCurrentResult">
           <LoaderCircle v-if="downloading" class="size-4 animate-spin" /><Download v-else class="size-4" />下载
         </Button>
@@ -348,14 +350,12 @@ defineExpose({ open })
 .compare-nav-hint {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 0 12px 0;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
   font-size: var(--ds-font-small);
   color: var(--muted-foreground);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 12px;
 }
-.compare-nav-hint kbd {
+.compare-keyboard-hint kbd {
   display: inline-block;
   padding: 2px 6px;
   font-size: var(--ds-font-small);
@@ -492,7 +492,9 @@ defineExpose({ open })
 .compare-dialog.with-red-panel .compare-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 240px; }
 .compare-dialog .compare-side,.compare-dialog .compare-main,.compare-dialog .zoom-container { min-height:0; }
 .compare-footer { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:var(--ds-space-3); flex-shrink:0; padding-top:var(--ds-space-3); border-top:1px solid var(--border); }
-.compare-footer-status { margin-right:auto; font-size:var(--ds-font-small); color:var(--muted-foreground); }
+.compare-footer-info { display:flex; flex-direction:column; gap:var(--ds-space-1); margin-right:auto; }
+.compare-keyboard-hint, .compare-footer-status { font-size:var(--ds-font-small); color:var(--muted-foreground); }
+.compare-footer-status:empty { display:none; }
 @media(max-width:900px),(max-height:740px) {
   .compare-dialog.with-red-panel .compare-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; }
   .with-red-panel .red-correction-panel { grid-column:1 / -1; }

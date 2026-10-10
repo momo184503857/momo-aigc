@@ -175,7 +175,7 @@ function showPreview(dataUrl: string) {
         :style="{ width: size + 'px', height: size + 'px' }"
       >
         <DsThumbnail :src="img.dataUrl" class="size-full cursor-zoom-in object-cover" @click="showPreview(img.dataUrl)" />
-        <Button variant="secondary" size="icon-sm"
+        <Button variant="image-overlay" size="icon-sm"
           type="button"
           class="absolute top-1.5 right-1.5 z-2 flex cursor-pointer items-center justify-center"
           :aria-label="`删除图片${i + 1}`"
@@ -184,14 +184,14 @@ function showPreview(dataUrl: string) {
           <X class="size-3.5" />
         </Button>
         <div class="absolute right-1.5 bottom-1.5 z-2 flex gap-1.5">
-          <Button variant="secondary" size="icon-sm"
+          <Button variant="image-overlay" size="icon-sm"
             :aria-label="`查看图片${i + 1}`"
             title="查看图片"
             @click.stop="showPreview(img.dataUrl)"
           >
             <Eye class="size-3.5" />
           </Button>
-          <Button variant="secondary" size="icon-sm"
+          <Button variant="image-overlay" size="icon-sm"
             :aria-label="`替换图片${i + 1}`"
             title="替换图片"
             @click.stop="handleReplaceClick(i)"

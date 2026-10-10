@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { GripVertical } from '@lucide/vue'
+import { Eye, GripVertical, RefreshCw, X } from '@lucide/vue'
 import * as U from '..'
 import { toast } from 'vue-sonner'
 import { useDesignSystem } from '../context'
@@ -21,7 +21,7 @@ const notice = ref(false)
 </script>
 <template>
   <div class="ds-stack">
-    <div v-if="family === 'button'" class="ds-row"><U.Button v-for="variant in (['default','outline','secondary','ghost','destructive','link'] as const)" :key="variant" :variant="variant" :disabled="disabled"><U.Spinner v-if="state === 'loading'" />{{ variant }}</U.Button><U.Button size="sm">小按钮</U.Button><U.Button size="lg">大按钮</U.Button><U.Button variant="resize" :disabled="disabled" aria-label="调宽手柄示例"><GripVertical /></U.Button><U.Button v-for="size in (['icon-xs','icon-sm','icon','icon-lg'] as const)" :key="size" :size="size" variant="secondary" :aria-label="`图标按钮 ${size}`" :disabled="disabled">＋</U.Button></div>
+    <div v-if="family === 'button'" class="ds-row"><U.Button v-for="variant in (['default','outline','secondary','ghost','destructive','link','image-overlay'] as const)" :key="variant" :variant="variant" :disabled="disabled"><U.Spinner v-if="state === 'loading'" />{{ variant }}</U.Button><U.Button size="sm">小按钮</U.Button><U.Button size="lg">大按钮</U.Button><U.Button variant="resize" :disabled="disabled" aria-label="调宽手柄示例"><GripVertical /></U.Button><U.Button v-for="size in (['icon-xs','icon-sm','icon','icon-lg'] as const)" :key="size" :size="size" variant="secondary" :aria-label="`图标按钮 ${size}`" :disabled="disabled">＋</U.Button><div class="ds-slot-image relative size-40 overflow-hidden" aria-label="图片浮层按钮示例"><img :src="sampleImage" alt="服装参考图" class="size-full object-cover" /><U.Button variant="image-overlay" size="icon-sm" class="absolute top-1.5 right-1.5" aria-label="删除示例图片" :disabled="disabled" @click="notice = true"><X /></U.Button><div class="absolute right-1.5 bottom-1.5 flex gap-1.5"><U.Button variant="image-overlay" size="icon-sm" aria-label="查看示例图片" :disabled="disabled" @click="preview = true"><Eye /></U.Button><U.Button variant="image-overlay" size="icon-sm" aria-label="替换示例图片" :disabled="disabled" @click="notice = true"><RefreshCw /></U.Button></div><U.UiImagePreview v-model="preview" :url="sampleImage" /></div></div>
     <U.DsField v-else-if="['input','textarea','label'].includes(family)" v-slot="field" label="提示词" :error="state === 'error' ? '请填写提示词' : undefined" help="描述希望生成的内容" required><U.Textarea v-if="family === 'textarea'" :id="field.id" v-model="text" :aria-invalid="field.invalid" :aria-describedby="field.describedby" :disabled="disabled"><template #footer><span class="ds-caption">{{ text.length }}/32000</span></template></U.Textarea><U.Input v-else :id="field.id" v-model="text" :aria-invalid="field.invalid" :aria-describedby="field.describedby" :disabled="disabled" /></U.DsField>
     <div v-else-if="family === 'checkbox'" class="ds-row"><U.Checkbox id="ds-checkbox-demo" v-model="checked" :disabled="disabled" /><U.Label for="ds-checkbox-demo">保留原始构图</U.Label></div>
     <div v-else-if="family === 'switch'" class="ds-row"><U.Switch id="ds-switch-demo" v-model="checked" :disabled="disabled" /><U.Label for="ds-switch-demo">自动保存</U.Label></div>

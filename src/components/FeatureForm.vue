@@ -447,7 +447,7 @@ defineExpose({ setParams })
         />
       </div>
       <DsLinkedPanel
-        v-if="slots.length > 0 && starredTemplates.length > 0"
+        v-if="featureId === 'change-clothes' && slots.length > 0 && starredTemplates.length > 0"
         title="收藏模板"
         :anchor-offset="82"
         :anchor-label="slots[0].label"

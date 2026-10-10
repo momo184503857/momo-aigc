@@ -15,6 +15,9 @@
 .ds-theme [data-slot='button'][data-variant='outline']:hover:not(:disabled) { background: var(--muted); border-color: var(--ds-border-strong); }
 .ds-theme [data-slot='button'][data-variant='secondary'] { background: var(--ds-field); }
 .ds-theme [data-slot='button'][data-variant='secondary']:hover:not(:disabled) { background: var(--ds-field-hover); }
+/* 图片上的操作按钮沿用图片墙的浅色毛玻璃底，保证图标在复杂背景上可读。 */
+.ds-theme [data-slot='button'][data-variant='image-overlay'] { background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px); box-shadow: var(--ds-shadow); }
+.ds-theme [data-slot='button'][data-variant='image-overlay']:hover:not(:disabled) { background: var(--muted); }
 /* 表单控件：填充底 + 轻描边；聚焦时描边转为焦点色。 */
 .ds-theme [data-slot='input'], .ds-theme [data-slot='textarea'], .ds-theme [data-slot='select-trigger'] { min-height: var(--ds-control-height); border-radius: var(--ds-field-radius); background: var(--ds-field); border-color: var(--ds-field-border); transition: background-color var(--ds-motion-fast), border-color var(--ds-motion-fast); }
 .ds-theme [data-slot='input']:hover:not(:disabled):not(:focus-visible), .ds-theme [data-slot='textarea']:hover:not(:disabled):not(:focus-visible), .ds-theme [data-slot='select-trigger']:hover:not(:disabled) { background: var(--ds-field-hover); }

@@ -44,7 +44,7 @@
 .ds-studio-workspace { display: flex; height: 100%; min-height: 0; min-width: 0; background: var(--card); }
 .ds-studio-feature-nav { flex: 0 0 var(--ds-feature-nav-width); min-height: 0; overflow-y: auto; padding: var(--ds-space-6) var(--ds-space-3); border-right: 1px solid var(--border); }
 .ds-studio-feature-group + .ds-studio-feature-group { margin-top: var(--ds-space-5); }
-.ds-studio-feature-group > h2 { padding-inline: var(--ds-space-2); margin-bottom: var(--ds-space-2); font-size: var(--ds-font-small); font-weight: var(--ds-weight-medium); color: var(--muted-foreground); }
+.ds-studio-feature-group > h2 { display: flex; align-items: center; padding: var(--ds-space-2); margin-bottom: var(--ds-space-2); border-left: 3px solid var(--muted-foreground); background: var(--muted); font-size: var(--ds-font-small); font-weight: var(--ds-weight-heading); line-height: var(--ds-leading-tight); color: var(--foreground); }
 .ds-studio-feature-options { display: flex; flex-direction: column; gap: var(--ds-space-1); }
 .ds-theme .ds-studio-feature-option[data-slot='button'] { width: 100%; justify-content: flex-start; padding-inline: var(--ds-space-2); color: var(--muted-foreground); }
 .ds-theme .ds-studio-feature-option[data-active='true'] { background: var(--ds-field); color: var(--foreground); }
