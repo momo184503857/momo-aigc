@@ -1,3 +1,4 @@
+import { imageRetention } from '../../utils/imageRetentionRuntime.js'
 import { Router } from 'express'
 import { db } from '../../db/index.js'
 import { authMiddleware, AuthRequest } from '../../middleware/auth.js'
@@ -52,7 +53,7 @@ adminTasksRouter.get('/', (req: AuthRequest, res) => {
     success: true,
     data: {
       records: (rows as any[]).map((row) => {
-        const parsed = parseTaskListRow(row)
+        const parsed = imageRetention().decorateTask(parseTaskListRow(row))
         parsed.route_attempts = db.prepare(`
           SELECT a.*, p.name AS provider_name, m.display_name AS channel_model_name, k.name AS key_name
           FROM generation_route_attempts a

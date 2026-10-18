@@ -2,7 +2,6 @@ import { diagnosticFetch as fetch } from './diagnostics.js'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
-import { fileURLToPath } from 'url'
 import { getStorageConfig } from './storageConfig.js'
 import { uploadToOss, importResultToOss } from './oss.js'
 import { resolveImageExt, extFromUrlPathname } from './imageExt.js'
@@ -16,12 +15,9 @@ import { resolveImageExt, extFromUrlPathname } from './imageExt.js'
 
 export type StorageScope = 'inputs' | 'templates' | 'results' | 'materials'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-/** 本地存储根目录（server/data 已被 gitignore，密钥/图片均不入库；dist 编译后同层解析） */
-export const UPLOADS_ROOT = path.resolve(__dirname, '../../data/uploads')
-
-/** 缩略图与部署产物分离；原图保持不可变，派生图按版本持久化。 */
-export const THUMBNAILS_ROOT = path.resolve(__dirname, '../../data/thumbnails')
+export { UPLOADS_ROOT, THUMBNAILS_ROOT } from './storagePaths.js'
+import { UPLOADS_ROOT } from './storagePaths.js'
+import { imageRetention } from './imageRetentionRuntime.js'
 
 export const LOCAL_URL_PREFIX = '/api/files/'
 
@@ -80,10 +76,13 @@ export async function saveImage(opts: {
     const abs = path.join(UPLOADS_ROOT, objectKey)
     await fs.promises.mkdir(path.dirname(abs), { recursive: true })
     await fs.promises.writeFile(abs, opts.buffer)
-    return { url: LOCAL_URL_PREFIX + objectKey, objectKey, bucket: 'local' }
+    const url = LOCAL_URL_PREFIX + objectKey
+    imageRetention().remember(url, { size: opts.buffer.length })
+    return { url, objectKey, bucket: 'local' }
   }
 
   const url = await uploadToOss(opts.buffer, objectKey, opts.mimeType)
+  imageRetention().remember(url, { size: opts.buffer.length })
   return { url, objectKey, bucket: cfg.oss.bucket }
 }
 
@@ -94,6 +93,7 @@ export async function importResultFromUrl(opts: {
   sourceUrl: string
 }): Promise<{ url: string; objectKey: string }> {
   const cfg = getStorageConfig()
+  imageRetention().assertAvailable([opts.sourceUrl])
 
   if (cfg.mode === 'direct') {
     const resp = await fetch(opts.sourceUrl, { signal: AbortSignal.timeout(125_000) })
@@ -114,6 +114,7 @@ export async function importResultFromUrl(opts: {
     taskId: opts.taskNo,
     sourceUrl: opts.sourceUrl,
   })
+  imageRetention().remember(res.publicUrl, { size: res.sizeBytes })
   return { url: res.publicUrl, objectKey: res.objectKey }
 }
 

@@ -3,6 +3,7 @@ import multer from 'multer'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
 import { generateOssUploadToken } from '../utils/oss.js'
 import { saveImage, importResultFromUrl, type StorageScope } from '../utils/storage.js'
+import { imageRetention } from '../utils/imageRetentionRuntime.js'
 import { getStorageConfig } from '../utils/storageConfig.js'
 
 export const ossRouter = Router()
@@ -36,7 +37,20 @@ ossRouter.post('/upload-token', authMiddleware, (req: AuthRequest, res) => {
     scope: scope === 'templates' ? 'templates' : scope === 'materials' ? 'materials' : 'inputs',
   })
 
+  imageRetention().remember(token.publicUrl, { size: Number(sizeBytes) || 0, pending: true })
   res.json({ success: true, data: token })
+})
+
+ossRouter.post('/upload-complete', authMiddleware, (req: AuthRequest, res) => {
+  const { publicUrl } = req.body || {}
+  const retention = imageRetention()
+  const asset = typeof publicUrl === 'string' ? retention.asset(publicUrl) : undefined
+  if (!asset || asset.storage_mode !== 'oss' || asset.object_key.split('/')[1] !== String(req.user!.userId)) {
+    res.status(400).json({ success: false, error: '上传记录不存在' }); return
+  }
+  retention.assertAvailable([publicUrl])
+  retention.confirmUpload(publicUrl)
+  res.json({ success: true })
 })
 
 ossRouter.post('/import-result', authMiddleware, async (req: AuthRequest, res) => {

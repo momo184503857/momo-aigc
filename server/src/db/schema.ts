@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { initImageRetentionSchema } from '../utils/imageRetentionSchema.js'
 import { db } from './index.js'
 import { config } from '../config.js'
 import { initSuiteGen } from './seedSuiteGen.js'
@@ -1091,5 +1092,6 @@ export function initSchema(): void {
   // API易 image2.5 的 quality 档位由 max 调整为 high（同步存量库说明文案）。
   migrateApiYiGptImage25QualityHigh()
 
+  initImageRetentionSchema(db)
   console.log('[DB] Schema initialized')
 }

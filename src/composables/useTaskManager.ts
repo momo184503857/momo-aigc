@@ -52,6 +52,7 @@ const userPoints = ref(0)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let lastHistoryLoadedAt = 0
 const taskDetailCache = new Map<number, TaskItem>()
+const taskDetailCachedAt = new WeakMap<TaskItem, number>()
 const taskDetailRequests = new Map<number, Promise<TaskItem>>()
 let visibilityListenerAdded = false
 let hydratedUserId: number | null = null
@@ -554,7 +555,7 @@ export function useTaskManager() {
   async function loadTaskDetail(task: TaskItem): Promise<TaskItem> {
     if (!task.id) return task
     const cached = taskDetailCache.get(task.id)
-    if (cached) return cached
+    if (cached && Date.now() - (taskDetailCachedAt.get(cached) ?? 0) < 60_000) return cached
     const existing = taskDetailRequests.get(task.id)
     if (existing) return existing
     const requestEpoch = historyStateEpoch
@@ -574,6 +575,7 @@ export function useTaskManager() {
           if (oldest !== undefined) taskDetailCache.delete(oldest)
         }
         taskDetailCache.set(task.id, detail)
+        taskDetailCachedAt.set(detail, Date.now())
       }
       return detail
     }).finally(() => taskDetailRequests.delete(task.id))
@@ -586,6 +588,10 @@ export function useTaskManager() {
       task = await loadTaskDetail(task)
     } catch (detailError) {
       error(detailError, '任务详情加载失败')
+      return
+    }
+    if (task.expired_input_count || task.cleanup_pending_count) {
+      warning('参考图已过期或正在清理，请使用复用参数并重新上传参考图后再生成')
       return
     }
     // Navigate to the correct page if not there
@@ -700,6 +706,7 @@ export function useTaskManager() {
       error(detailError, '任务详情加载失败')
       return
     }
+    if (task.expired_input_count) warning('部分参考图已过期，请补传后再生成')
     const currentRoute = router.currentRoute.value
     const isPhotography = task.feature_id === 'ai-photography'
     const isFreeGen = !task.feature_id || task.feature_id === 'free-gen'

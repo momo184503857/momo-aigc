@@ -7,7 +7,7 @@
 .ds-theme .ds-result-image[data-slot='button'], .ds-result-tile > .ds-result-placeholder {display:flex;align-items:center;justify-content:center;width:100%;height:auto;aspect-ratio:1/1;padding:0;border:0;border-radius:var(--ds-image-radius);overflow:hidden;background:var(--muted)}
 .ds-result-image img {width:100%;height:100%;object-fit:contain}
 .ds-result-placeholder {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ds-space-2);font-size:var(--ds-font-small);color:var(--muted-foreground)}
-.ds-result-tile > .ds-result-placeholder[role='status'] {background:linear-gradient(110deg,var(--muted) 30%,color-mix(in srgb,var(--card) 70%,var(--muted)) 50%,var(--muted) 70%);background-size:200% 100%;animation:ds-shimmer 1.6s linear infinite}
+.ds-result-tile > .ds-result-placeholder[data-loading='true'] {background:linear-gradient(110deg,var(--muted) 30%,color-mix(in srgb,var(--card) 70%,var(--muted)) 50%,var(--muted) 70%);background-size:200% 100%;animation:ds-shimmer 1.6s linear infinite}
 @keyframes ds-shimmer {to{background-position:-200% 0}}
 .ds-result-actions {position:absolute;inset:auto var(--ds-space-2) var(--ds-space-2);display:flex;gap:2px;padding:3px;border-radius:calc(var(--ds-radius) + 2px);background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(10px);box-shadow:var(--ds-shadow);opacity:0;transform:translateY(4px);pointer-events:none;transition:opacity .15s,transform .15s}
 .ds-result-tile:hover .ds-result-actions,.ds-result-tile:focus-within .ds-result-actions {opacity:1;transform:none;pointer-events:auto}

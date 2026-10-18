@@ -1,3 +1,4 @@
+import { imageRetention } from '../utils/imageRetentionRuntime.js'
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
@@ -35,7 +36,7 @@ function parseRow(row: any): any {
   if (Array.isArray(parsed.result_image_urls)) {
     parsed.result_image_urls = parsed.result_image_urls.filter(isStoredUrl)
   }
-  return parsed
+  return imageRetention().decorateTask(parsed)
 }
 
 export const tasksRouter = Router()
@@ -93,7 +94,7 @@ tasksRouter.get('/', userRateLimit('tasks-list', 30), (req: AuthRequest, res) =>
   res.json({
     success: true,
     data: {
-      records: (rows as any[]).map(parseTaskListRow),
+      records: (rows as any[]).map(row => imageRetention().decorateTask(parseTaskListRow(row))),
       total: countRow.total,
       page,
       pageSize,

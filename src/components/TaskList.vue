@@ -32,6 +32,9 @@ export interface TaskItem {
   aspectRatio: string
   status: string
   progress: number
+  expired_result_count?: number
+  expired_input_count?: number
+  cleanup_pending_count?: number
   result_image_urls: string[]
   input_image_urls: string[]
   template_image_ids: number[]
@@ -272,8 +275,10 @@ function handleImageDragStart(e: DragEvent, url: string) {
           </div>
           <div v-else class="thumb-status">
             <Image class="size-7" />
+            <span v-if="task.expired_result_count" class="thumb-status-text">图片已过期并清理</span>
+            <span v-else-if="task.cleanup_pending_count" class="thumb-status-text">图片清理处理中</span>
             <Button
-              v-if="task.task_no || task.toapis_task_id"
+              v-if="(task.task_no || task.toapis_task_id) && !task.expired_result_count && !task.cleanup_pending_count"
               variant="outline"
               size="icon-sm"
               class="mt-0.5"
@@ -285,6 +290,7 @@ function handleImageDragStart(e: DragEvent, url: string) {
           </div>
         </div>
         <div class="task-body">
+          <p v-if="task.expired_input_count" class="text-muted-foreground text-xs" role="status">参考图已过期，复用时请重新上传</p>
           <!-- Status + duration + time -->
           <div class="task-header">
             <span class="task-status-group">
@@ -372,8 +378,10 @@ function handleImageDragStart(e: DragEvent, url: string) {
           </div>
           <div v-else class="thumb-status grid-thumb-status">
             <Image class="size-9" />
+            <span v-if="task.expired_result_count" class="thumb-status-text">图片已过期并清理</span>
+            <span v-else-if="task.cleanup_pending_count" class="thumb-status-text">图片清理处理中</span>
             <Button
-              v-if="task.task_no || task.toapis_task_id"
+              v-if="(task.task_no || task.toapis_task_id) && !task.expired_result_count && !task.cleanup_pending_count"
               variant="outline"
               size="icon-sm"
               class="mt-0.5"

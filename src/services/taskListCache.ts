@@ -4,7 +4,7 @@ export const TASK_LIST_CACHE_FRESH_MS = 60_000
 export const TASK_LIST_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const TASK_LIST_CACHE_MAX_CHARS = 1_000_000
 
-const CACHE_VERSION = 2
+const CACHE_VERSION = 3
 const CACHE_PREFIX = 'momo_task_list_cache_v1'
 
 export interface CachedTaskRecord {
@@ -23,6 +23,9 @@ export interface CachedTaskRecord {
   n?: number
   template_image_ids: number[]
   input_image_urls: string[]
+  expired_result_count?: number
+  expired_input_count?: number
+  cleanup_pending_count?: number
   result_image_urls: string[]
   status: string
   progress: number
@@ -135,6 +138,9 @@ export function toCachedTaskRecord(value: unknown): CachedTaskRecord | undefined
     template_image_ids: templateIds,
     input_image_urls: urlArray(item.input_image_urls),
     result_image_urls: urlArray(item.result_image_urls),
+    expired_result_count: optionalNumber(item.expired_result_count),
+    expired_input_count: optionalNumber(item.expired_input_count),
+    cleanup_pending_count: optionalNumber(item.cleanup_pending_count),
     status,
     progress: Math.max(0, Math.min(100, optionalNumber(item.progress) ?? 0)),
     error_code: item.error_code === null ? null : optionalString(item.error_code, 100),

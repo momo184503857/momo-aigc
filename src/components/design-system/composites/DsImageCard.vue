@@ -17,7 +17,7 @@ const open = ref(false)
     <Button v-if="src && !loading" variant="ghost" class="ds-result-image" :aria-label="`预览${title}`" @click="externalPreview ? $emit('preview') : open = true">
       <DsThumbnail :src="src" :alt="title" />
     </Button>
-    <div v-else class="ds-result-placeholder" role="status"><LoaderCircle v-if="loading" class="animate-spin" /><Image v-else /><span>{{ statusLabel || (loading ? '图片加载中…' : '暂无图片') }}</span><span v-if="loading && progress">{{ progress }}%</span></div>
+    <div v-else class="ds-result-placeholder" role="status" :data-loading="!!loading"><LoaderCircle v-if="loading" class="animate-spin" /><Image v-else /><span>{{ statusLabel || (loading ? '图片加载中…' : '暂无图片') }}</span><span v-if="loading && progress">{{ progress }}%</span></div>
     <div class="ds-result-actions" aria-label="图片操作">
       <slot name="actions">
         <Button variant="ghost" size="icon-sm" :disabled="!src || loading" aria-label="下载" title="下载" @click="$emit('download')"><Download /></Button>

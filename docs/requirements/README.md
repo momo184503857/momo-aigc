@@ -12,6 +12,7 @@
 | AI 买家秀 | [`buyer-show.md`](./buyer-show.md) | 素材库已实现·已验证 / 制作买家秀 待验证 |
 | AI 画布 | [`canvas.md`](./canvas.md) | 文字 AI 已实现·已验证 / 其余节点继承既有实现 |
 | AI 设计（Lovart 式画布 + Agent） | [`design-canvas.md`](./design-canvas.md) | 已实现·本地隔离环境已验证 / 未部署 |
+| 生图图片保留与自动清理 | [`image-retention.md`](./image-retention.md) | 已实现·15 天保留与复用延期·模板永久保护 |
 
 ## 新建业务域
 

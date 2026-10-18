@@ -33,7 +33,7 @@ db.exec(`
     size TEXT, resolution TEXT, aspect_ratio TEXT, n INTEGER, template_image_ids TEXT,
     input_image_urls TEXT, result_image_urls TEXT, status TEXT, progress INTEGER,
     error_code TEXT, error_message TEXT, raw_error TEXT, supplementary_images TEXT,
-    prompt_segments TEXT, negative_prompt TEXT, user_prompt TEXT, created_at TEXT,
+    prompt_segments TEXT, negative_prompt TEXT, user_prompt TEXT, user_prompt_source TEXT, created_at TEXT,
     updated_at TEXT, completed_at TEXT, expires_at TEXT, feature_id TEXT, points_cost REAL,
     points_balance_after REAL, suite_id INTEGER, point_index INTEGER, task_no TEXT,
     logical_model_id INTEGER, remark TEXT
@@ -149,7 +149,7 @@ assert(!cacheRaw.includes('prompt_segments'))
 assert(!cacheRaw.includes('raw_error'))
 const freshCache = readTaskListCache('panel', 7, { storage: cacheStorage, now: cacheNow + TASK_LIST_CACHE_FRESH_MS })!
 assert.equal(freshCache.freshness, 'fresh')
-assert.equal(freshCache.records[0].prompt.length, 500)
+assert.equal(freshCache.records[0].prompt, '', '缓存不保留拼装后的完整提示词')
 assert.deepEqual(freshCache.records[0].input_image_urls, ['/api/files/inputs/a.png'])
 assert.deepEqual(freshCache.records[0].result_image_urls, ['https://example.com/result.png'])
 assert.equal(readTaskListCache('panel', 7, { storage: cacheStorage, now: cacheNow + TASK_LIST_CACHE_FRESH_MS + 1 })?.freshness, 'stale')

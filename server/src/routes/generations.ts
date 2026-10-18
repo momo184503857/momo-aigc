@@ -1,3 +1,5 @@
+import { imageRetention } from '../utils/imageRetentionRuntime.js'
+import { imageReferenceGate } from '../utils/imageReferenceGate.js'
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
@@ -62,7 +64,7 @@ function parseTaskRow(row: any): any {
   if (Array.isArray(parsed.result_image_urls)) {
     parsed.result_image_urls = parsed.result_image_urls.filter(isStoredUrl)
   }
-  return parsed
+  return imageRetention().decorateTask(parsed)
 }
 
 function loadTask(id: number | string | string[]) {
@@ -143,6 +145,7 @@ async function importImages(
   task: any,
   images: GeneratedImage[],
 ): Promise<{ imported: string[]; rawUrls: string[] }> {
+  return imageReferenceGate.reference(async () => {
   const imported: string[] = []
   const rawUrls: string[] = []
   for (const img of images) {
@@ -150,6 +153,8 @@ async function importImages(
       rawUrls.push(img.url)
       if (isStoredUrl(img.url)) {
         // 上游直接给了已持久化地址（如渠道回环配置）——直接可用
+        imageRetention().assertAvailable([img.url])
+        imageRetention().touch([img.url])
         imported.push(img.url)
         continue
       }
@@ -176,6 +181,7 @@ async function importImages(
     }
   }
   return { imported, rawUrls }
+  })
 }
 
 /** 转存结果落库：全部失败仍 completed（S5），保留原始 URL 供 reimport 重试 */
@@ -445,6 +451,7 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
   let created: Array<{ id: number; taskNo: string }>
   try {
     const tx = db.transaction(() => {
+      imageRetention().assertAvailable([...refUrls, ...safeSupplementaryImages.map(image => image.url)])
       const user = db.prepare(`SELECT points FROM users WHERE id = ?`).get(userId) as any
       if (!user) throw { status: 404, error: '用户不存在' }
       const currentBalance = Number(user.points) || 0
@@ -486,10 +493,12 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
         if (cost > 0) { deduct.run(balance, userId); txnLog.run(userId, -cost, balance, id) }
         rows.push({ id, taskNo: no })
       }
+      imageRetention().touch([...refUrls, ...safeSupplementaryImages.map(image => image.url)])
       return rows
     })
     created = tx() as Array<{ id: number; taskNo: string }>
   } catch (e: any) {
+    if (e?.status && e?.message) { res.status(e.status).json({ success: false, error: e.message }); return }
     if (e?.status && e?.error) { res.status(e.status).json({ success: false, error: e.error, data: e.data }); return }
     throw e
   }
@@ -520,6 +529,8 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
         status: row.status,
         progress: row.progress ?? 0,
         resultUrls: row.result_image_urls ?? [],
+        expiredResultCount: row.expired_result_count,
+        expiredInputCount: row.expired_input_count,
         errorMessage: row.error_message || undefined,
         errorCode: row.error_code || undefined,
         expiresAt: row.expires_at || undefined,
@@ -661,6 +672,9 @@ generationsRouter.post('/:id/reimport', async (req: AuthRequest, res) => {
     return
   }
   const existing: string[] = parseJsonArray(task.result_image_urls)
+  try { imageRetention().assertAvailable(existing) } catch (error) {
+    res.status((error as { status: number }).status).json({ success: false, error: (error as Error).message }); return
+  }
   if (existing.filter(isStoredUrl).length > 0) {
     res.json({ success: true, data: { resultUrls: existing.filter(isStoredUrl) } })
     return
@@ -753,7 +767,7 @@ generationsRouter.get('/', userRateLimit('generations-list', 30), (req: AuthRequ
     success: true,
     data: {
       records: rows.map((r) => {
-        const parsed = parseTaskListRow(r)
+        const parsed = imageRetention().decorateTask(parseTaskListRow(r))
         parsed.taskNo = r.task_no
         parsed.logicalCode = r.logical_code
         delete parsed.provider_task_id

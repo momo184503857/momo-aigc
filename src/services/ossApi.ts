@@ -70,6 +70,7 @@ export const ossApi = {
       throw new Error(`OSS upload failed (${resp.status})${text ? `: ${text}` : ''}`)
     }
 
+    await http.post('/oss/upload-complete', { publicUrl: token.publicUrl })
     return { objectKey: token.objectKey, publicUrl: token.publicUrl, ossBucket: token.ossBucket }
   },
 

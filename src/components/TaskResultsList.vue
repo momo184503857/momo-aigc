@@ -75,7 +75,7 @@ async function reuse(task: TaskItem) {
       <div v-else-if="!tasks.length" class="ds-results-empty"><Image :size="40" /><h3>暂无任务</h3><p>开始生成后，任务结果会显示在这里。</p></div>
       <div v-else class="ds-result-list">
         <DsResultGroup v-for="round in rounds" :key="round.key" :label="shortTime(round.createdAt)" :meta="groupMeta(round.task)" compact>
-          <DsImageCard v-for="{ task, url, index, key } in round.items" :key="key" :src="url" :title="`图片 ${task.task_no || task.id}-${index + 1}`" external-preview :loading="!url && task.status !== 'failed'" :status-label="labels[task.status] || '等待结果'" :progress="task.progress" :selectable="tm.bulkMode.value && !!task.id" :selected="tm.selectedIds.value.has(task.id)" @update:selected="tm.handleToggleSelect(task.id)" @preview="preview(task,index)" @download="download(task,url,index)" @edit="reuse(task)" @detail="showDetail(task)" />
+          <DsImageCard v-for="{ task, url, index, key } in round.items" :key="key" :src="url" :title="`图片 ${task.task_no || task.id}-${index + 1}`" external-preview :loading="!url && task.status !== 'failed' && !task.expired_result_count && !task.cleanup_pending_count" :status-label="task.expired_result_count ? '图片已过期并清理' : task.cleanup_pending_count ? '图片清理处理中' : labels[task.status] || '等待结果'" :progress="task.progress" :selectable="tm.bulkMode.value && !!task.id" :selected="tm.selectedIds.value.has(task.id)" @update:selected="tm.handleToggleSelect(task.id)" @preview="preview(task,index)" @download="download(task,url,index)" @edit="reuse(task)" @detail="showDetail(task)" />
         </DsResultGroup>
       </div>
       <div ref="moreMarker" class="ds-infinite-status" role="status">

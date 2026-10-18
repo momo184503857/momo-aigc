@@ -163,6 +163,9 @@ function statusVariant(status: string): 'success' | 'destructive' | 'secondary' 
           </div>
         </div>
 
+        <p v-if="displayTask.expired_result_count" class="mt-5 text-muted-foreground text-sm" role="status">{{ displayTask.expired_result_count }} 张结果图片已过期并清理</p>
+        <p v-if="displayTask.expired_input_count" class="mt-3 text-muted-foreground text-sm" role="status">{{ displayTask.expired_input_count }} 张参考图片已过期，继续生图前请重新上传</p>
+        <p v-if="displayTask.cleanup_pending_count" class="mt-3 text-muted-foreground text-sm" role="status">图片清理处理中，请稍后重试或重新上传</p>
         <!-- Input Images -->
         <div v-if="displayTask.input_image_urls?.length" class="mt-5">
           <h4 class="text-foreground mb-3 text-sm font-semibold">参考图片</h4>

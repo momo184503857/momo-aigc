@@ -1,3 +1,4 @@
+import { imageRetention } from '../utils/imageRetentionRuntime.js'
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
@@ -153,6 +154,7 @@ templatesRouter.post('/', (req: AuthRequest, res) => {
     }
   }
 
+  imageRetention().makePermanent(public_url)
   res.json({ success: true, data: { id: imageId } })
 })
 
