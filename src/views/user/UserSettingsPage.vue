@@ -7,6 +7,7 @@ import { authApi } from '@/services/authApi'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { useCodeCountdown } from '@/composables/useCodeCountdown'
 import { DsScrollPage as PageLayout } from '@/components/design-system'
+import FieldHint from '@/components/FieldHint.vue'
 import LocalKeySettings from '@/components/LocalKeySettings.vue'
 import ToapisBalanceCard from '@/components/ToapisBalanceCard.vue'
 import { Badge } from '@/components/design-system/primitives/badge'
@@ -178,10 +179,10 @@ function togglePasswordReveal(field: PasswordFieldType) {
 <template>
   <PageLayout show-heading>
     <template #header>
-      <h2>个人设置</h2>
-      <p class="text-muted-foreground mt-1 text-sm">
-        管理本机 API Key、账号显示名称、登录邮箱和密码。Key 不会上传到服务器。
-      </p>
+      <div class="flex items-center gap-1">
+        <h2>个人设置</h2>
+        <FieldHint label="个人设置">管理本机 API Key、显示名称、邮箱和密码。Key 不会上传到服务器。</FieldHint>
+      </div>
     </template>
 
     <template #extra>

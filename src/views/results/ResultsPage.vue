@@ -36,6 +36,7 @@ import type { TaskItem } from '@/components/TaskList.vue'
 import TaskDetailDialog from '@/components/TaskDetailDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { readTaskListCache, writeTaskListCache } from '@/services/taskListCache'
+import { liveImageUrls } from '@/utils/visibleImages'
 
 const { success, info, warning, error, confirmDanger } = useUiFeedback()
 const auth = useAuthStore()
@@ -115,16 +116,17 @@ function toggleSelect(id: number) {
 }
 
 function selectAll() {
-  if (selectedIds.value.size === tasks.value.length) {
+  if (selectedIds.value.size === gallery.value.length) {
     selectedIds.value = new Set()
   } else {
-    selectedIds.value = new Set(tasks.value.map((t) => t.id))
+    selectedIds.value = new Set(gallery.value.map((t) => t.id))
   }
 }
 
 // 仅 UI：全选按钮的文案与状态
+const gallery = computed(() => tasks.value.filter((task) => liveImageUrls(task.result_image_urls).length > 0))
 const allSelected = computed(
-  () => tasks.value.length > 0 && selectedIds.value.size === tasks.value.length,
+  () => gallery.value.length > 0 && selectedIds.value.size === gallery.value.length,
 )
 const hasImageCount = computed(
   () => tasks.value.filter((t) => selectedIds.value.has(t.id) && t.result_image_urls?.[0]).length,
@@ -318,7 +320,7 @@ onMounted(() => {
         </div>
       </template>
 
-      <template v-else-if="tasks.length === 0">
+      <template v-else-if="gallery.length === 0">
         <div class="col-span-full">
           <UiEmptyState
             title="还没有成功的生成结果"
@@ -329,7 +331,7 @@ onMounted(() => {
 
       <template v-else>
         <article
-          v-for="task in tasks"
+          v-for="task in gallery"
           :key="task.id"
           class="group relative flex min-w-0 flex-col"
           @click="bulkMode && toggleSelect(task.id)"

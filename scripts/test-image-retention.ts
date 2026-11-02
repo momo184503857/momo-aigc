@@ -5,6 +5,7 @@ import os from 'node:os'
 import crypto from 'node:crypto'
 import Database from 'better-sqlite3'
 import { createImageRetention, IMAGE_RETENTION_MS, identifyImage, imageUrls } from '../server/src/utils/imageRetention.js'
+import { liveImageUrls, resultWasCleared } from '../src/utils/visibleImages.ts'
 import { ImageReferenceGate } from '../server/src/utils/imageReferenceGate.js'
 import { createRetentionStorage } from '../server/src/utils/retentionStorage.js'
 import type { StorageConfig } from '../server/src/utils/storageConfig.js'
@@ -46,6 +47,9 @@ function fixture() {
   assert.throws(()=>f.service.touch([u]), /已过期/)
   const row=f.service.decorateTask({input_image_urls:[u],result_image_urls:[u],supplementaryImages:[{url:u}]})
   assert.deepEqual(row.result_image_urls,[]); assert.equal((row as any).expired_input_count,2)
+  assert.equal(resultWasCleared(row), true)
+  assert.deepEqual(liveImageUrls(['', '  ', 'https://cdn.example/a.png']), ['https://cdn.example/a.png'])
+  assert.equal(resultWasCleared({ result_image_urls: ['https://cdn.example/a.png'], expired_result_count: 1 }), false)
   assert.throws(()=>f.service.remember(u),/已过期/); f.db.close()
 }
 {

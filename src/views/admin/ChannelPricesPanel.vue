@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import FieldHint from '@/components/FieldHint.vue'
 import { LoaderCircle } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Input } from '@/components/design-system/primitives/input'
@@ -112,9 +113,9 @@ onMounted(load)
 
 <template>
   <section class="border bg-card p-4" :style="{ borderRadius: 'var(--ds-card-radius)' }">
-    <div class="mb-3">
+    <div class="mb-3 flex items-center gap-1">
       <h3 class="text-sm font-semibold">渠道价格</h3>
-      <p class="text-muted-foreground mt-1 max-w-3xl text-sm">{{ note }}</p>
+      <FieldHint label="渠道价格">{{ note }}</FieldHint>
     </div>
     <div v-if="loading" class="flex flex-col gap-2">
       <Skeleton class="h-8 w-full" />
@@ -170,7 +171,7 @@ onMounted(load)
             </TableCell>
           </TableRow>
           <TableEmpty v-if="!rows.length" :colspan="4">
-            <UiEmptyState title="还没有目录渠道或生图模型" description="先在服务商与模型里配置渠道，再回到这里标价。" />
+            <UiEmptyState title="还没有目录渠道或生图模型" />
           </TableEmpty>
         </TableBody>
       </Table>

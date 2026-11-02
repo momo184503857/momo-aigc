@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getUserPrompt } from '@/utils/userPrompt'
+import { liveImageUrls } from '@/utils/visibleImages'
 /**
  * HomePage — 用户端首页
  *
@@ -73,7 +74,7 @@ async function loadRecent() {
   try {
     // 用户结果只用于「最近生成」，不作为功能介绍图。
     const res = await taskApi.list({ page: 1, pageSize: 40, status: 'completed' })
-    recent.value = (res.data.data?.records || []).filter((t: RecentTask) => t.result_image_urls?.[0])
+    recent.value = (res.data.data?.records || []).filter((t: RecentTask) => liveImageUrls(t.result_image_urls).length > 0)
   } catch {
     recent.value = []
   } finally {

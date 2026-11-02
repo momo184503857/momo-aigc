@@ -25,6 +25,14 @@ export function formatCreditsRmb(credits: number): string {
   return `${formatCredits(credits)} 积分 · ¥${rmb.toFixed(2)}`
 }
 
+/** 界面只显示人民币，不显示积分数字。 */
+export function formatRmbFromCredits(credits: number): string {
+  if (!Number.isFinite(credits)) return '—'
+  return `¥${creditsToRmb(credits).toFixed(2)}`
+}
+
+export const TOAPIS_BALANCE_HINT = '浏览器用本机 Key 向 ToAPIs 查询，按 1000 积分 = 35 元换算。Key 不会发到本服务器。'
+
 export interface FacingRoute {
   keyRef: string
   providerName: string

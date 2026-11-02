@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { Key } from '@lucide/vue'
+import FieldHint from '@/components/FieldHint.vue'
+import { Button } from '../primitives/button'
 import DsActionBar from './DsActionBar.vue'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../primitives/select'
 import { aspectUsage, resolutionLabel } from '@/configs/aspectPresets'
@@ -14,6 +18,7 @@ const props = withDefaults(defineProps<{
   reasonDisplay: 'tooltip', models: () => [], aspectRatios: () => [], resolutions: () => [],
   countOptions: () => [1, 2, 3, 4, 5], count: 1,
 })
+const router = useRouter()
 const emit = defineEmits<{
   submit: []; 'update:modelId': [value: number]; 'model-change': [value: number]
   'update:channelKey': [value: string]
@@ -80,6 +85,12 @@ function selectResolution(value: string) {
             <SelectContent position="popper" align="start"><SelectItem v-for="r in resolutions" :key="r" :value="r">{{ resolutionText(r) }}</SelectItem></SelectContent>
           </Select>
         </div>
+      </div>
+      <div class="ds-key-row">
+        <Button type="button" variant="outline" size="sm" @click="router.push('/settings')">
+          <Key />配置 Key
+        </Button>
+        <FieldHint label="配置 Key">打开个人设置的 API Key。Key 只保存在这台浏览器。</FieldHint>
       </div>
       <DsActionBar full-width :label="label" :busy-label="busyLabel" :busy="busy" :disabled="disabled || missingChannel" :reason="reason || (missingChannel ? '请先在个人设置填写 ToAPIs Key' : undefined)" :reason-tone="reasonTone" :reason-display="reasonDisplay" @submit="emit('submit')" />
       <div v-if="$slots.after" class="ds-parameter-after"><slot name="after" /></div>

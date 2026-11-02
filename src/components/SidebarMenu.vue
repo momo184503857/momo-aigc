@@ -6,6 +6,7 @@ import { Settings, LogOut, CircleHelp, Moon, Sun, Palette } from '@lucide/vue'
 import { homeItem, creationModes, sceneItems, assetTabs, assetItem, moreItem, advancedItems, accountItems, isAssetPath, isAdvancedPath } from '@/configs/navigation'
 import { DsBrandLogo, DsNavigationDock, Button } from '@/components/design-system'
 import { Sidebar } from '@/components/design-system/primitives/sidebar'
+import SidebarToapisBalance from './SidebarToapisBalance.vue'
 import TaskDockEntry from './TaskDockEntry.vue'
 import { useHelp } from '@/composables/useHelp'
 import { useAuthStore } from '@/stores/auth'
@@ -47,6 +48,7 @@ function toggleColorMode() { appearance.mode = appearance.mode === 'dark' ? 'lig
       </div>
     </div>
     <div v-if="auth.user" class="ds-dock-account">
+      <SidebarToapisBalance />
       <DropdownMenu>
         <DropdownMenuTrigger as-child><Button variant="ghost" size="icon" aria-label="设置" title="设置"><Settings /></Button></DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="end" :side-offset="12">

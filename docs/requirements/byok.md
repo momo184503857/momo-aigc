@@ -19,7 +19,7 @@
 
 ## 余额与渠道
 
-- 个人设置的 API Key 区上方展示 ToAPIs 余额。浏览器用本地 Key 请求 `GET {Base URL}/v1/balance`（中国大陆入口 `https://toapis.cn`，失败再试 `https://toapis.com`）。`Authorization` 只发往 ToAPIs。展示优先用 `remain_credits` / `used_credits`。人民币按 **1000 积分 = 35 元**（积分 × 35 / 1000），只用于对照。`unlimited_quota` 显示「无限额度」。没填 Key、查询失败时分别给出空态和错误，不把 Key 发到本服务器。
+- 主侧栏左下角、设置入口上方，以及个人设置的 API Key 区上方，展示 ToAPIs 余额。浏览器用本地 Key 请求 `GET {Base URL}/v1/balance`（中国大陆入口 `https://toapis.cn`，失败再试 `https://toapis.com`）。`Authorization` 只发往 ToAPIs。界面只显示人民币：`remain_credits × 35 / 1000`，不显示积分数字。没填 Key 时侧栏不占位；查询失败、无限额度或未返回金额只留一个符号。说明放在问号悬停里。Key 不发到本服务器。生图参数区有「配置 Key」，进入 `/#/settings` 的 API Key 分区。
 - 生图表单参数区增加「渠道」。选项只包含已经在本机保存了 Key 的平台 ToAPIs。没填 Key 的渠道不出现。选中的 `keyRef`（`platform:<服务商 id>`）随提交传到 `clientGeneration`，用该渠道的 Key 和 Base URL 直连。选择记在 `localStorage` 的 `momo.byok.channel`，里面没有 Key。
 
 ## 渠道 × 模型价格（管理端）

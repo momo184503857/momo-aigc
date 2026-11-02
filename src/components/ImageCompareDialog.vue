@@ -11,6 +11,7 @@ import { useUiFeedback } from '@/composables/useUiFeedback'
 import type { TaskItem } from './TaskList.vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useImageRetry } from '@/composables/useImageRetry'
+import { liveImageUrls } from '@/utils/visibleImages'
 import {
   Dialog,
   DialogContent,
@@ -61,8 +62,8 @@ const currentTask = computed(() => {
   return null
 })
 
-const refImages = computed(() => currentTask.value?.input_image_urls || [])
-const resultImages = computed(() => currentTask.value?.result_image_urls || [])
+const refImages = computed(() => liveImageUrls(currentTask.value?.input_image_urls))
+const resultImages = computed(() => liveImageUrls(currentTask.value?.result_image_urls))
 const sourceResultUrl = computed(() => resultImages.value[activeResultIndex.value] || '')
 const correctionVisible = computed(() => props.modelValue)
 const {

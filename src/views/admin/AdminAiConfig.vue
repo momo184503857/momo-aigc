@@ -869,7 +869,7 @@ onMounted(() => {
                   <TableHead>显示名</TableHead>
                   <TableHead class="w-20 text-center">类型</TableHead>
                   <TableHead>能力定义</TableHead>
-                  <TableHead class="min-w-80">历史目录售价（只读）</TableHead>
+                  <TableHead class="min-w-80"><span class="inline-flex items-center gap-1">历史售价<ModelFieldHelp label="历史售价">只读，不再扣积分。</ModelFieldHelp></span></TableHead>
                   <TableHead class="w-28 text-center">关联渠道模型</TableHead>
                   <TableHead class="w-40 text-center">操作</TableHead>
                 </TableRow>
@@ -897,10 +897,7 @@ onMounted(() => {
                   </TableCell>
                   <TableCell><ModelFieldHelp :label="`${row.name} 能力定义`">{{ logicalCapabilitySummary(row) }}</ModelFieldHelp></TableCell>
                   <TableCell>
-                    <div v-if="row.kind === 'image'" class="text-xs leading-relaxed">
-                      <p>{{ catalogSaleSummary(row) }}</p>
-                      <p class="text-muted-foreground">历史目录价，只读，不再扣积分。</p>
-                    </div>
+                    <div v-if="row.kind === 'image'" class="text-xs leading-relaxed">{{ catalogSaleSummary(row) }}</div>
                     <span v-else class="text-muted-foreground/60">—</span>
                   </TableCell>
                   <TableCell class="text-center">{{ row.modelCount }}</TableCell>

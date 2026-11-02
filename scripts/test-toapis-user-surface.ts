@@ -5,6 +5,7 @@ import path from 'node:path'
 import {
   creditsToRmb,
   formatCreditsRmb,
+  formatRmbFromCredits,
   isUserFacingToapisRoute,
   listKeyedToapisChannels,
   pickToapisRoute,
@@ -13,6 +14,10 @@ import {
 assert.equal(creditsToRmb(1000), 35)
 assert.equal(creditsToRmb(6), 0.21)
 assert.equal(formatCreditsRmb(8), '8 积分 · ¥0.28')
+assert.equal(formatRmbFromCredits(1000), '¥35.00')
+assert.equal(formatRmbFromCredits(8), '¥0.28')
+assert.equal(formatRmbFromCredits(6), '¥0.21')
+assert.equal(formatRmbFromCredits(Number.NaN), '—')
 assert.equal(isUserFacingToapisRoute({ adapter: 'toapis', keyRef: 'platform:1' }), true)
 assert.equal(isUserFacingToapisRoute({ adapter: 'toapis', keyRef: 'mine:2' }), false)
 assert.equal(isUserFacingToapisRoute({ adapter: 'openai_image', keyRef: 'platform:3' }), false)

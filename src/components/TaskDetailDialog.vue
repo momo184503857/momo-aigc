@@ -8,6 +8,7 @@ import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { getFeatureLabel } from '@/configs/featureConfig'
 import { useClipboard } from '@/composables/useClipboard'
 import { downloadUrl } from '@/utils/download'
+import { liveImageUrls } from '@/utils/visibleImages'
 import { Button } from '@/components/design-system/primitives/button'
 import { Badge } from '@/components/design-system/primitives/badge'
 import {
@@ -146,10 +147,10 @@ function statusVariant(status: string): 'success' | 'destructive' | 'secondary' 
         </dl>
 
         <!-- Result Images -->
-        <div v-if="displayTask.result_image_urls?.length" class="mt-5">
+        <div v-if="liveImageUrls(displayTask.result_image_urls).length" class="mt-5">
           <h4 class="text-foreground mb-3 text-sm font-semibold">生成结果</h4>
           <div class="flex flex-wrap gap-3">
-            <div v-for="(url, i) in displayTask.result_image_urls" :key="i" class="flex flex-col items-center gap-2">
+            <div v-for="(url, i) in liveImageUrls(displayTask.result_image_urls)" :key="i" class="flex flex-col items-center gap-2">
               <DsThumbnail
                 :src="url"
                 class="bg-muted max-h-100 max-w-100 cursor-zoom-in rounded-md object-contain"
@@ -163,14 +164,11 @@ function statusVariant(status: string): 'success' | 'destructive' | 'secondary' 
           </div>
         </div>
 
-        <p v-if="displayTask.expired_result_count" class="mt-5 text-muted-foreground text-sm" role="status">{{ displayTask.expired_result_count }} 张结果图片已过期并清理</p>
-        <p v-if="displayTask.expired_input_count" class="mt-3 text-muted-foreground text-sm" role="status">{{ displayTask.expired_input_count }} 张参考图片已过期，继续生图前请重新上传</p>
-        <p v-if="displayTask.cleanup_pending_count" class="mt-3 text-muted-foreground text-sm" role="status">图片清理处理中，请稍后重试或重新上传</p>
         <!-- Input Images -->
-        <div v-if="displayTask.input_image_urls?.length" class="mt-5">
+        <div v-if="liveImageUrls(displayTask.input_image_urls).length" class="mt-5">
           <h4 class="text-foreground mb-3 text-sm font-semibold">参考图片</h4>
           <div class="flex flex-wrap gap-2">
-            <DsThumbnail v-for="(url, i) in displayTask.input_image_urls" :key="i" :src="url" class="size-30 rounded-sm object-cover" />
+            <DsThumbnail v-for="(url, i) in liveImageUrls(displayTask.input_image_urls)" :key="i" :src="url" class="size-30 rounded-sm object-cover" />
           </div>
         </div>
       </div>

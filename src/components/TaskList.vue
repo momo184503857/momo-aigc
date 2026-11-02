@@ -13,6 +13,7 @@ import { UiEmptyState } from '@/components/design-system'
 const { success, info, warning, error } = useUiFeedback()
 import type { ModelId } from '@/types/adapter'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
+import { liveImageUrls, resultWasCleared } from '@/utils/visibleImages'
 
 export interface TaskItem {
   /** 同一次自由生图提交的持久化批次标识 */
@@ -217,6 +218,10 @@ function isActive(status: string): boolean {
   return ['submitted', 'queued', 'in_progress'].includes(status)
 }
 
+function showResultThumb(task: TaskItem) {
+  return !resultWasCleared(task)
+}
+
 function aspectLabel(task: TaskItem): string {
   const parts = [task.resolution, task.aspectRatio].filter(Boolean)
   return parts.join(' / ') || '-'
@@ -262,7 +267,7 @@ function handleImageDragStart(e: DragEvent, url: string) {
         <div v-if="bulkMode" class="task-select-circle" :class="{ checked: isSelected(task.id) }" @click.stop="emit('toggleSelect', task.id)">
           <Check v-if="isSelected(task.id)" class="size-3.5" />
         </div>
-        <div class="task-thumb" @click="!bulkMode && emit('compareImages', idx)">
+        <div v-if="showResultThumb(task)" class="task-thumb" @click="!bulkMode && emit('compareImages', idx)">
           <DsThumbnail loading="lazy" v-if="task.result_image_urls?.[0]" :src="task.result_image_urls[0]" alt=""
             draggable="true"
             @dragstart="handleImageDragStart($event, task.result_image_urls[0])" />
@@ -275,10 +280,8 @@ function handleImageDragStart(e: DragEvent, url: string) {
           </div>
           <div v-else class="thumb-status">
             <Image class="size-7" />
-            <span v-if="task.expired_result_count" class="thumb-status-text">图片已过期并清理</span>
-            <span v-else-if="task.cleanup_pending_count" class="thumb-status-text">图片清理处理中</span>
             <Button
-              v-if="(task.task_no || task.toapis_task_id) && !task.expired_result_count && !task.cleanup_pending_count"
+              v-if="task.task_no || task.toapis_task_id"
               variant="outline"
               size="icon-sm"
               class="mt-0.5"
@@ -290,7 +293,6 @@ function handleImageDragStart(e: DragEvent, url: string) {
           </div>
         </div>
         <div class="task-body">
-          <p v-if="task.expired_input_count" class="text-muted-foreground text-xs" role="status">参考图已过期，复用时请重新上传</p>
           <!-- Status + duration + time -->
           <div class="task-header">
             <span class="task-status-group">
@@ -309,8 +311,8 @@ function handleImageDragStart(e: DragEvent, url: string) {
           </div>
           <div class="task-content-row">
             <!-- Input image thumbs -->
-            <div v-if="task.input_image_urls?.length" class="task-input-thumbs" aria-label="参考图">
-              <DsThumbnail loading="lazy" v-for="(url, i) in task.input_image_urls" :key="i" :src="url" class="input-thumb-img" />
+            <div v-if="liveImageUrls(task.input_image_urls).length" class="task-input-thumbs" aria-label="参考图">
+              <DsThumbnail loading="lazy" v-for="(url, i) in liveImageUrls(task.input_image_urls)" :key="i" :src="url" class="input-thumb-img" />
             </div>
             <div class="task-meta">
               <span class="task-chip">{{ aspectLabel(task) }}</span>
@@ -365,7 +367,7 @@ function handleImageDragStart(e: DragEvent, url: string) {
         <div v-if="bulkMode" class="task-select-circle" :class="{ checked: isSelected(task.id) }" @click.stop="emit('toggleSelect', task.id)">
           <Check v-if="isSelected(task.id)" class="size-3.5" />
         </div>
-        <div class="grid-thumb" @click="!bulkMode && emit('compareImages', idx)">
+        <div v-if="showResultThumb(task)" class="grid-thumb" @click="!bulkMode && emit('compareImages', idx)">
           <DsThumbnail loading="lazy" v-if="task.result_image_urls?.[0]" :src="task.result_image_urls[0]" alt=""
             draggable="true"
             @dragstart="handleImageDragStart($event, task.result_image_urls[0])" />
@@ -378,10 +380,8 @@ function handleImageDragStart(e: DragEvent, url: string) {
           </div>
           <div v-else class="thumb-status grid-thumb-status">
             <Image class="size-9" />
-            <span v-if="task.expired_result_count" class="thumb-status-text">图片已过期并清理</span>
-            <span v-else-if="task.cleanup_pending_count" class="thumb-status-text">图片清理处理中</span>
             <Button
-              v-if="(task.task_no || task.toapis_task_id) && !task.expired_result_count && !task.cleanup_pending_count"
+              v-if="task.task_no || task.toapis_task_id"
               variant="outline"
               size="icon-sm"
               class="mt-0.5"
@@ -397,8 +397,8 @@ function handleImageDragStart(e: DragEvent, url: string) {
         <!-- Info area -->
         <div class="grid-card-info">
           <!-- Input image thumbs -->
-          <div v-if="task.input_image_urls?.length" class="grid-input-thumbs">
-            <DsThumbnail loading="lazy" v-for="(url, i) in task.input_image_urls" :key="i" :src="url" class="input-thumb-img" />
+          <div v-if="liveImageUrls(task.input_image_urls).length" class="grid-input-thumbs">
+            <DsThumbnail loading="lazy" v-for="(url, i) in liveImageUrls(task.input_image_urls)" :key="i" :src="url" class="input-thumb-img" />
           </div>
           <div v-if="displayPrompt(task).trim()" class="grid-info-row prompt-row">
             <span class="gi-value prompt-text" :title="displayPrompt(task)">{{ promptSummary(displayPrompt(task), 40) }}</span>

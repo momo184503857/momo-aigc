@@ -14,6 +14,12 @@
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
+import { imageRetention } from '../utils/imageRetentionRuntime.js'
+
+function visibleUrls(urls: string[]): string[] {
+  if (!urls.length) return []
+  return imageRetention().decorateTask({ result_image_urls: urls, input_image_urls: [] }).result_image_urls
+}
 
 function parseJsonArray(val: unknown): string[] {
   if (Array.isArray(val)) return val as string[]
@@ -68,7 +74,7 @@ function mapRow(row: any): BatchItemRecord {
     id: row.id,
     batchId: row.batch_id,
     productId: String(row.product_id ?? ''),
-    mainImageUrl: row.main_image_url,
+    mainImageUrl: visibleUrls(row.main_image_url ? [row.main_image_url] : [])[0] || '',
     prompt: row.prompt ?? '',
     taskId: row.task_id ?? null,
     toapisTaskId: row.toapis_task_id ?? null,
@@ -83,11 +89,11 @@ function mapRow(row: any): BatchItemRecord {
     n: row.n ?? undefined,
     resultImageUrls:
       row.result_image_urls !== null && row.result_image_urls !== undefined
-        ? parseJsonArray(row.result_image_urls)
+        ? visibleUrls(parseJsonArray(row.result_image_urls))
         : undefined,
     inputImageUrls:
       row.input_image_urls !== null && row.input_image_urls !== undefined
-        ? parseJsonArray(row.input_image_urls)
+        ? visibleUrls(parseJsonArray(row.input_image_urls))
         : undefined,
     completedAt: row.completed_at ?? undefined,
   }

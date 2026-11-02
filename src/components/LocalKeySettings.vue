@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Eye, EyeOff, LoaderCircle, Pencil, Trash2 } from '@lucide/vue'
+import FieldHint from '@/components/FieldHint.vue'
 import { DsField } from '@/components/design-system'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/design-system/primitives/select'
 import { Button } from '@/components/design-system/primitives/button'
 import { Input } from '@/components/design-system/primitives/input'
+import { Label } from '@/components/design-system/primitives/label'
 import { Skeleton } from '@/components/design-system/primitives/skeleton'
 import { UiEmptyState } from '@/components/design-system'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -319,13 +320,9 @@ async function deleteRow(row: KeyRow) {
 
 <template>
   <div>
-    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-sm font-semibold">API Key</h3>
-        <p class="text-muted-foreground mt-1 max-w-2xl text-sm">
-          当前只开放平台 ToAPIs。Key 只保存在这台浏览器，不会写入服务器。生图费用由你的 ToAPIs 账号承担。
-        </p>
-      </div>
+    <div class="mb-3 flex items-center gap-1">
+      <h3 class="text-sm font-semibold">API Key</h3>
+      <FieldHint label="API Key">当前只开放平台 ToAPIs。Key 只保存在这台浏览器，不会写入服务器。生图费用由你的 ToAPIs 账号承担。</FieldHint>
     </div>
 
     <div class="overflow-hidden border bg-card" :style="{ borderRadius: 'var(--ds-card-radius)' }">
@@ -384,10 +381,7 @@ async function deleteRow(row: KeyRow) {
               </TableCell>
             </TableRow>
             <TableEmpty v-if="!rows.length" :colspan="3">
-              <UiEmptyState
-                title="还没有 ToAPIs 渠道"
-                description="请等待管理员开放平台 ToAPIs。Key 只保存在这台浏览器，其他渠道暂不开放。"
-              />
+              <UiEmptyState title="还没有 ToAPIs 渠道" />
             </TableEmpty>
           </template>
         </TableBody>
@@ -397,10 +391,10 @@ async function deleteRow(row: KeyRow) {
     <Dialog :open="dialogOpen" @update:open="(open: boolean) => (dialogOpen = open)">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{{ dialogTitle }}</DialogTitle>
-          <DialogDescription>
-            渠道名称和地址可以保存到账号。API Key 只写入这台浏览器，不会提交到服务器。
-          </DialogDescription>
+          <DialogTitle class="flex items-center gap-1">
+            {{ dialogTitle }}
+            <FieldHint label="API Key">渠道名称和地址可以保存到账号。API Key 只写入这台浏览器，不会提交到服务器。</FieldHint>
+          </DialogTitle>
         </DialogHeader>
 
         <div class="grid max-h-[60vh] gap-4 overflow-y-auto">
@@ -425,7 +419,7 @@ async function deleteRow(row: KeyRow) {
                 <Input :id="id" :aria-describedby="describedby" :aria-invalid="invalid" v-model="channelForm.name" placeholder="例如我的中转" />
               </template>
             </DsField>
-            <DsField label="Base URL" required help="不要在这里填写 Key。">
+            <DsField label="Base URL" required>
               <template #default="{ id, describedby, invalid }">
                 <Input :id="id" :aria-describedby="describedby" :aria-invalid="invalid" v-model="channelForm.baseUrl" placeholder="https://example.com" />
               </template>
@@ -457,16 +451,17 @@ async function deleteRow(row: KeyRow) {
             </DsField>
           </template>
 
-          <DsField label="API Key" :help="keyHelp">
-            <template #default="{ id, describedby, invalid }">
-              <p v-if="editing && keySaved(editing.keyRef)" class="text-muted-foreground text-sm">
-                当前：{{ savedLabel(editing.keyRef) }}
-              </p>
+          <div class="grid gap-2">
+            <div class="flex items-center gap-1">
+              <Label for="local-api-key">API Key</Label>
+              <FieldHint label="API Key">{{ keyHelp }}</FieldHint>
+            </div>
+            <p v-if="editing && keySaved(editing.keyRef)" class="text-muted-foreground text-sm">
+              当前：{{ savedLabel(editing.keyRef) }}
+            </p>
               <div class="relative">
                 <Input
-                  :id="id"
-                  :aria-describedby="describedby"
-                  :aria-invalid="invalid"
+                  id="local-api-key"
                   v-model="channelForm.keyDraft"
                   :type="revealDraft ? 'text' : 'password'"
                   autocomplete="off"
@@ -493,8 +488,7 @@ async function deleteRow(row: KeyRow) {
               >
                 清除本机 Key
               </Button>
-            </template>
-          </DsField>
+          </div>
         </div>
 
         <DialogFooter>

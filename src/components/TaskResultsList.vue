@@ -10,6 +10,7 @@ import type { TaskItem } from '@/components/TaskList.vue'
 import TaskDetailDialog from '@/components/TaskDetailDialog.vue'
 import ImageCompareDialog from '@/components/ImageCompareDialog.vue'
 import { Button, DsImageCard, DsResultGroup } from '@/components/design-system'
+import { liveImageUrls } from '@/utils/visibleImages'
 
 const emit = defineEmits<{ reuse: [task: TaskItem] }>()
 const tm = useTaskManager()
@@ -35,10 +36,12 @@ const rounds = computed(() => {
     let group = groups.get(key)
     if (!group) { group = { key, createdAt: task.created_at, task, items: [] }; groups.set(key, group) }
     if (parseUTC(task.created_at) < parseUTC(group.createdAt)) group.createdAt = task.created_at
-    const urls = task.result_image_urls?.length ? task.result_image_urls : ['']
-    urls.forEach((url, index) => group!.items.push({ task, url, index, key: `${task.id || `pending-${taskIndex}`}:${index}` }))
+    const urls = liveImageUrls(task.result_image_urls)
+    const pending = ['submitted', 'queued', 'in_progress', 'importing'].includes(task.status) || task.is_importing
+    const tiles = urls.length ? urls : (pending || task.status === 'failed' ? [''] : [])
+    tiles.forEach((url, index) => group!.items.push({ task, url, index, key: `${task.id || `pending-${taskIndex}`}:${index}` }))
   })
-  return [...groups.values()].sort((a, b) => parseUTC(b.createdAt) - parseUTC(a.createdAt))
+  return [...groups.values()].filter((group) => group.items.length).sort((a, b) => parseUTC(b.createdAt) - parseUTC(a.createdAt))
 })
 // 分组标题只显示时间和画面参数。
 /** 今年的记录省略年份，标题更短。 */
@@ -72,10 +75,10 @@ async function reuse(task: TaskItem) {
     <div class="ds-results-scroll">
       <div v-if="loading && !tasks.length" class="ds-results-empty" role="status"><LoaderCircle class="animate-spin" />正在加载任务</div>
       <div v-else-if="loadError && !tasks.length" class="ds-results-empty" role="alert"><CircleAlert />任务加载失败<Button variant="outline" @click="load()">重新加载</Button></div>
-      <div v-else-if="!tasks.length" class="ds-results-empty"><Image :size="40" /><h3>暂无任务</h3><p>开始生成后，任务结果会显示在这里。</p></div>
+      <div v-else-if="!rounds.length" class="ds-results-empty"><Image :size="40" /><h3>暂无图片</h3></div>
       <div v-else class="ds-result-list">
         <DsResultGroup v-for="round in rounds" :key="round.key" :label="shortTime(round.createdAt)" :meta="groupMeta(round.task)" compact>
-          <DsImageCard v-for="{ task, url, index, key } in round.items" :key="key" :src="url" :title="`图片 ${task.task_no || task.id}-${index + 1}`" external-preview :loading="!url && task.status !== 'failed' && !task.expired_result_count && !task.cleanup_pending_count" :status-label="task.expired_result_count ? '图片已过期并清理' : task.cleanup_pending_count ? '图片清理处理中' : labels[task.status] || '等待结果'" :progress="task.progress" :selectable="tm.bulkMode.value && !!task.id" :selected="tm.selectedIds.value.has(task.id)" @update:selected="tm.handleToggleSelect(task.id)" @preview="preview(task,index)" @download="download(task,url,index)" @edit="reuse(task)" @detail="showDetail(task)" />
+          <DsImageCard v-for="{ task, url, index, key } in round.items" :key="key" :src="url" :title="`图片 ${task.task_no || task.id}-${index + 1}`" external-preview :loading="!url && task.status !== 'failed'" :status-label="labels[task.status] || '等待结果'" :progress="task.progress" :selectable="tm.bulkMode.value && !!task.id" :selected="tm.selectedIds.value.has(task.id)" @update:selected="tm.handleToggleSelect(task.id)" @preview="url ? preview(task,index) : undefined" @download="url ? download(task,url,index) : undefined" @edit="reuse(task)" @detail="showDetail(task)" />
         </DsResultGroup>
       </div>
       <div ref="moreMarker" class="ds-infinite-status" role="status">
