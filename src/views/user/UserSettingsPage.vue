@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { CircleCheck, Eye, EyeOff, Key, LoaderCircle, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
+import { CircleCheck, Eye, EyeOff, Key, LoaderCircle, Lock, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/services/authApi'
 import { useUiFeedback } from '@/composables/useUiFeedback'
@@ -12,11 +13,39 @@ import { Button } from '@/components/design-system/primitives/button'
 import { Input } from '@/components/design-system/primitives/input'
 import { Label } from '@/components/design-system/primitives/label'
 import { Separator } from '@/components/design-system/primitives/separator'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/design-system/primitives/tabs'
 
 defineOptions({ name: 'UserSettings' })
 
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 const { success, warning, error } = useUiFeedback()
+
+const settingsSections = [
+  { id: 'keys', title: 'API Key', icon: Key },
+  { id: 'profile', title: '账号资料', icon: User },
+  { id: 'email', title: '邮箱', icon: ShieldCheck },
+  { id: 'password', title: '密码', icon: Lock },
+] as const
+
+type SectionId = (typeof settingsSections)[number]['id']
+
+function parseSection(value: unknown): SectionId {
+  const raw = Array.isArray(value) ? value[0] : value
+  return settingsSections.some((item) => item.id === raw) ? raw as SectionId : 'keys'
+}
+
+const section = computed<SectionId>({
+  get: () => parseSection(route.query.section),
+  set: (id) => {
+    if (parseSection(route.query.section) === id && (route.query.section || 'keys') === id) return
+    const query = { ...route.query }
+    if (id === 'keys') delete query.section
+    else query.section = id
+    router.replace({ query })
+  },
+})
 
 // ── 修改昵称 ──
 const nickname = ref(auth.user?.nickname || '')
@@ -146,7 +175,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
 </script>
 
 <template>
-  <PageLayout>
+  <PageLayout show-heading>
     <template #header>
       <h2>个人设置</h2>
       <p class="text-muted-foreground mt-1 text-sm">
@@ -162,58 +191,77 @@ function togglePasswordReveal(field: PasswordFieldType) {
       </Badge>
     </template>
 
-    <!-- 左：身份概览（只读，降权）｜右：三件真正可改的事 -->
-    <div class="mx-auto grid w-full max-w-5xl gap-x-10 gap-y-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <!-- ════ 账号概览：吸收原「账号信息」四行表格 ════ -->
-      <aside class="min-w-0 self-start lg:sticky lg:top-0">
-        <div class="flex items-center gap-3">
-          <span
-            class="bg-primary/10 text-primary grid size-11 shrink-0 select-none place-items-center rounded-full text-base font-semibold"
-            aria-hidden="true"
-          >
-            {{ avatarInitial }}
-          </span>
-          <div class="min-w-0">
-            <p class="truncate text-sm leading-tight font-semibold">
-              {{ auth.user?.nickname || auth.user?.username || '未设置' }}
-            </p>
-            <p class="text-muted-foreground mt-0.5 truncate text-sm">
-              @{{ auth.user?.username }}
-            </p>
-          </div>
-        </div>
+    <Tabs
+      v-model="section"
+      orientation="vertical"
+      class="mx-auto w-full max-w-5xl flex-col gap-6 lg:flex-row lg:items-start lg:gap-10"
+    >
+      <TabsList aria-label="设置菜单" class="h-auto w-full shrink-0 items-stretch bg-muted p-1 lg:sticky lg:top-0 lg:w-52">
+        <TabsTrigger
+          v-for="item in settingsSections"
+          :key="item.id"
+          :value="item.id"
+          class="h-9 px-3"
+        >
+          <component :is="item.icon" />
+          {{ item.title }}
+        </TabsTrigger>
+      </TabsList>
 
-        <dl class="mt-5 space-y-2 text-sm">
-          <div class="flex items-baseline justify-between gap-3">
-            <dt class="text-muted-foreground shrink-0">用户名</dt>
-            <dd class="min-w-0 truncate font-medium">{{ auth.user?.username }}</dd>
-          </div>
-          <div class="flex items-baseline justify-between gap-3">
-            <dt class="text-muted-foreground shrink-0">角色</dt>
-            <dd>
-              <Badge :variant="auth.isAdmin ? 'destructive' : 'secondary'">
-                {{ auth.isAdmin ? '管理员' : '用户' }}
-              </Badge>
-            </dd>
-          </div>
-          <div class="flex items-baseline justify-between gap-3">
-            <dt class="text-muted-foreground shrink-0">邮箱</dt>
-            <dd class="min-w-0 truncate" :class="auth.user?.email ? 'font-medium' : 'text-muted-foreground'">
-              {{ auth.user?.email || '未绑定' }}
-            </dd>
-          </div>
-        </dl>
-
-        <p class="text-muted-foreground/80 mt-4 text-sm leading-5">
-          用户名与角色由平台维护，不可自行修改。
-        </p>
-      </aside>
-
-      <!-- ════ 可编辑分组 ════ -->
-      <div class="min-w-0">
+      <TabsContent value="keys" class="min-w-0">
         <LocalKeySettings />
-        <!-- ── 昵称 ── -->
+      </TabsContent>
+
+      <TabsContent value="profile" class="min-w-0">
         <section class="pt-0.5 pb-6">
+          <div class="mb-3.5 flex items-center gap-2">
+            <User class="text-muted-foreground size-3.5 shrink-0" />
+            <h3 class="text-sm font-semibold">账号资料</h3>
+            <p class="text-muted-foreground min-w-0 flex-1 truncate text-sm">
+              用户名与角色由平台维护，不可自行修改
+            </p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span
+              class="bg-primary/10 text-primary grid size-11 shrink-0 select-none place-items-center rounded-full text-base font-semibold"
+              aria-hidden="true"
+            >
+              {{ avatarInitial }}
+            </span>
+            <div class="min-w-0">
+              <p class="truncate text-sm leading-tight font-semibold">
+                {{ auth.user?.nickname || auth.user?.username || '未设置' }}
+              </p>
+              <p class="text-muted-foreground mt-0.5 truncate text-sm">
+                @{{ auth.user?.username }}
+              </p>
+            </div>
+          </div>
+          <dl class="mt-5 max-w-md space-y-2 text-sm">
+            <div class="flex items-baseline justify-between gap-3">
+              <dt class="text-muted-foreground shrink-0">用户名</dt>
+              <dd class="min-w-0 truncate font-medium">{{ auth.user?.username }}</dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-3">
+              <dt class="text-muted-foreground shrink-0">角色</dt>
+              <dd>
+                <Badge :variant="auth.isAdmin ? 'destructive' : 'secondary'">
+                  {{ auth.isAdmin ? '管理员' : '用户' }}
+                </Badge>
+              </dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-3">
+              <dt class="text-muted-foreground shrink-0">邮箱</dt>
+              <dd class="min-w-0 truncate" :class="auth.user?.email ? 'font-medium' : 'text-muted-foreground'">
+                {{ auth.user?.email || '未绑定' }}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <Separator />
+
+        <section class="pt-6 pb-2">
           <div class="mb-3.5 flex items-center gap-2">
             <User class="text-muted-foreground size-3.5 shrink-0" />
             <h3 class="text-sm font-semibold">昵称</h3>
@@ -246,11 +294,21 @@ function togglePasswordReveal(field: PasswordFieldType) {
             </div>
           </div>
         </section>
+      </TabsContent>
 
-        <Separator />
+      <TabsContent value="email" class="min-w-0">
+        <section v-if="emailBound" class="pt-0.5 pb-2">
+          <div class="mb-3.5 flex items-center gap-2">
+            <ShieldCheck class="text-muted-foreground size-3.5 shrink-0" />
+            <h3 class="text-sm font-semibold">邮箱</h3>
+            <p class="text-muted-foreground min-w-0 flex-1 truncate text-sm">
+              已绑定，可用于登录和接收验证码
+            </p>
+          </div>
+          <p class="text-sm font-medium">{{ auth.user?.email }}</p>
+        </section>
 
-        <!-- ── 绑定邮箱（仅未绑定时出现） ── -->
-        <section v-if="!emailBound" class="py-6">
+        <section v-else class="pt-0.5 pb-2">
           <div class="mb-3.5 flex items-center gap-2">
             <ShieldCheck class="text-muted-foreground size-3.5 shrink-0" />
             <h3 class="text-sm font-semibold">绑定邮箱</h3>
@@ -300,13 +358,12 @@ function togglePasswordReveal(field: PasswordFieldType) {
             </div>
           </div>
         </section>
+      </TabsContent>
 
-        <Separator v-if="!emailBound" />
-
-        <!-- ── 修改密码 ── -->
-        <section class="pt-6 pb-2">
+      <TabsContent value="password" class="min-w-0">
+        <section class="pt-0.5 pb-2">
           <div class="mb-3.5 flex items-center gap-2">
-            <Key class="text-muted-foreground size-3.5 shrink-0" />
+            <Lock class="text-muted-foreground size-3.5 shrink-0" />
             <h3 class="text-sm font-semibold">修改密码</h3>
             <p class="text-muted-foreground min-w-0 flex-1 truncate text-sm">
               新密码至少 6 位，修改后需重新登录
@@ -405,7 +462,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
             </span>
           </div>
         </section>
-      </div>
-    </div>
+      </TabsContent>
+    </Tabs>
   </PageLayout>
 </template>
