@@ -50,6 +50,8 @@ export interface SubmitTaskParams {
   /** 套系内点位序号 0-4 */
   pointIndex?: number
   clientBusinessId?: string
+  /** 平台 ToAPIs 的 keyRef（platform:<id>）。不传时用表单记住的渠道。 */
+  channelKeyRef?: string
 }
 
 export interface SubmitTaskResult {

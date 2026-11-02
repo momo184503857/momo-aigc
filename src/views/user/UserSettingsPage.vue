@@ -8,6 +8,7 @@ import { useUiFeedback } from '@/composables/useUiFeedback'
 import { useCodeCountdown } from '@/composables/useCodeCountdown'
 import { DsScrollPage as PageLayout } from '@/components/design-system'
 import LocalKeySettings from '@/components/LocalKeySettings.vue'
+import ToapisBalanceCard from '@/components/ToapisBalanceCard.vue'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Button } from '@/components/design-system/primitives/button'
 import { Input } from '@/components/design-system/primitives/input'
@@ -209,6 +210,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
       </TabsList>
 
       <TabsContent value="keys" class="min-w-0">
+        <ToapisBalanceCard />
         <LocalKeySettings />
       </TabsContent>
 

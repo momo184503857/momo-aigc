@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
+import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
+const { channels: generationChannels, channelKey } = useGenerationChannel()
 import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
 /**
  * 批量换脸（衣服图 × N  +  模特脸图 × 1）
@@ -126,6 +128,7 @@ const canGenerate = computed(() => {
   if (!serverStatus.loaded) return false
   if (!serverStatus.canGenerate) return false
   if (!selectedModelId.value) return false
+  if (!channelKey.value) return false
   if (clothImages.value.length === 0) return false
   if (faceImages.value.length === 0) return false
   return true
@@ -190,6 +193,7 @@ function imageName(img: SlotImage, i: number): string {
 const blockingHint = computed(() => {
   if (!serverStatus.loaded) return '正在检查服务状态…'
   if (!serverStatus.canGenerate) return '暂无可用模型渠道，请联系管理员配置'
+  if (!generationChannels.value.length) return '请先在个人设置填写 ToAPIs Key'
   if (!selectedModelId.value) return '请选择生成模型'
   if (clothImages.value.length === 0) return '请上传至少 1 张衣服图'
   if (faceImages.value.length === 0) return '请上传 1 张模特脸图'
@@ -279,6 +283,7 @@ async function handleGenerate() {
         // change-face 的参考图顺序：目标图（衣服图）在前，源脸图在后
         await submitTask({
           logicalModelId: selectedModelId.value,
+          channelKeyRef: channelKey.value,
           prompt,
           size: aspectRatio.value,
           resolution: resolution.value,
@@ -458,6 +463,8 @@ onMounted(() => {
         @submit="handleGenerate"
         v-model:model-id="selectedModelId"
         :models="generationModels"
+        :channels="generationChannels"
+        v-model:channel-key="channelKey"
         :models-loading="!modelCatalog.loaded"
         v-model:aspect-ratio="aspectRatio"
         :aspect-ratios="availableAspectRatios"

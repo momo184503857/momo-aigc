@@ -11,8 +11,9 @@
 | `POST https://toapis.cn/v1/images/generations` | 401 JSON，响应带 `access-control-allow-origin: *` |
 | `GET https://toapis.cn/v1/models` | 401 JSON，响应带 `access-control-allow-origin: *` |
 | `OPTIONS https://toapis.com/v1/images/generations` | 204，`access-control-allow-origin: *` |
+| `OPTIONS https://toapis.cn/v1/balance` | 204，`access-control-allow-origin: *`，允许 `Authorization`，方法含 GET |
 
-结论：ToAPIs 生图 API 与参考图上传预检允许浏览器跨域。实现按浏览器直连提交和轮询。
+结论：ToAPIs 生图 API、参考图上传和余额查询预检允许浏览器跨域。实现按浏览器直连提交、轮询和查询余额。余额接口见 https://docs.toapis.com/docs/cn/api-reference/account/token-balance 。
 
 未在本次用真实任务验证结果图 CDN。历史记录里结果图 URL 可能没有 CORS。客户端会先尝试自己下载；失败则调用本站 `POST /api/oss/import-result`（只传图片 URL，不传 Key）再写入作品。若两步都失败，任务失败文案会说明是跨域，不会把 Key 发给本服务器。
 

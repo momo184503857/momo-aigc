@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
+import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
+const { channels: generationChannels, channelKey } = useGenerationChannel()
 import { DsFileInput } from '@/components/design-system'
 /**
  * MakeBuyerShowPanel — 制作买家秀（AI买家秀 · Tab 1）
@@ -362,6 +364,7 @@ interface SubmitParams {
   resolution: string
   aspectRatio: string
   n: number
+  channelKeyRef?: string
 }
 
 function currentParams(): SubmitParams {
@@ -371,6 +374,7 @@ function currentParams(): SubmitParams {
     resolution: resolution.value,
     aspectRatio: aspectRatio.value,
     n: countN.value,
+    channelKeyRef: channelKey.value,
   }
 }
 
@@ -383,6 +387,7 @@ function rowOriginalParams(row: TableRow): SubmitParams {
     resolution: row.resolution || resolution.value,
     aspectRatio: row.aspectRatio || aspectRatio.value,
     n: row.n || 1,
+    channelKeyRef: channelKey.value,
   }
 }
 
@@ -412,6 +417,7 @@ async function doSubmit(row: TableRow, params: SubmitParams): Promise<{ ok: bool
       featureId: 'buyer-show',
       userPrompt: row.prompt,
       n: params.n,
+      channelKeyRef: params.channelKeyRef,
     })
     row.taskId = result.dbTaskId
     row.toapisTaskId = result.taskNo
@@ -739,11 +745,13 @@ onUnmounted(() => {
           <DsParameterPanel
             :label="`一键生图 · ${submittableCount} 个`"
             :busy="isGenerating"
-            :disabled="submittableCount === 0"
-            :reason="isGenerating ? '正在提交任务，请稍候' : tableData.length === 0 ? '请先添加商品' : submittableCount === 0 ? '请勾选待生成或失败的任务' : undefined"
+            :disabled="submittableCount === 0 || !channelKey"
+            :reason="!generationChannels.length ? '请先在个人设置填写 ToAPIs Key' : isGenerating ? '正在提交任务，请稍候' : tableData.length === 0 ? '请先添加商品' : submittableCount === 0 ? '请勾选待生成或失败的任务' : undefined"
             @submit="handleGenerate"
             v-model:model-id="selectedModelId"
             :models="generationModels"
+            :channels="generationChannels"
+            v-model:channel-key="channelKey"
             :models-loading="!modelCatalog.loaded"
             v-model:aspect-ratio="aspectRatio"
             :aspect-ratios="availableAspectRatios"

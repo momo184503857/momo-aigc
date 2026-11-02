@@ -13,6 +13,7 @@ import {
 import { getStorageConfig, saveStorageConfig, type OssSettings } from '../../utils/storageConfig.js'
 import { uploadToOss, deleteFromOss } from '../../utils/oss.js'
 import { saveImageModelOrder, sortImageModels } from '../../utils/imageModelOrder.js'
+import { RMB_PER_THOUSAND_CREDITS } from '../../db/channelPrices.js'
 
 /** 校验能力覆盖相对逻辑模型只收窄（M1-23）；返回错误信息或 null */
 function validateOverridesAgainstLogical(logicalModelId: number | null | undefined, overridesJson: string | null): string | null {
@@ -902,6 +903,126 @@ adminAiConfigRouter.delete('/logical-models/:id', (req: AuthRequest, res) => {
     console.error('[admin/ai-config] Delete logical model error:', err.message)
     res.status(err.status || 500).json({ success: false, error: err.status ? err.message : '删除逻辑模型失败' })
   }
+})
+
+function logicalResolutions(defaultParams: string | null): string[] {
+  const parsed = parseParams(defaultParams)
+  const list = parsed?.resolutions
+  return Array.isArray(list) ? list.map(String) : []
+}
+
+// GET /api/admin/ai-config/channel-prices
+// 目录渠道 × 生图逻辑模型。单位是 ToAPIs 积分；空单元格表示未设置。
+adminAiConfigRouter.get('/channel-prices', (_req: AuthRequest, res) => {
+  const channels = db.prepare(`
+    SELECT id, code, name, display_name, adapter
+    FROM api_providers
+    WHERE owner_user_id IS NULL
+    ORDER BY id ASC
+  `).all() as any[]
+  const models = db.prepare(`
+    SELECT id, code, name, status, default_params
+    FROM ai_logical_models
+    WHERE kind = 'image' AND deleted_at IS NULL
+    ORDER BY id ASC
+  `).all() as any[]
+  const prices = db.prepare(`
+    SELECT provider_id, logical_model_id, resolution, credits
+    FROM channel_model_prices
+  `).all() as any[]
+  res.json({
+    success: true,
+    data: {
+      unit: 'credits',
+      rmbPerThousandCredits: RMB_PER_THOUSAND_CREDITS,
+      note: '价格单位是 ToAPIs 积分。人民币只按 1000 积分 = 35 元换算展示，不另存。留空表示未设置，不是免费。',
+      channels: channels.map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.display_name || row.name,
+        adapter: row.adapter,
+      })),
+      models: models.map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        status: row.status,
+        resolutions: logicalResolutions(row.default_params),
+      })),
+      prices: prices.map((row) => ({
+        providerId: row.provider_id,
+        logicalModelId: row.logical_model_id,
+        resolution: row.resolution,
+        credits: row.credits === null || row.credits === undefined ? null : Number(row.credits),
+      })),
+    },
+  })
+})
+
+// PUT /api/admin/ai-config/channel-prices
+// body: { providerId, logicalModelId, credits: { "1K": 6, "2K": null } }
+adminAiConfigRouter.put('/channel-prices', (req: AuthRequest, res) => {
+  const providerId = Number(req.body?.providerId)
+  const logicalModelId = Number(req.body?.logicalModelId)
+  const credits = req.body?.credits
+  if (!Number.isInteger(providerId) || providerId <= 0 || !Number.isInteger(logicalModelId) || logicalModelId <= 0) {
+    res.status(400).json({ success: false, error: '请指定渠道和模型' })
+    return
+  }
+  if (!credits || typeof credits !== 'object' || Array.isArray(credits)) {
+    res.status(400).json({ success: false, error: '请按分辨率提交积分' })
+    return
+  }
+  const provider = db.prepare(`SELECT id FROM api_providers WHERE id = ? AND owner_user_id IS NULL`).get(providerId)
+  if (!provider) {
+    res.status(404).json({ success: false, error: '目录渠道不存在' })
+    return
+  }
+  const logical = db.prepare(`
+    SELECT id, default_params FROM ai_logical_models
+    WHERE id = ? AND kind = 'image' AND deleted_at IS NULL
+  `).get(logicalModelId) as { id: number; default_params: string | null } | undefined
+  if (!logical) {
+    res.status(404).json({ success: false, error: '生图模型不存在' })
+    return
+  }
+  const allowed = new Set(logicalResolutions(logical.default_params))
+  const entries = Object.entries(credits as Record<string, unknown>)
+  if (entries.some(([resolution]) => !allowed.has(resolution))) {
+    res.status(400).json({ success: false, error: '分辨率不在该模型的能力范围内' })
+    return
+  }
+  const parsed: Array<{ resolution: string; credits: number | null }> = []
+  for (const [resolution, value] of entries) {
+    if (value === null || value === '') {
+      parsed.push({ resolution, credits: null })
+      continue
+    }
+    const amount = typeof value === 'number' ? value : Number(value)
+    if (!Number.isFinite(amount) || amount < 0 || amount > 1_000_000) {
+      res.status(400).json({ success: false, error: `「${resolution}」的积分必须是 0 到 1000000 之间的数字` })
+      return
+    }
+    parsed.push({ resolution, credits: Math.round(amount * 1000) / 1000 })
+  }
+  const upsert = db.prepare(`
+    INSERT INTO channel_model_prices (provider_id, logical_model_id, resolution, credits, updated_at)
+    VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(provider_id, logical_model_id, resolution) DO UPDATE SET
+      credits = excluded.credits,
+      updated_at = CURRENT_TIMESTAMP
+  `)
+  const clear = db.prepare(`
+    DELETE FROM channel_model_prices
+    WHERE provider_id = ? AND logical_model_id = ? AND resolution = ?
+  `)
+  db.transaction(() => {
+    for (const item of parsed) {
+      if (item.credits === null) clear.run(providerId, logicalModelId, item.resolution)
+      else upsert.run(providerId, logicalModelId, item.resolution, item.credits)
+    }
+  })()
+  res.json({ success: true })
 })
 
 // ── 调试调用：走「第一个可用 Key + 适配器」完整链路 ──

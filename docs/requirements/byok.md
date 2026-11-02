@@ -11,18 +11,27 @@
 | 谁 | 做什么 | 不做什么 |
 |---|---|---|
 | 管理员 | 维护渠道与模型目录：名称、用户可见名、Base URL、协议、上游模型名、能力（分辨率 / 比例等） | 不保存、不查看、不轮换用户的 API Key；不为新任务预扣或退还积分 |
-| 用户 | 在「个人设置」把 Key 存到本机；选择目录或自建渠道后提交生图 | 不把 Key 发给本站 |
+| 用户 | 在「个人设置」把 ToAPIs Key 存到本机；在生图表单选择已填写 Key 的平台 ToAPIs 渠道后提交 | 不把 Key 发给本站；当前不能使用其他协议或自建渠道 |
 | 浏览器 | 用本地 Key 调用上游：ToAPIs 提交 / 轮询 / 参考图上传，或同步调用 OpenAI 兼容生图；结果图先落到本站存储，再写入作品 | Key 只出现在发往上游的 `Authorization` |
 | 服务器 | 下发不含 Key 的目录；登记任务进度与作品；可保存自建渠道壳（名称、Base URL、协议、模型别名） | 不代持 Key 调上游，不写新任务的扣费流水 |
 
-浏览器直连目前只覆盖协议 `toapis` 与 `openai_image`。其它协议不能作为新的生图直连渠道。
+浏览器直连协议仍是 `toapis` 与 `openai_image`，但 **2026-11-02 起用户侧暂时只开放平台 ToAPIs**。目录、个人设置、生图渠道选择和 `POST /api/generations` 都不接受其他协议或自建渠道（`mine-model:`）。管理端仍可维护完整目录。自建渠道接口 `/api/my/channels` 对用户返回 403。放开时再改回。
+
+## 余额与渠道
+
+- 个人设置的 API Key 区上方展示 ToAPIs 余额。浏览器用本地 Key 请求 `GET {Base URL}/v1/balance`（中国大陆入口 `https://toapis.cn`，失败再试 `https://toapis.com`）。`Authorization` 只发往 ToAPIs。展示优先用 `remain_credits` / `used_credits`。人民币按 **1000 积分 = 35 元**（积分 × 35 / 1000），只用于对照。`unlimited_quota` 显示「无限额度」。没填 Key、查询失败时分别给出空态和错误，不把 Key 发到本服务器。
+- 生图表单参数区增加「渠道」。选项只包含已经在本机保存了 Key 的平台 ToAPIs。没填 Key 的渠道不出现。选中的 `keyRef`（`platform:<服务商 id>`）随提交传到 `clientGeneration`，用该渠道的 Key 和 Base URL 直连。选择记在 `localStorage` 的 `momo.byok.channel`，里面没有 Key。
+
+## 渠道 × 模型价格（管理端）
+
+管理员在「模型配置 → 渠道价格」为每个目录渠道 × 每个生图逻辑模型填写各分辨率的 **ToAPIs 积分**。存在 `channel_model_prices`。留空表示未设置，不是 0。人民币不入库，界面按 1000 积分 = 35 元换算。已核对并写入默认值的只有平台 ToAPIs 的 Nano Banana 2（逻辑模型 `gemini-3.1-flash-image-preview`）：1K = 6、2K = 8、4K = 12。来源是公开页 https://toapis.com/lp/nano-banana-2 。没有公开积分表的模型保持未设置，不编造价格。`GET /v1/pricing` 需要用户 Key，且返回的是该 Key 的美元价，不在服务端代查。
 
 ## 已落地
 
 - 用户在「个人设置」保存 API Key，只写入浏览器 `localStorage`（`momo.byok.v1`）。同一把 Key 按渠道引用分开存放：平台目录渠道是 `platform:<服务商 id>`，自建渠道是 `mine:<渠道 id>`。
 - 本站请求体顶层若带 `key` / `apiKey` / `api_key` / `authorization` / `secret` / `access_token` / `x-api-key`，服务端直接 400，不入库、不写进业务日志。
-- 生图目录（`GET /api/models/catalog?kind=image`）下发 `baseUrl`、协议、上游模型名和 `channelRef`，`pricing` 为 `null`，不含 Key。
-- 自建渠道只存名称、Base URL、协议、模型别名（`user_channels` / `user_channel_models`，无密钥列），接口为 `/api/my/channels`。
+- 生图目录（`GET /api/models/catalog?kind=image`）下发 `baseUrl`、协议、上游模型名和 `channelRef`，`pricing` 为 `null`，不含 Key。用户目录目前只含平台 ToAPIs。
+- 自建渠道表仍可保存名称、Base URL、协议、模型别名（无密钥列），但用户接口 `/api/my/channels` 暂返回 403，目录也不再并入自建路由。
 - `POST /api/generations` 只建浏览器直连任务：要求 `channelRef`，`points_cost` 固定为 0，不查余额、不写扣费流水、不调用平台 Key。未带可直连渠道时，提示去个人设置填写本地 Key。
 - 浏览器随后调用 `client-progress` / `client-fail` / `client-complete` 回写状态。完成前结果图必须已经在本站存储。结果图若因跨域下载失败，客户端改走 `POST /api/oss/import-result`（只传图片 URL，不传 Key）。
 - 管理端加减积分、Key 池写入、渠道测试、调试 chat 返回 410。渠道列表不再回传 Key 明文。

@@ -2,6 +2,7 @@ import http from '@/services/http'
 import { generationApi } from '@/services/generationApi'
 import { ossApi } from '@/services/ossApi'
 import { getLocalKey } from '@/services/localChannelKeys'
+import { pickToapisRoute, readSelectedChannelKey } from '@/services/userFacingChannels'
 import {
   pollToapis,
   submitOpenAiImage,
@@ -48,27 +49,16 @@ function withLock(taskId: number, fn: () => Promise<void>): Promise<void> {
   return pending
 }
 
-function missingKeyMessage(routes: ClientRoute[]): string {
-  const names = [...new Set(routes.map((route) => route.providerName))].join('、') || '可用渠道'
-  return `还没有可用的本地 API Key。请打开「个人设置」，为${names}填写你自己的 Key。Key 只保存在这台浏览器，不会上传到服务器。生图费用由你的上游账号承担。`
-}
-
-function pickRoute(routes: ClientRoute[]): ClientRoute {
-  const usable = routes.filter((route) => route.adapter === 'toapis' || route.adapter === 'openai_image')
-  if (!usable.length) {
-    throw new Error('当前模型的渠道协议还不能在浏览器直连。请让管理员配置 ToAPIs 或 OpenAI 兼容生图渠道，或在个人设置添加自己的渠道。')
-  }
-  const keyed = usable.filter((route) => getLocalKey(route.keyRef))
-  if (!keyed.length) throw new Error(missingKeyMessage(usable))
-  return keyed[0]
-}
-
-async function loadRoute(logicalModelId: number): Promise<ClientRoute> {
+async function loadRoute(logicalModelId: number, channelKeyRef?: string | null): Promise<ClientRoute> {
   const res = await http.get('/models/catalog', { params: { kind: 'image' } })
   const models = (res.data?.data?.models || []) as Array<{ id: number; routes?: ClientRoute[] }>
   const model = models.find((item) => item.id === logicalModelId)
   if (!model) throw new Error('请先选择模型。若列表为空，请联系管理员配置渠道与模型。')
-  return pickRoute(model.routes || [])
+  const routes = model.routes || []
+  if (!routes.some((route) => route.adapter === 'toapis' && route.keyRef.startsWith('platform:'))) {
+    throw new Error('当前模型还没有可直连的 ToAPIs 渠道。请联系管理员配置平台 ToAPIs。')
+  }
+  return pickToapisRoute(routes, (keyRef) => !!getLocalKey(keyRef), channelKeyRef)
 }
 
 async function storeResultBlob(blob: Blob, filename: string): Promise<string> {
@@ -103,7 +93,7 @@ async function archiveOutputs(taskId: number, outputs: Array<{ url?: string; blo
 
 async function runUpstream(taskId: number, route: ClientRoute, params: SubmitTaskParams, refs: DirectRef[]) {
   const apiKey = getLocalKey(route.keyRef)
-  if (!apiKey) throw new Error(missingKeyMessage([route]))
+  if (!apiKey) throw new Error('本机没有该渠道的 API Key。请到个人设置重新填写。Key 不会上传到服务器。')
   if (route.adapter === 'toapis') {
     const submitted = await submitToapis({
       baseUrl: route.baseUrl,
@@ -139,7 +129,7 @@ export async function orchestrateSubmit(
   inputImageUrls: string[],
   supplementaryImages: Array<{ name: string; url: string }>,
 ): Promise<SubmitTaskResult> {
-  const route = await loadRoute(params.logicalModelId)
+  const route = await loadRoute(params.logicalModelId, params.channelKeyRef || readSelectedChannelKey())
   const res = await generationApi.submit({
     logicalModelId: params.logicalModelId,
     prompt: params.prompt.trim(),

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
+import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
+const { channels: generationChannels, channelKey } = useGenerationChannel()
 import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useServerStatusStore } from '@/stores/serverStatus'
@@ -41,6 +43,7 @@ const emit = defineEmits<{
     userPrompt: string
     systemPrompt: string
     supplementaryImages?: Array<{ name: string; url?: string; file?: File }>
+    channelKeyRef?: string
   }): void
 }>()
 
@@ -215,6 +218,7 @@ const canGenerate = computed(() => {
   if (!config.value) return false
   if (!serverStatus.canGenerate) return false
   if (!selectedModelId.value) return false
+  if (!channelKey.value) return false
   for (const slot of config.value.imageSlots) {
     if (slot.required && getSlotImages(slot.key).length === 0) return false
   }
@@ -227,6 +231,7 @@ const canGenerate = computed(() => {
 const blockingHint = computed(() => {
   if (!serverStatus.loaded) return '正在检查服务状态…'
   if (!serverStatus.canGenerate) return '暂无可用模型渠道，请联系管理员配置'
+  if (!generationChannels.value.length) return '请先在个人设置填写 ToAPIs Key'
   const missing = (config.value?.imageSlots || [])
     .filter(s => s.required && getSlotImages(s.key).length === 0)
     .map(s => s.label)
@@ -279,6 +284,7 @@ function handleGenerate() {
     supplementaryImages: supplementaryImages.value.length > 0
       ? supplementaryImages.value.map(img => ({ name: img.name, url: img.sourceUrl || img.dataUrl, file: img.file }))
       : undefined,
+    channelKeyRef: channelKey.value,
   })
 }
 
@@ -512,6 +518,8 @@ defineExpose({ setParams })
         @submit="handleGenerate"
         v-model:model-id="selectedModelId"
         :models="generationModels"
+        :channels="generationChannels"
+        v-model:channel-key="channelKey"
         :models-loading="!modelCatalog.loaded"
         v-model:aspect-ratio="aspectRatio"
         :aspect-ratios="availableAspectRatios"

@@ -14,7 +14,7 @@ export interface CatalogImageRoute {
 
 const FALLBACK_RATIOS = ['1:1', '3:4', '4:3', '16:9', '9:16']
 
-/** 用户可见生图目录。含直连所需的 base URL / 协议 / 上游模型名，不含任何 Key。定价不再下发。 */
+/** 用户可见生图目录。含直连所需的 base URL / 协议 / 上游模型名，不含任何 Key。定价不再下发。当前只下发平台 ToAPIs。 */
 export function buildImageModels() {
   const logicalRows = db.prepare(`
     SELECT id, code, name, default_params
@@ -58,7 +58,7 @@ export function buildImageModels() {
       ratiosByResolution[resolution] = [...ratios]
     }
     const routes: CatalogImageRoute[] = channels
-      .filter((row) => row.provider_adapter === 'toapis' || row.provider_adapter === 'openai_image')
+      .filter((row) => row.provider_adapter === 'toapis')
       .map((row) => ({
         keyRef: `platform:${row.provider_id}`,
         channelRef: `platform-model:${row.id}`,
@@ -88,29 +88,8 @@ export function buildImageModels() {
 
 export function attachUserChannelRoutes<T extends { id: number; logicalCode: string | null; routes: CatalogImageRoute[] }>(
   models: T[],
-  userId: number,
+  _userId: number,
 ): T[] {
-  const rows = db.prepare(`
-    SELECT c.id AS channel_id, c.name, c.base_url, c.adapter,
-           m.id AS model_row_id, m.model_id, m.logical_model_id, l.code AS logical_code
-    FROM user_channels c
-    JOIN user_channel_models m ON m.channel_id = c.id
-    LEFT JOIN ai_logical_models l ON l.id = m.logical_model_id
-    WHERE c.user_id = ? AND c.status = 'active'
-  `).all(userId) as any[]
-  for (const row of rows) {
-    if (row.adapter !== 'toapis' && row.adapter !== 'openai_image') continue
-    const target = models.find((model) => model.id === row.logical_model_id)
-    if (!target) continue
-    target.routes.push({
-      keyRef: `mine:${row.channel_id}`,
-      channelRef: `mine-model:${row.model_row_id}`,
-      providerName: row.name,
-      baseUrl: String(row.base_url || '').replace(/\/+$/, ''),
-      adapter: row.adapter,
-      upstreamModelId: row.model_id,
-      logicalCode: row.logical_code ?? target.logicalCode,
-    })
-  }
+  // 用户侧暂时只开放平台 ToAPIs。自建渠道壳仍可留在库里，但不进入目录。
   return models
 }

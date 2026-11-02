@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ModelFieldHelp from './ModelFieldHelp.vue'
 import ImageModelOrderDialog from './ImageModelOrderDialog.vue'
+import ChannelPricesPanel from './ChannelPricesPanel.vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 /**
  * AdminAiConfig - 管理后台「配置」页：渠道目录与模型清单。
@@ -685,6 +686,7 @@ onMounted(() => {
       <TabsList>
         <TabsTrigger value="logical">逻辑模型</TabsTrigger>
         <TabsTrigger value="providers">服务商与模型</TabsTrigger>
+        <TabsTrigger value="prices">渠道价格</TabsTrigger>
         <TabsTrigger value="storage">存储</TabsTrigger>
       </TabsList>
 
@@ -921,6 +923,10 @@ onMounted(() => {
             </Table>
           </div>
         </section>
+      </TabsContent>
+
+      <TabsContent value="prices">
+        <ChannelPricesPanel />
       </TabsContent>
 
       <!-- ═══ Tab 3：存储（直接传 / 阿里云 OSS）═══ -->

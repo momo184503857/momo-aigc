@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import DsActionBar from './DsActionBar.vue'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../primitives/select'
 import { aspectUsage, resolutionLabel } from '@/configs/aspectPresets'
@@ -6,6 +7,7 @@ const props = withDefaults(defineProps<{
   label: string; busyLabel?: string; disabled?: boolean; busy?: boolean; reason?: string
   reasonTone?: 'default' | 'error'; reasonDisplay?: 'inline' | 'tooltip'
   modelId?: number; models?: { value: number; label: string; description?: string }[]; modelsLoading?: boolean
+  channels?: { value: string; label: string }[]; channelKey?: string
   aspectRatio?: string; aspectRatios?: string[]; count?: number; countOptions?: number[]
   taskCount?: number; resolution?: string; resolutions?: string[]
 }>(), {
@@ -14,9 +16,12 @@ const props = withDefaults(defineProps<{
 })
 const emit = defineEmits<{
   submit: []; 'update:modelId': [value: number]; 'model-change': [value: number]
+  'update:channelKey': [value: string]
   'update:aspectRatio': [value: string]; 'update:count': [value: number]
   'update:resolution': [value: string]; 'resolution-change': [value: string]
 }>()
+const missingChannel = computed(() => !!props.channels && props.channels.length === 0)
+const channelLabel = computed(() => props.channels?.find((channel) => channel.value === props.channelKey)?.label || (props.channels?.length ? '选择渠道' : '未填写 Key'))
 function selectModel(value: string) {
   const id = Number(value)
   if (!props.models.some(model => model.value === id)) return
@@ -34,6 +39,14 @@ function selectResolution(value: string) {
   <div class="ds-parameter-host">
     <section class="ds-panel ds-parameters" aria-label="参数区">
       <div class="ds-parameter-grid">
+        <div v-if="channels" class="ds-parameter">
+          <Select :model-value="channelKey || ''" :disabled="!channels.length" @update:model-value="emit('update:channelKey', String($event))">
+            <SelectTrigger aria-label="渠道"><span class="ds-parameter-key">渠道</span><span class="ds-parameter-text">{{ channelLabel }}</span></SelectTrigger>
+            <SelectContent position="popper" align="start">
+              <SelectItem v-for="channel in channels" :key="channel.value" :value="channel.value">{{ channel.label }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <div class="ds-parameter">
           <Select :model-value="modelId ? String(modelId) : ''" :disabled="modelsLoading || !models.length" @update:model-value="selectModel(String($event))">
             <SelectTrigger aria-label="模型"><span class="ds-parameter-key">模型</span><span class="ds-parameter-text">{{ models.find(m => m.value === modelId)?.label || (modelsLoading ? '加载中…' : '选择模型') }}</span></SelectTrigger>
@@ -68,7 +81,7 @@ function selectResolution(value: string) {
           </Select>
         </div>
       </div>
-      <DsActionBar full-width :label="label" :busy-label="busyLabel" :busy="busy" :disabled="disabled" :reason="reason" :reason-tone="reasonTone" :reason-display="reasonDisplay" @submit="emit('submit')" />
+      <DsActionBar full-width :label="label" :busy-label="busyLabel" :busy="busy" :disabled="disabled || missingChannel" :reason="reason || (missingChannel ? '请先在个人设置填写 ToAPIs Key' : undefined)" :reason-tone="reasonTone" :reason-display="reasonDisplay" @submit="emit('submit')" />
       <div v-if="$slots.after" class="ds-parameter-after"><slot name="after" /></div>
     </section>
   </div>

@@ -360,6 +360,7 @@ export function useTaskManager() {
     negativePrompt?: string
     suiteId?: number
     pointIndex?: number
+    channelKeyRef?: string
   }) {
     if (!serverStatus.canGenerate) {
       warning('暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型')
@@ -422,6 +423,7 @@ export function useTaskManager() {
           negativePrompt: params.negativePrompt,
           suiteId: params.suiteId,
           pointIndex: params.pointIndex,
+          channelKeyRef: params.channelKeyRef,
         })
 
         newTask.id = result.dbTaskId

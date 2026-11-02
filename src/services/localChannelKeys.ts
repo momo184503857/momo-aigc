@@ -2,7 +2,14 @@
  * 用户 API Key 只放在本机 localStorage。
  * 不要把返回值写进日志、请求体或任何发往本服务器的调用。
  */
+import { BYOK_KEYS_EVENT } from '@/services/userFacingChannels'
+
 const STORAGE_KEY = 'momo.byok.v1'
+
+function notifyKeysChanged() {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new Event(BYOK_KEYS_EVENT))
+}
 
 interface StoredKey {
   apiKey: string
@@ -42,12 +49,14 @@ export function setLocalKey(keyRef: string, apiKey: string) {
   const map = readAll()
   map[keyRef] = { apiKey: trimmed, updatedAt: new Date().toISOString() }
   writeAll(map)
+  notifyKeysChanged()
 }
 
 export function clearLocalKey(keyRef: string) {
   const map = readAll()
   delete map[keyRef]
   writeAll(map)
+  notifyKeysChanged()
 }
 
 export function maskLocalKey(keyRef: string): string {

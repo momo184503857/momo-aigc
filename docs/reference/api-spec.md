@@ -278,15 +278,17 @@ JWT 无状态登出，客户端删除 token 即可。Response：`{ success: true
 ### 模型目录 `GET /api/models/catalog`（需登录）
 
 - `kind=image`（默认）：`data.models[]`。每项 `{ id, modelId, displayName, logicalCode, capabilities, pricing: null, routes, kind: 'image' }`。
-- `routes[]`：`{ keyRef, channelRef, providerName, baseUrl, adapter, upstreamModelId, logicalCode }`。只含 `toapis` 与 `openai_image`。不含 Key。
-- `keyRef`：平台目录为 `platform:<服务商 id>`，自建渠道为 `mine:<渠道 id>`。浏览器用它查找本地 Key。
-- `channelRef`：平台目录为 `platform-model:<渠道模型 id>`，自建渠道为 `mine-model:<用户渠道模型 id>`。提交生图时原样传回。
-- 自建渠道的可用路由会并进当前用户的 `routes`。
+- `routes[]`：`{ keyRef, channelRef, providerName, baseUrl, adapter, upstreamModelId, logicalCode }`。当前用户目录只含平台 `toapis`。不含 Key。
+- `keyRef`：平台目录为 `platform:<服务商 id>`。浏览器用它查找本地 Key。
+- `channelRef`：平台目录为 `platform-model:<渠道模型 id>`。提交生图时原样传回。
+- 自建渠道暂不并入 `routes`。
 - `kind=text`：仍为 `data.platform[]` 渠道分组，`pricing` 为 `null`。文字调用是否仍走服务端 Key 不在本契约内。
 
 ### 无密钥渠道壳 `/api/my/channels`（需登录）
 
-服务器只存名称、Base URL、协议、模型别名。表为 `user_channels` / `user_channel_models`，无密钥列。
+**暂对用户关闭。** 全部方法返回 403：「自建渠道暂未开放，请在个人设置使用平台 ToAPIs。」表结构仍在，管理员目录不受影响。
+
+服务器只存名称、Base URL、协议、模型别名。表为 `user_channels` / `user_channel_models`，无密钥列。以下是关闭前的形状，重新开放前不要按它实现用户界面：
 
 - `GET /`：当前用户的渠道列表。每项 `{ id, name, baseUrl, adapter, status, keyRef, models }`。`models[]` 为 `{ id, channelRef, upstreamModelId, displayName, logicalModelId }`。
 - `POST /` body `{ name, baseUrl | base_url, adapter, models }`。`adapter` 只能是 `toapis` 或 `openai_image`。`models` 为 1–20 条 `{ upstreamModelId | modelId, displayName?, logicalModelId }`。Base URL 做 SSRF 校验。
@@ -303,7 +305,7 @@ JWT 无状态登出，客户端删除 token 即可。Response：`{ success: true
 - Body：`{ logicalModelId, channelRef, prompt, userPrompt?, systemPrompt?, aspectRatio?, resolution?, n?, refImageUrls?, templateImageIds?, featureId?, supplementaryImages?, promptSegments?, negativePrompt?, suiteId?, pointIndex?, clientBusinessId?, channelModelId? }`
 - `channelRef` 必填。缺省时 400：「请先在个人设置填写本地 API Key，并选择可直连的渠道」。
 - `prompt` 必填。`logicalModelId` 必填；缺省时可用 `channelModelId` 反查逻辑模型。
-- `n` 夹在 1–5。协议不是 `toapis` / `openai_image` 时 400。
+- `n` 夹在 1–5。当前只接受平台 ToAPIs：其他协议 400「当前只开放 ToAPIs 渠道」；`mine-model:` 400「自建渠道暂未对用户开放，请使用平台 ToAPIs」。
 - Response：`data: { tasks: [{ id, taskNo, status: 'submitted' }], inputImageUrls }`
 - 错误：400 参数 / 能力 / 密钥字段 / 渠道不可用；404 逻辑模型不存在或已停用。不再返回 402。
 
@@ -335,6 +337,13 @@ Body `{ taskId, sourceUrl }`。只传结果图 URL，不传 Key。浏览器自�
 - `POST /api/admin/ai-config/chat`：`平台不再用自己的 Key 调用模型。调试请在浏览器使用本地 Key。`
 
 `GET /api/admin/ai-config/providers` 仍返回目录。`keys` 固定为 `[]`，`first_key_hint` 为空，`has_active_key` 为 false，并带 `key_pool_retired: true`。
+
+### 渠道 × 模型价格（管理员）
+
+单位是 ToAPIs 积分。人民币不入库，按 1000 积分 = 35 元换算展示。空单元格表示未设置。
+
+- `GET /api/admin/ai-config/channel-prices`：`{ unit: 'credits', rmbPerThousandCredits: 35, note, channels, models, prices }`。`channels` 为全部平台目录渠道。`models` 为未删除的生图逻辑模型，含 `resolutions`。`prices[]` 为 `{ providerId, logicalModelId, resolution, credits }`。
+- `PUT /api/admin/ai-config/channel-prices`：`{ providerId, logicalModelId, credits }`。`credits` 的键必须是该模型的分辨率；值为非负数字则写入，`null` 或 `''` 删除该档（未设置）。
 
 ### 历史积分读接口
 

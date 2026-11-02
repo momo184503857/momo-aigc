@@ -211,6 +211,18 @@ export const aiConfigApi = {
       routes: routes.map((route) => ({ channel_model_id: route.channelModelId, enabled: route.enabled })),
     }),
 
+  /** 渠道 × 模型积分。单位是 ToAPIs 积分，空值表示未设置。 */
+  getChannelPrices: () => http.get<{ data: {
+    unit: 'credits'
+    rmbPerThousandCredits: number
+    note: string
+    channels: Array<{ id: number; code: string; name: string; adapter: string }>
+    models: Array<{ id: number; code: string; name: string; status: string; resolutions: string[] }>
+    prices: Array<{ providerId: number; logicalModelId: number; resolution: string; credits: number | null }>
+  } }>('/admin/ai-config/channel-prices'),
+  saveChannelPrices: (payload: { providerId: number; logicalModelId: number; credits: Record<string, number | null> }) =>
+    http.put('/admin/ai-config/channel-prices', payload),
+
   /** 存储配置（直接传 / 阿里云 OSS，含 OSS 密钥——存 DB 不入 git） */
   getStorageConfig: () => http.get<{ data: StorageConfig }>('/admin/ai-config/storage'),
   saveStorageConfig: (payload: { mode: 'direct' | 'oss'; oss?: Partial<StorageConfig['oss']> }) =>

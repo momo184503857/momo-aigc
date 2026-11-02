@@ -10,6 +10,9 @@ import { validateProviderBaseUrl } from '../utils/ssrf.js'
  */
 export const myChannelsRouter = Router()
 myChannelsRouter.use(authMiddleware)
+myChannelsRouter.use((_req, res) => {
+  res.status(403).json({ success: false, error: '自建渠道暂未开放，请在个人设置使用平台 ToAPIs。' })
+})
 
 const ADAPTERS = new Set(['toapis', 'openai_image'])
 

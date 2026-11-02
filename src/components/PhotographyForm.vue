@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
+import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
+const { channels: generationChannels, channelKey } = useGenerationChannel()
 import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
 /**
  * PhotographyForm — AI摄影表单
@@ -38,6 +40,7 @@ const emit = defineEmits<{
     userPrompt: string
     systemPrompt: string
     supplementaryImages: Array<{ name: string; url?: string; file?: File }>
+    channelKeyRef?: string
   }): void
 }>()
 
@@ -389,6 +392,7 @@ const canGenerate = computed(() => {
   if (!serverStatus.loaded) return false
   if (!serverStatus.canGenerate) return false
   if (!selectedModelId.value) return false
+  if (!channelKey.value) return false
   // At least one element with an image
   const hasAnyAssignment = Object.values(elementAssignments.value).some(ids => ids.length > 0)
   if (!hasAnyAssignment) return false
@@ -499,6 +503,7 @@ function handleGenerate() {
     userPrompt: userPrompt.value.trim(),
     systemPrompt,
     supplementaryImages,
+    channelKeyRef: channelKey.value,
   })
 }
 
@@ -740,10 +745,12 @@ onMounted(() => loadElements())
     <DsParameterPanel
       :label="generateButtonLabel"
       :disabled="!canGenerate"
-      :reason="!canGenerate && serverStatus.loaded ? (serverStatus.canGenerate ? '请至少分配一张图片到元素' : '暂无可用模型，请联系管理员配置渠道与模型') : undefined"
+      :reason="!canGenerate && serverStatus.loaded ? (!generationChannels.length ? '请先在个人设置填写 ToAPIs Key' : serverStatus.canGenerate ? '请至少分配一张图片到元素' : '暂无可用模型，请联系管理员配置渠道与模型') : undefined"
       @submit="handleGenerate"
       v-model:model-id="selectedModelId"
       :models="generationModels"
+      :channels="generationChannels"
+      v-model:channel-key="channelKey"
       :models-loading="!modelCatalog.loaded"
       v-model:aspect-ratio="aspectRatio"
       :aspect-ratios="availableAspectRatios"

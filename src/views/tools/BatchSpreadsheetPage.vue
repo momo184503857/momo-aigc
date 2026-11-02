@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
+import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
+const { channels: generationChannels, channelKey } = useGenerationChannel()
 import { DsFileInput } from '@/components/design-system'
 /**
  * 表格批量生图 —— Excel 驱动的批量生图
@@ -305,6 +307,7 @@ async function handleGenerate() {
       // 调用统一入口 submitTask（服务端编排）
       const result = await submitTask({
         logicalModelId: selectedModelId.value,
+        channelKeyRef: channelKey.value,
         prompt: row.prompt,
         size: aspectRatio.value,
         resolution: resolution.value,
@@ -388,6 +391,7 @@ async function retryRow(row: TableRow) {
     // 调用统一入口 submitTask（服务端编排）
     const result = await submitTask({
       logicalModelId: selectedModelId.value,
+      channelKeyRef: channelKey.value,
       prompt: row.prompt,
       size: aspectRatio.value,
       resolution: resolution.value,
@@ -530,12 +534,14 @@ onUnmounted(() => {
           <DsParameterPanel
             v-if="step !== 'generating'"
             :label="`开始生成 · ${selectedCount} 个任务`"
-            :disabled="step !== 'preview' || selectedCount === 0"
-            :reason="step === 'upload' ? '请先上传并校对表格' : selectedCount === 0 ? '请至少勾选一条任务' : undefined"
+            :disabled="step !== 'preview' || selectedCount === 0 || !channelKey"
+            :reason="!generationChannels.length ? '请先在个人设置填写 ToAPIs Key' : step === 'upload' ? '请先上传并校对表格' : selectedCount === 0 ? '请至少勾选一条任务' : undefined"
             :reason-tone="step === 'preview' && selectedCount === 0 ? 'error' : 'default'"
             @submit="handleGenerate"
             v-model:model-id="selectedModelId"
             :models="generationModels"
+            :channels="generationChannels"
+            v-model:channel-key="channelKey"
             :models-loading="!modelCatalog.loaded"
             v-model:aspect-ratio="aspectRatio"
             :aspect-ratios="availableAspectRatios"

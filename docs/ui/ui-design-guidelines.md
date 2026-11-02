@@ -156,7 +156,8 @@ Reka 组件保留受控 v-model、键盘和焦点契约；浮层不得直接挂�
 
 ## 标准生图参数组合（2026-09-25）
 
-- `DsParameterPanel` 统一拥有模型、画面比例、生成数量、分辨率四项控件，不再开放默认插槽让页面自行拼装。仅保留 `after` 插槽承载进度、下载等附加操作。
+- `DsParameterPanel` 统一拥有模型、画面比例、生成数量、分辨率四项控件，不再开放默认插槽让页面自行拼装。页面传入 `channels` 时，在模型前增加「渠道」胶囊，选项由页面提供。仅保留 `after` 插槽承载进度、下载等附加操作。
+- 个人设置的 API Key 区上方可以展示上游余额（积分和按 1000 积分 = 35 元换算的人民币）。生成按钮仍然不写积分或价格。
 - 页面通过 `models/modelsLoading`、`aspectRatios/resolutions/countOptions` 提供选项，通过 `v-model:modelId/aspectRatio/count/resolution` 传递当前值。模型名称与能力由业务适配层 `useGenerationModelOptions` 从模型目录生成，公共 UI 不依赖业务 store/API，不硬编码积分或价格。
 - `model-change` 与 `resolution-change` 在对应值更新后触发，页面保留已有模型能力、比例校正与计费规则。公共控件不提交任务，只有生成按钮发出 `submit`。
 - 单次生成统一数量下拉；批量模式传 `taskCount`，显示只读任务数量，不能误改成一次生成多张。

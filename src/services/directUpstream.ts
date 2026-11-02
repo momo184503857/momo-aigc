@@ -52,6 +52,44 @@ function errorMessage(json: any, fallback: string): string {
   return json?.error?.message || json?.message || fallback
 }
 
+export interface ToapisBalance {
+  unlimited: boolean
+  remainCredits: number | null
+  usedCredits: number | null
+  creditsPerUsd: number | null
+}
+
+/** 浏览器直连 GET /v1/balance。Key 只出现在发往 ToAPIs 的 Authorization。 */
+export async function fetchToapisBalance(baseUrl: string, apiKey: string): Promise<ToapisBalance> {
+  let last: UpstreamError | null = null
+  for (const base of bases(baseUrl || 'https://toapis.cn')) {
+    try {
+      const res = await fetch(joinUrl(base, '/v1/balance'), {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      })
+      const json = await readJson(res)
+      if (res.status === 401 || res.status === 403) {
+        throw new UpstreamError('上游拒绝了这把 Key（认证失败）。请到个人设置重新填写。Key 没有发到本服务器。')
+      }
+      if (!res.ok || json?.success === false || json?.error) {
+        throw new UpstreamError(errorMessage(json, `查询余额失败（HTTP ${res.status}）`))
+      }
+      const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+      return {
+        unlimited: json?.unlimited_quota === true,
+        remainCredits: num(json?.remain_credits),
+        usedCredits: num(json?.used_credits),
+        creditsPerUsd: num(json?.credits_per_usd),
+      }
+    } catch (error) {
+      const wrapped = asUpstreamError(error, apiKey)
+      last = wrapped
+      if (!wrapped.cors) throw wrapped
+    }
+  }
+  throw last || new UpstreamError('浏览器无法查询 ToAPIs 余额。Key 没有发到本服务器。')
+}
+
 export async function testUpstreamKey(baseUrl: string, apiKey: string): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await fetch(joinUrl(baseUrl, '/v1/models'), {

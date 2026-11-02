@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { initImageRetentionSchema } from '../utils/imageRetentionSchema.js'
 import { initByokSchema } from './byokSchema.js'
+import { initChannelPrices, seedVerifiedToapisCreditPrices } from './channelPrices.js'
 import { db } from './index.js'
 import { config } from '../config.js'
 import { initSuiteGen } from './seedSuiteGen.js'
@@ -1095,5 +1096,7 @@ export function initSchema(): void {
 
   initImageRetentionSchema(db)
   initByokSchema(db)
+  initChannelPrices(db)
+  seedVerifiedToapisCreditPrices(db)
   console.log('[DB] Schema initialized')
 }

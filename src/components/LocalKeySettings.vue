@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Eye, EyeOff, LoaderCircle, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { Eye, EyeOff, LoaderCircle, Pencil, Trash2 } from '@lucide/vue'
 import { DsField } from '@/components/design-system'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/design-system/primitives/select'
@@ -84,7 +84,7 @@ const platformCards = computed<RouteCard[]>(() => {
   const map = new Map<string, RouteCard>()
   for (const model of catalog.flatImageModels) {
     for (const route of model.routes || []) {
-      if (!route.keyRef.startsWith('platform:')) continue
+      if (route.adapter !== 'toapis' || !route.keyRef.startsWith('platform:')) continue
       const existing = map.get(route.keyRef)
       if (existing) {
         if (!existing.models.includes(model.displayName)) existing.models.push(model.displayName)
@@ -116,18 +116,7 @@ const rows = computed<KeyRow[]>(() => {
     upstreamModelId: '',
     logicalModelId: '',
   }))
-  const custom = mine.value.map((channel): KeyRow => ({
-    keyRef: channel.keyRef,
-    name: channel.name,
-    source: 'mine',
-    adapter: channel.adapter,
-    baseUrl: channel.baseUrl,
-    detail: channel.models.map((model) => model.upstreamModelId).join('、'),
-    channelId: channel.id,
-    upstreamModelId: channel.models[0]?.upstreamModelId || '',
-    logicalModelId: channel.models[0]?.logicalModelId ? String(channel.models[0].logicalModelId) : '',
-  }))
-  return [...platform, ...custom]
+  return platform
 })
 
 const dialogTitle = computed(() => {
@@ -168,7 +157,6 @@ async function loadMine() {
 onMounted(async () => {
   try {
     await catalog.ensureLoaded()
-    await loadMine()
   } finally {
     loading.value = false
   }
@@ -335,13 +323,9 @@ async function deleteRow(row: KeyRow) {
       <div class="min-w-0">
         <h3 class="text-sm font-semibold">API Key</h3>
         <p class="text-muted-foreground mt-1 max-w-2xl text-sm">
-          Key 只保存在这台浏览器的本地存储，不会写入服务器、数据库或请求日志。生图费用由你的上游账号承担。
+          当前只开放平台 ToAPIs。Key 只保存在这台浏览器，不会写入服务器。生图费用由你的 ToAPIs 账号承担。
         </p>
       </div>
-      <Button type="button" class="shrink-0" @click="openCreate">
-        <Plus />
-        添加渠道
-      </Button>
     </div>
 
     <div class="overflow-hidden border bg-card" :style="{ borderRadius: 'var(--ds-card-radius)' }">
@@ -401,14 +385,9 @@ async function deleteRow(row: KeyRow) {
             </TableRow>
             <TableEmpty v-if="!rows.length" :colspan="3">
               <UiEmptyState
-                title="还没有可管理的渠道"
-                description="管理员尚未开放平台渠道时，可以添加自己的 OpenAI 兼容或 ToAPIs 渠道。Key 只保存在这台浏览器。"
-              >
-                <Button type="button" @click="openCreate">
-                  <Plus />
-                  添加渠道
-                </Button>
-              </UiEmptyState>
+                title="还没有 ToAPIs 渠道"
+                description="请等待管理员开放平台 ToAPIs。Key 只保存在这台浏览器，其他渠道暂不开放。"
+              />
             </TableEmpty>
           </template>
         </TableBody>

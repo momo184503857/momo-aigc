@@ -527,3 +527,17 @@ T6（平台渠道 Key 密文→明文）无标记，按 `key_iv=''` 天然幂等
 | created_at | TIMESTAMP | |
 
 索引：`idx_design_messages_project (project_id, id)`。删除项目时一并删除其消息。
+
+## channel_model_prices
+
+管理员配置的目录渠道 × 生图逻辑模型价格。单位是 ToAPIs 积分，不是人民币。人民币只在界面按 1000 积分 = 35 元换算。没有行，或该分辨率没有行，表示未设置。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| provider_id | INTEGER | 平台目录渠道 `api_providers.id`。与 `logical_model_id`、`resolution` 组成主键 |
+| logical_model_id | INTEGER | 生图逻辑模型 |
+| resolution | TEXT | 如 `1K` / `2K` / `4K` |
+| credits | REAL | 每张的 ToAPIs 积分。删除该行表示未设置 |
+| updated_at | TIMESTAMP | |
+
+启动时只为平台 ToAPIs × `gemini-3.1-flash-image-preview` 写入已核对的 1K=6、2K=8、4K=12，且不覆盖已有单元格。其他模型保持未设置。
