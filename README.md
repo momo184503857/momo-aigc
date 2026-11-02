@@ -2,18 +2,17 @@
 
 品牌域名：[example.com](https://example.com)。
 
-面向电商与内容创作场景的 AI 生图平台：模板生图、自由生图、AI 摄影、商品素材图、成套生图与提示词工坊一体化，带作品社区与管理后台。前端 Vue 3，后端 Express + SQLite。生图由浏览器持有用户自己的 API Key 并直连上游；管理员只配置模型目录。
+面向电商与内容创作场景的 Web 生图站。前端 Vue 3，后端 Express + SQLite。生图由浏览器持有用户自己的 API Key 并直连上游；管理员只配置模型目录。
 
 ## 功能特性
 
-- **多形态生图**：快速生图（工作台模板流）、自由生图、AI 摄影
+- **多形态生图**：首页、快速生图、自由生图、AI 摄影
 - **商品素材**：细节图 / 面料图 / 平铺图 / 3D 图，支持模板库快捷选取与补充图片
-- **成套生图与提示词专家**：套系、主题库、点位编排，一键产出整套商品图
-- **提示词体系**：提示词工坊、提示词库、模板库
-- **画布编辑**：生成结果画布化二次编辑
-- **作品社区**：作品广场、买家秀
-- **管理后台**：用户、模型目录（渠道名称、Base URL、协议、上游模型名）、模板 / 主题 / 套系管理。平台不保存用户 API Key
-- **用户自带 Key**：Key 只在浏览器本地。目录渠道与自建渠道都可以直连 ToAPIs 或 OpenAI 兼容生图。服务器只保存没有密钥的渠道壳。跨域实测见 `docs/reference/byok-cors.md`
+- **批量工具**：批量换姿势、换衣服、换脸、表格批量生图、图片去红
+- **买家秀**、提示词库、模板图库、生图记录
+- **画布与设计**：AI 画布、AI 设计
+- **管理后台**：用户、生图日志、历史消耗归档、模型目录（渠道名称、Base URL、协议、上游模型名）、模板、功能提示词、摄影配置。平台不保存用户 API Key
+- **用户自带 Key**：Key 只在浏览器本地。用户侧当前只开放平台 ToAPIs 直连。跨域实测见 `docs/reference/byok-cors.md`
 - **不再预扣积分**：新任务不查余额、不写扣费流水。费用由用户自己的上游账户承担。旧的平台 Key 池与积分预扣已废止，说明见 `docs/requirements/byok.md`
 - **存储双模式**：默认「直接传」——图片存本机磁盘、参考图直传 AI 渠道（ToAPIs 官方上传接口 / OpenAI 兼容与火山走 base64），零云存储依赖；可在管理后台一键切换为阿里云 OSS（浏览器直传 bucket + 结果转存 Worker），不向前端暴露上游 URL
 
@@ -21,7 +20,7 @@
 
 | 层 | 技术 |
 |----|------|
-| 前端 | Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router |
+| 前端 | Vue 3 + TypeScript + Vite + Tailwind CSS + Pinia + Vue Router |
 | 后端 | Express + TypeScript + better-sqlite3（SQLite WAL）+ JWT |
 | 存储 | 本机磁盘（默认，直接传）/ 阿里云 OSS（管理后台可切换） |
 | AI 适配 | toapis / openai_image / volcengine_image / openai_compat / volcengine |

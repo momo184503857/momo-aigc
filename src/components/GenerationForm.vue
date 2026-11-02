@@ -5,7 +5,7 @@ const generationModels = useGenerationModelOptions()
 const { channels: generationChannels, channelKey } = useGenerationChannel()
 /**
  * GenerationForm - 生图参数表单
- * 从 ToolFlux 复制并改造：去掉 ChannelId/Electron/提示词库，接入 Web API
+ * 生图参数表单，接入 Web API
  */
 import { ref, computed, onUnmounted } from 'vue'
 import { Image, Library, TriangleAlert } from '@lucide/vue'

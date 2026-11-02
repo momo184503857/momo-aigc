@@ -156,36 +156,6 @@ export const computeInputHash = (node: WorkflowNode, inputs: Record<string, unkn
   return String(hash)
 }
 
-const saveCacheResultToAssets = (node: WorkflowNode, workflow: WorkflowModel): void => {
-  if (node.type !== 'image-ai') return
-
-  const result = node.result
-  if (!result || result.dataType !== 'Image') return
-
-  const value = result.value as Record<string, unknown> | undefined
-  if (!value?.image || typeof value.image !== 'object') return
-
-  const image = value.image as Record<string, unknown>
-  const previewUrl = typeof image.previewUrl === 'string' ? image.previewUrl : ''
-
-  // Skip if already saved or no URL to save
-  if (value.__assetSaved || !previewUrl) return
-
-  ;(window as any).electronAPI?.canvasAssets
-    .add({
-      fileName: typeof image.fileName === 'string' ? image.fileName : 'image.png',
-      sourceUrl: previewUrl,
-      nodeId: node.id,
-      nodeTitle: node.title,
-      workflowId: workflow.id,
-    })
-    .catch(() => {
-      /* non-critical */
-    })
-
-  value.__assetSaved = true
-}
-
 // ========== DAG Runner ==========
 
 /** 质检重试回合上限：初始轮 + 最多 2 轮修正重跑 */
@@ -447,7 +417,6 @@ export class WorkflowRunner {
       node.status === 'success'
     ) {
       this.callbacks.addNodeLog(nodeId, 'info', '输入未变化，复用缓存结果。')
-      saveCacheResultToAssets(node, workflow)
       return true
     }
 
