@@ -8,12 +8,6 @@ const router = createRouter({
   routes: [
     // 已移除功能的历史链接统一回到首页，不再加载旧页面。
     { path: '/:pathMatch(.*)*', redirect: '/home' },
-    ...(import.meta.env.DEV ? [{
-      path: '/prototype/create',
-      name: 'CreationPrototype',
-      component: () => import('@/prototype/CreationPrototype.vue'),
-      meta: { prototype: true, title: `${BRAND_NAME} · 创作原型` },
-    }] : []),
     {
       path: '/login',
       name: 'Login',
@@ -130,24 +124,6 @@ const router = createRouter({
       meta: { title: '个人设置', requiresAuth: true },
     },
     {
-      path: '/my-quota',
-      name: 'MyQuota',
-      component: () => import('@/views/user/MyQuotaPage.vue'),
-      meta: { title: '我的积分', requiresAuth: true },
-    },
-    {
-      path: '/my-consumption',
-      name: 'MyConsumption',
-      component: () => import('@/views/user/MyConsumptionPage.vue'),
-      meta: { title: '我的消耗', requiresAuth: true },
-    },
-    {
-      path: '/pricing',
-      name: 'Pricing',
-      component: () => import('@/views/user/PricingPage.vue'),
-      meta: { title: '计费说明', requiresAuth: true },
-    },
-    {
       path: '/toolbox/batch-clothes-swap',
       name: 'BatchClothesSwap',
       component: () => import('@/views/tools/BatchClothesSwapPage.vue'),
@@ -260,19 +236,10 @@ const APP_TITLE = BRAND_NAME
 const ADMIN_TITLE = `${BRAND_NAME} · 管理后台`
 
 router.afterEach((to) => {
-  if (import.meta.env.DEV && to.meta.prototype) {
-    document.title = `${BRAND_NAME} · 创作原型`
-    return
-  }
   document.title = to.path.startsWith('/admin/') || to.path === '/admin' ? ADMIN_TITLE : APP_TITLE
 })
 
 router.beforeEach(async (to, _from, next) => {
-  // Local-only design prototype: never fetch a user or touch an existing session.
-  if (import.meta.env.DEV && to.meta.prototype) {
-    next()
-    return
-  }
   const auth = useAuthStore()
 
   // Fetch user on first load if token exists

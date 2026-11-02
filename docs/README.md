@@ -33,8 +33,6 @@ docs/
 | 多渠道 AI 接入（历史 / 已废止） | `requirements/ai-provider.md` |
 | AI 买家秀 | `requirements/buyer-show.md` |
 | AI 画布 | `requirements/canvas.md` |
-| 成套生图与提示词专家（规划） | `requirements/suite-gen.md` |
-| 成套生图与提示词专家 · 验收（规划） | `requirements/suite-gen-acceptance.md` |
 
 ### 历史记录（`records/`）
 | 类别 | 文件 |
@@ -54,7 +52,6 @@ docs/
 | 运维手册 | `reference/runbook.md` |
 | 故障黑匣子与本地报警（2026-10-01 已部署） | `reference/incident-monitoring.md` |
 | 测试计划 | `reference/test-plan.md` |
-| 项目交接 | `reference/handoff.md` |
 | OSS 结果导入 Worker | `reference/oss-result-import-worker.md` |
 | OSS ↔ ToAPIs 交接 | `reference/oss-toapis-handoff.md` |
 | ToAPIs 浏览器直连 CORS | `reference/byok-cors.md` |
@@ -64,7 +61,6 @@ docs/
 
 | 功能 | 文件 |
 |------|------|
-| 成套生图与提示词专家（规划） | `design/suite-gen-tech.md` |
 | 固定渠道与 Key 池技术方案（历史 / 已废止） | `design/fixed-channels-tech.md` |
 
 ### 待办

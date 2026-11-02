@@ -45,7 +45,7 @@ export interface SubmitTaskParams {
   promptSegments?: Record<string, string>
   /** 负向规避词（自然语言追加） */
   negativePrompt?: string
-  /** 所属套系（suite-gen 成套生图） */
+  /** 历史套系任务 */
   suiteId?: number
   /** 套系内点位序号 0-4 */
   pointIndex?: number

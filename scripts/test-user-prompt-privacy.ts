@@ -6,7 +6,7 @@ import { taskListSelect } from '../server/src/utils/taskList.js'
 import Database from 'better-sqlite3'
 
 test('generated prompt never substitutes for absent user input', () => {
-  for (const feature_id of [undefined, 'free-gen', 'clothes-swap', 'ai-photography', 'suite-gen']) {
+  for (const feature_id of [undefined, 'free-gen', 'clothes-swap', 'ai-photography']) {
     const task = { feature_id, prompt: 'SYSTEM_SECRET', user_prompt: '' }
     assert.equal(getUserPrompt(task), '')
     assert.equal(getUserPrompt({ ...task, user_prompt: 'USER_INPUT' }), 'USER_INPUT')

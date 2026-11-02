@@ -9,7 +9,7 @@ const model={id:1,code:'fixture',name:'验收模型',kind:'image',enabled:1,pric
 const task={id:1,task_no:'fixture-1',taskNo:'fixture-1',status:'completed',progress:100,prompt:'商品摄影',model:'fixture',logical_model_id:1,resolution:'1K',aspect_ratio:'1:1',count:1,n:1,feature_id:'free-gen',created_at:'2026-09-24T08:00:00Z',result_image_urls:[image],input_image_urls:[],client_business_id:'free-gen:fixture',points_cost:1,username:'模拟用户'}
 const template={id:1,name:'验收模板',public_url:image,thumbnail_url:image,url:image,tags:[],is_starred:false,created_at:'2026-09-24',username:'模拟用户',original_filename:'fixture.svg'}
 const project={id:1,name:'验收画布',description:'画布测试',notes:'',thumbnail:null,node_count:0,workflow_data:JSON.stringify({id:'1',name:'验收画布',nodes:[],edges:[],updatedAt:'2026-09-24T08:00:00Z'}),created_at:'2026-09-24',updated_at:'2026-09-24'}
-const userRoutes=['free-gen','workspace','assets/templates','assets/results','assets/prompts','canvas-projects','ai-canvas/1','photography','toolbox','buyer-show','settings','my-quota','my-consumption','pricing','toolbox/batch-clothes-swap','toolbox/batch-pose-swap','toolbox/batch-spreadsheet','toolbox/batch-face-swap']
+const userRoutes=['free-gen','workspace','assets/templates','assets/results','assets/prompts','canvas-projects','ai-canvas/1','photography','toolbox','buyer-show','settings','toolbox/batch-clothes-swap','toolbox/batch-pose-swap','toolbox/batch-spreadsheet','toolbox/batch-face-swap']
 const adminRoutes=['users','dashboard','templates','feature-prompts','photography','ai-config']
 function fixture(u,empty){
  const p=u.pathname
@@ -28,10 +28,9 @@ function fixture(u,empty){
  if(p==='/api/admin/ai-config/providers')return empty?[]:[{id:1,name:'模拟服务商',code:'fixture',base_url:'https://example.test',adapter:'openai',status:'active',models:[{id:1,provider_id:1,model_id:'fixture',display_name:'模拟渠道模型',supports_image:1,supports_text:1,supports_vision:1,status:'active',cost_pricing:{'1K':0.5}}],keys:[]}]
  if(p==='/api/admin/ai-config/logical-models')return empty?[]:[{...model,display_name:'验收模型',model_type:'image',sale_pricing:{'1K':1},routes:[]}]
  if(p==='/api/admin/stats/users')return empty?[]:[{user_id:1,username:'模拟用户',role:'user',total_tasks:1,completed_tasks:1,failed_tasks:0,total_cost:1,total_points:1}]
- if(p==='/api/admin/stats/daily'||p==='/api/points/me/daily')return empty?[]:[{date:'2026-09-24',total_tasks:1,completed_tasks:1,failed_tasks:0,total_cost:1,total_points:1}]
+ if(p==='/api/admin/stats/daily')return empty?[]:[{date:'2026-09-24',total_tasks:1,completed_tasks:1,failed_tasks:0,total_cost:1,total_points:1}]
  if(p==='/api/buyer-show-batch/items')return empty?[]:[{id:1,batchId:'fixture',productId:'商品001',mainImageUrl:image,prompt:'自然光',taskId:1,status:'completed',progress:100,resultImageUrls:[image],sortOrder:1}]
  if(p==='/api/buyer-show-batch/batches')return empty?[]:[{id:1,batchId:'fixture',name:'模拟批次',status:'archived',itemCount:1,completedCount:1,failedCount:0,createdAt:'2026-09-24'}]
- if(p==='/api/me/quota')return {platform:{credits:100,yuan:100},recentTransactions:empty?[]:[{id:1,amount:-1,balance_after:100,reason:'generation',note:'模拟流水',created_at:'2026-09-24'}]}
  if(p==='/api/points/me')return {points:100,total_recharge:100,total_consumption:1,total_tasks:1,shared:{count:1,cost:1},personal:{count:0,cost:0}}
  if(p.includes('/transactions'))return {records:[],total:0}
  if(p.includes('/stats/summary'))return {total_tasks:1,completed_tasks:1,failed_tasks:0,total_cost:1,total_users:1}

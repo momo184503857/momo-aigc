@@ -18,7 +18,7 @@ export interface CreateTaskParams {
   supplementary_images?: { name: string; url: string }[]
   prompt_segments?: Record<string, string>
   negative_prompt?: string
-  /** 所属套系（suite-gen） */
+  /** 历史套系任务 */
   suite_id?: number
   /** 套系内点位序号 0-4 */
   point_index?: number

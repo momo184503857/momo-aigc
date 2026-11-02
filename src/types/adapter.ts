@@ -12,12 +12,6 @@ export type ModelId = string
 // 汇率 1:1（1 积分 = ¥1），积分与人民币数值恒等，界面为积分单显（不再双显 ¥ 括号）。
 // 精度规则：全链路统一 2 位小数（账务存储同精度，后端 migration_credits_dp2 已取整存量），
 // 展示一律向上取整（0.105 → 0.11）。
-export const YUAN_PER_CREDIT = 1
-
-/** 积分 → 元（保留 2 位小数；1:1 后为恒等换算，供需要 ¥ 口径的图表使用） */
-export function creditsToYuan(credits: number): number {
-  return Math.round(credits * YUAN_PER_CREDIT * 100) / 100
-}
 
 export interface CreditFormatOptions {
   /** 积分数值小数位（默认 2，与账务存储精度一致，一般无需传） */

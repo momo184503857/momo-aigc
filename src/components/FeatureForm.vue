@@ -4,7 +4,6 @@ import { useGenerationModelOptions } from '@/composables/useGenerationModelOptio
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
 const { channels: generationChannels, channelKey } = useGenerationChannel()
-import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
@@ -14,7 +13,6 @@ import type { FeaturePromptItem } from '@/services/featurePromptApi'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import type { FeatureConfig } from '@/configs/featureConfig'
 import { useUiFeedback } from '@/composables/useUiFeedback'
-import PromptEditorPanel from './PromptEditorPanel.vue'
 import ImageSlotUpload from './ImageSlotUpload.vue'
 import type { SlotImage, StarredTemplate } from './ImageSlotUpload.vue'
 import TemplateSelector from './TemplateSelector.vue'
@@ -107,9 +105,6 @@ const promptLoading = ref(false)
 const promptError = ref(false)
 const featurePrompt = ref<FeaturePromptItem | null>(null)
 
-// 当前会话内用户对系统提示词的修改；不持久化到服务器
-const editedSystemPrompt = ref<string | undefined>(undefined)
-
 // Model computed（必须在依赖它的下方 computed 之前声明，否则 setup 阶段
 // 立即求值 getter 时会命中 TDZ 报错导致整页白屏）
 const selectedModel = computed<CatalogModel | undefined>(() => modelCatalog.getModel(selectedModelId.value))
@@ -120,33 +115,16 @@ const availableAspectRatios = computed(() => {
 })
 const generateButtonLabel = computed(() => count.value > 1 ? `生成图片 · ${count.value} 张` : '生成图片')
 
-const systemPrompt = computed(() => editedSystemPrompt.value ?? featurePrompt.value?.system_prompt ?? '')
+const systemPrompt = computed(() => featurePrompt.value?.system_prompt ?? '')
 const userPromptLabel = computed(() => featurePrompt.value?.user_prompt_label || '补充提示词')
 const userPromptPlaceholder = computed(() => featurePrompt.value?.user_prompt_placeholder || '')
-
-// 提示词折叠面板绑定：单段系统提示词
-const promptPanelModel = computed({
-  get: () => ({ system: systemPrompt.value }),
-  set: (val) => { editedSystemPrompt.value = val.system },
-})
-
-const defaultPromptPanelModel = computed(() => ({ system: featurePrompt.value?.system_prompt || '' }))
-
-function resetSystemPrompt() {
-  editedSystemPrompt.value = featurePrompt.value?.system_prompt || ''
-}
 
 async function fetchPrompts() {
   promptLoading.value = true
   promptError.value = false
   try {
     const res = await featurePromptApi.get(props.featureId)
-    const item: FeaturePromptItem | null = res.data.data || null
-    featurePrompt.value = item
-    // 首次加载时用后台默认值初始化本地编辑缓存
-    if (editedSystemPrompt.value === undefined) {
-      editedSystemPrompt.value = item?.system_prompt || ''
-    }
+    featurePrompt.value = res.data.data || null
   } catch {
     promptError.value = true
     featurePrompt.value = null
@@ -495,19 +473,6 @@ defineExpose({ setParams })
         />
       </CollapsibleContent>
     </Collapsible>
-
-    <!-- ③ 提示词（高级，默认收起） -->
-    <section v-if="SHOW_PROMPT_EDITOR_ENTRY">
-      <PromptEditorPanel
-        v-model="promptPanelModel"
-        title="查看/编辑完整提示词"
-        :sections="[{ key: 'system', label: '系统提示词' }]"
-        :final-prompt="buildFullPrompt()"
-        :default-value="defaultPromptPanelModel"
-        :rows="4"
-        @reset="resetSystemPrompt"
-      />
-    </section>
 
     <template #footer>
       <DsParameterPanel

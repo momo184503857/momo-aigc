@@ -860,7 +860,7 @@ onMounted(() => {
             <ModelFieldHelp label="逻辑模型">标准模型能力由平台代码定义。管理员维护显示名。售价只作历史目录，不再扣积分。</ModelFieldHelp>
             <Button variant="outline" size="sm" class="ml-auto" :disabled="!allLogicalModels.some(model => model.kind === 'image')" @click="modelOrderOpen = true"><GripVertical class="size-4" />模型排序</Button>
           </div>
-          <!-- 滚动盒必须是 Table 自带的 table-container：外层 div 滚动时 sticky 表头会被内层 overflow-x-auto 容器吃掉（同 MyQuotaPage） -->
+          <!-- 滚动盒必须是 Table 自带的 table-container：外层 div 滚动时 sticky 表头会被内层 overflow-x-auto 容器吃掉 -->
           <div class="overflow-hidden rounded-lg border ">
             <Table >
               <TableHeader>

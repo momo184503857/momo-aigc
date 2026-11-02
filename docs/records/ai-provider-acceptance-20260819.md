@@ -1,7 +1,7 @@
 # AI 接入体系重构 · 验收执行记录（2026-08-19）
 
 > 对应验收标准 `docs/requirements/ai-provider-acceptance.md`。环境：**本地测试环境**（Express :3000 + Vite :5173 + 迁移已执行 + 种子完成）。
-> 执行方式：API 级验收脚本（`scripts/acceptance-ai-provider.mjs`，55 项）+ 真实生图 e2e（`scripts/e2e-toapis-real.mjs` / `scripts/e2e-async-fail.mjs`）+ 浏览器 GUI 验收（截图证据 `gui-test-screenshots/`）。
+> 执行方式：API 级验收脚本（`scripts/acceptance-ai-provider.mjs`，55 项）+ 真实生图 e2e（`scripts/e2e-toapis-real.mjs` / `scripts/e2e-async-fail.mjs`）+ 浏览器 GUI 验收。
 
 ## 结论
 

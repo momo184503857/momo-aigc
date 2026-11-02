@@ -9,15 +9,7 @@
  * 一律经 roundCredits 舍入；存量 3 位小数已由 migration_credits_dp2 一次性取整。
  */
 
-export const YUAN_PER_CREDIT = 1
-export const CREDITS_PER_YUAN = 1 // 历史：200/7（= 1/0.035）；credits_v2 起 1:1
-
 /** 账务舍入：统一 2 位小数（余额、扣费、退款、充值写入前必经） */
 export function roundCredits(credits: number): number {
   return Math.round(credits * 100) / 100
-}
-
-/** 新积分 → 元（保留 2 位小数；用于展示折算） */
-export function creditsToYuan(credits: number): number {
-  return Math.round(credits * YUAN_PER_CREDIT * 100) / 100
 }

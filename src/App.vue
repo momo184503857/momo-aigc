@@ -7,7 +7,6 @@ import AdminApp from '@/admin/AdminApp.vue'
 import ApplicationTheme from '@/components/ApplicationTheme.vue'
 
 const route = useRoute()
-const isPrototype = computed(() => import.meta.env.DEV && !!route.meta.prototype)
 // 登录/注册/忘记密码等无需鉴权的页面走 AuthLayout
 const isGuestPage = computed(() => !!route.meta.guest)
 // 管理后台走独立壳子 AdminApp（自带 AdminSidebar / AdminAuthLayout）
@@ -17,8 +16,7 @@ const isImmersivePage = computed(() => !!route.meta.immersive)
 </script>
 
 <template>
-  <router-view v-if="isPrototype" />
-  <ApplicationTheme v-else>
+  <ApplicationTheme>
   <AuthLayout v-if="isGuestPage">
     <router-view />
   </AuthLayout>

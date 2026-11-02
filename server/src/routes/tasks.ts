@@ -15,7 +15,7 @@ function parseRow(row: any): any {
       try { parsed[key] = JSON.parse(parsed[key]) } catch { /* keep as-is */ }
     }
   }
-  // suite-gen 透传字段
+  // 历史套系字段
   if ('suite_id' in parsed) {
     parsed.suiteId = parsed.suite_id
     delete parsed.suite_id

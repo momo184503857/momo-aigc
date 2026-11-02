@@ -4,7 +4,6 @@ import { initByokSchema } from './byokSchema.js'
 import { initChannelPrices, seedVerifiedToapisCreditPrices } from './channelPrices.js'
 import { db } from './index.js'
 import { config } from '../config.js'
-import { initSuiteGen } from './seedSuiteGen.js'
 import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedYilianChannel } from './seedApiProviders.js'
 import { initAiProviderMigration } from './migrateAiProvider.js'
 import { seedCanonicalLogicalModelPricing, syncCanonicalLogicalModels } from './logicalModels.js'
@@ -118,6 +117,11 @@ export function initSchema(): void {
   try {
     db.exec(`ALTER TABLE generation_tasks ADD COLUMN user_prompt TEXT DEFAULT ''`)
   } catch { /* column already exists */ }
+
+  // Historical suite tasks. Task list queries still select these columns.
+  try { db.exec(`ALTER TABLE generation_tasks ADD COLUMN suite_id INTEGER`) } catch { /* column already exists */ }
+  try { db.exec(`ALTER TABLE generation_tasks ADD COLUMN point_index INTEGER`) } catch { /* column already exists */ }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_tasks_suite ON generation_tasks(suite_id)`)
 
   // Older canvas tasks stored AI/system prompts in user_prompt; provenance is required before displaying them.
   try {
@@ -943,9 +947,6 @@ export function initSchema(): void {
 
   // 种子数据：火山引擎 + 主 Key + doubao-seed-2.1-turbo
   initApiProviders()
-
-  // suite-gen（成套生图与提示词专家）：资产表 + 套系表 + 种子数据
-  initSuiteGen()
 
   // ai-provider（AI 接入体系重构）：逻辑模型/渠道/渠道模型 + 存量数据迁移（幂等）
   initAiProviderMigration()

@@ -43,7 +43,7 @@
 
 ## 2. 角色与权限
 
-- **普通用户**：只能使用平台渠道模型生图（按积分计费）；在 `/my-quota` 查看平台余额与流水。无任何 Key/渠道配置入口（fixed-channels 后「我的渠道」页、侧边栏 Key 余额行均已删除）。
+- **普通用户**：只能使用平台渠道模型生图（按积分计费）。用户页 `/my-quota`、`/my-consumption`、`/pricing` 已删除。无任何 Key/渠道配置入口（fixed-channels 后「我的渠道」页、侧边栏 Key 余额行均已删除）。
 - **管理员**：在 `/admin/ai-config`（配置页）维护平台渠道/逻辑模型/渠道模型与定价/**Key 池**（多 Key、优先级、启停、耗尽态查看与重新启用、明文复制、单 Key/渠道级测试连通）；在 `/admin/users` 为用户充值/扣减新积分。
 
 ---
@@ -101,7 +101,7 @@
 - 小数位：全链路统一 2 位（账务存储与展示同精度，存量 3 位值已由 `migration_credits_dp2` 取整）；展示**向上取整**（0.105 → 0.11），大数场景可取整。
 - 所有生成入口（工作台 / 自由生图 / AI摄影 / 工具箱批量 / 买家秀）的按钮与确认弹窗显示本次消耗 `生成图片 · X 积分`（×张数，取自 `modelCatalog.priceFor`，无「个人渠道」字样）。
 - **左下角头像上方的积分**：始终显示平台积分（`users.points`，`X 积分`）。旧「Key 余额」行已随个人渠道下线删除。
-- 头像下拉入口（顺序）：我的额度、我的消耗、计费说明、个人设置、退出登录。
+- 头像菜单保留个人设置与退出登录。我的额度、我的消耗、计费说明入口已删除。
 
 ---
 
@@ -109,16 +109,13 @@
 
 | 页面 | 路径 | 说明 |
 |------|------|------|
-| 个人设置 | `/settings` | **占位页**：仅留「前往我的额度」入口 |
-| 我的额度 | `/my-quota` | 平台积分余额卡 + 最近 10 条流水 |
-| 我的消耗 | `/my-consumption` | 个人消耗统计：KPI（余额/累计消费/累计充值）+ 消耗趋势 + 充值趋势 + 明细表；支持 日/周/月 切换 + 日期范围 |
-| 计费说明 | `/pricing` | 动态定价矩阵（目录真源渲染：每个逻辑模型一张表，行 = 分辨率（各渠道并集）、列 = 渠道，格 = 单张积分；最低价高亮、「—」= 该渠道不提供此分辨率） |
+| 个人设置 | `/settings` | 账号与本机 Key |
 | 渠道与 Key 池管理 | `/admin/ai-config` | 管理员维护平台渠道、逻辑模型、渠道模型与定价、Key 池（优先级/耗尽/重新启用/明文复制/测试） |
+| 用户消耗 | `/admin/consumption` | 管理端历史消耗，仍保留 |
 
 端点：
-- 旧用户 Key 端点 `/api/me/toapis/*` 与「我的渠道」`/api/my/*` 全组已删除（404）；`GET /api/me/quota` 仅返回 `{ platform, recentTransactions }`。
+- 旧用户 Key 端点 `/api/me/toapis/*` 与「我的渠道」`/api/my/*` 全组已删除（404）。用户页配套的 `GET /api/me/quota` 与 `GET /api/points/me/daily` 已删除。
 - 余额/流水：`GET /api/points/me` → `{ balance, total_spent, total_recharged, total_consumed }`（`total_recharged` 仅 `admin_recharge`、**不含退款**；`total_consumed` = `SUM(points_cost)` 净消耗）；`GET /api/points/me/transactions`。
-- 我的消耗趋势：`GET /api/points/me/daily?granularity=day|week|month&start_date&end_date` → 每周期 `{ date, spent(净), recharged(admin_recharge), count }`。
 - 管理端统一活动日志：`GET /api/admin/activity`；管理端统计 `GET /api/admin/stats/{users,daily,summary}` 均支持日期 + 用户过滤，`/daily` 支持 `granularity=day|week|month`。
 - 管理员调账：`POST /api/admin/users/:id/points`（amount 为新积分）。
 
@@ -130,8 +127,8 @@
 - 失败退款：任务转 `failed` 后，余额恢复 = 原扣分、多一条 `refund` 流水、任务 `points_cost=0`；`completed→failed` 不退（防套退）。
 - 欠费切换：渠道 K1 欠费 K2 可用 → 本次任务成功（出站先 K1 后 K2），K1 标记 exhausted（含时间戳）；管理员重新启用后 K1 恢复参与轮换。
 - 全部 Key 耗尽/停用 → 任务 failed（`ALL_KEYS_EXHAUSTED`）+ 全额退款。
-- 消耗统计：`/my-consumption` 与 `/admin/dashboard` 的消耗金额 = `SUM(points_cost)`（失败任务贡献 0），「累计充值」不含失败退款。
-- 所有积分展示处为 `X 积分` 单显；`/pricing` 标明「1 积分 = ¥1」并按目录真源渲染定价表；模型下拉仅平台渠道分组、按钮文案统一无「个人渠道」字样。
+- 消耗统计：`/admin/dashboard` 与 `/admin/consumption` 的消耗金额 = `SUM(points_cost)`（失败任务贡献 0），「累计充值」不含失败退款。
+- 所有积分展示处为 `X 积分` 单显；模型下拉仅平台渠道分组、按钮文案统一无「个人渠道」字样。
 
 ---
 

@@ -3,7 +3,6 @@
   "src/components/FeatureForm.vue": 1,
   "src/components/ImageSlotUpload.vue": 1,
   "src/components/PhotographyForm.vue": 3,
-  "src/components/PromptEditorPanel.vue": 1,
   "src/components/ResultRedComparison.vue": 1,
   "src/components/SupplementaryImageUpload.vue": 1,
   "src/components/TaskDetailDialog.vue": 4,
@@ -46,8 +45,5 @@
   "src/views/tools/BatchFaceSwapPage.vue": 1,
   "src/views/tools/BatchPoseSwapPage.vue": 1,
   "src/views/tools/BatchSpreadsheetPage.vue": 7,
-  "src/views/user/MyConsumptionPage.vue": 4,
-  "src/views/user/MyQuotaPage.vue": 1,
-  "src/views/user/PricingPage.vue": 1,
   "src/views/user/UserSettingsPage.vue": 2
 }

@@ -345,7 +345,6 @@ async function main() {
 
       // M3-02: 余额不足 → 402
       // 先看当前余额，构造超额请求（价 × 5 仍不足时才可测；admin 把余额扣到 < 2.8）
-      const quota = (await api('GET', '/api/me/quota', { token: userAToken })).json?.data
       const balNow = (await api('GET', '/api/points/me', { token: userAToken })).json.data.balance
       if (balNow < 2.8) {
         const r402 = await api('POST', '/api/generations', { token: userAToken, body: { channelModelId: relayModel.id, prompt: 'x', aspectRatio: '1:1', resolution: '1K' } })

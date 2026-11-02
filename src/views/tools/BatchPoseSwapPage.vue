@@ -4,7 +4,6 @@ import { useGenerationModelOptions } from '@/composables/useGenerationModelOptio
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
 const { channels: generationChannels, channelKey } = useGenerationChannel()
-import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
 /**
  * 批量换衣服（模特图 × 1  +  衣服图 × N）
  *
@@ -28,7 +27,6 @@ import type { CatalogModel } from '@/stores/modelCatalog'
 import type { ModelId } from '@/types/adapter'
 import { DsComposer, DsComposerSection, DsParameterPanel, Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/design-system'
 import { toolboxTools } from '@/configs/toolbox'
-import PromptEditorPanel from '@/components/PromptEditorPanel.vue'
 import ImageSlotUpload from '@/components/ImageSlotUpload.vue'
 import type { SlotImage } from '@/components/ImageSlotUpload.vue'
 import { Alert, AlertTitle } from '@/components/design-system/primitives/alert'
@@ -57,24 +55,9 @@ const promptLoading = ref(false)
 const featurePrompt = ref<FeaturePromptItem | null>(null)
 const userPrompt = ref('')
 
-// 当前会话内用户对系统提示词的修改；不持久化到服务器
-const editedSystemPrompt = ref<string | undefined>(undefined)
-
-const systemPrompt = computed(() => editedSystemPrompt.value ?? featurePrompt.value?.system_prompt ?? '')
+const systemPrompt = computed(() => featurePrompt.value?.system_prompt ?? '')
 const userPromptLabel = computed(() => featurePrompt.value?.user_prompt_label || '补充提示词')
 const userPromptPlaceholder = computed(() => featurePrompt.value?.user_prompt_placeholder || '')
-
-// 提示词折叠面板绑定：单段系统提示词
-const promptPanelModel = computed({
-  get: () => ({ system: systemPrompt.value }),
-  set: (val) => { editedSystemPrompt.value = val.system },
-})
-
-const defaultPromptPanelModel = computed(() => ({ system: featurePrompt.value?.system_prompt || '' }))
-
-function resetSystemPrompt() {
-  editedSystemPrompt.value = featurePrompt.value?.system_prompt || ''
-}
 
 // ─── Model / Resolution / Aspect Ratio ───
 
@@ -208,9 +191,6 @@ async function fetchPrompts() {
     const res = await featurePromptApi.get('change-clothes')
     const item: FeaturePromptItem | null = res.data.data || null
     featurePrompt.value = item
-    if (editedSystemPrompt.value === undefined) {
-      editedSystemPrompt.value = item?.system_prompt || ''
-    }
   } catch {
     featurePrompt.value = null
   } finally {
@@ -383,17 +363,6 @@ onMounted(() => {
       <CollapsibleContent class="pt-3">
         <p v-if="userPrompt.trim()" class="ds-caption mb-2">将拼接到全部 {{ taskCount }} 个任务</p>
         <Textarea v-model="userPrompt" :rows="3" :aria-label="userPromptLabel" :placeholder="userPromptPlaceholder" />
-        <div v-if="SHOW_PROMPT_EDITOR_ENTRY" class="mt-3">
-          <PromptEditorPanel
-            v-model="promptPanelModel"
-            title="查看/编辑完整提示词"
-            :sections="[{ key: 'system', label: '系统提示词' }]"
-            :final-prompt="buildFullPrompt()"
-            :default-value="defaultPromptPanelModel"
-            :rows="4"
-            @reset="resetSystemPrompt"
-          />
-        </div>
       </CollapsibleContent>
     </Collapsible>
 

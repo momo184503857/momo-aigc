@@ -2,7 +2,6 @@ import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
 import { hashPassword, comparePassword } from '../utils/password.js'
-import { creditsToYuan } from '../utils/credits.js'
 import { sendCode, verifyCode, isEmail, type CodePurpose } from '../utils/email-code.js'
 import { isThemeColor, normalizeThemeColor } from '../utils/appearance.js'
 
@@ -157,23 +156,4 @@ meRouter.put('/password', authMiddleware, (req: AuthRequest, res) => {
     .run(hash, req.user!.userId)
 
   res.json({ success: true })
-})
-
-// 我的额度：平台积分余额 + 最近流水（fixed-channels：个人 Key/渠道已下线，单轨积分）
-meRouter.get('/quota', authMiddleware, (req: AuthRequest, res) => {
-  const userId = req.user!.userId
-  const user = db.prepare('SELECT points FROM users WHERE id = ?').get(userId) as { points: number } | undefined
-  const txns = db.prepare(
-    `SELECT id, amount, balance_after, reason, note, created_at
-     FROM points_transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 10`
-  ).all(userId)
-
-  const credits = user?.points ?? 0
-  res.json({
-    success: true,
-    data: {
-      platform: { credits, yuan: creditsToYuan(credits) },
-      recentTransactions: txns,
-    },
-  })
 })
