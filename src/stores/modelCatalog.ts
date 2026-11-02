@@ -26,6 +26,16 @@ export interface CatalogModel {
   /** 定价（分辨率→积分），ai_models.pricing 单一真源 */
   pricing: Record<string, number> | null
   kind: 'image' | 'text'
+  /** 浏览器直连所需的渠道壳，不含 Key */
+  routes?: Array<{
+    keyRef: string
+    channelRef: string
+    providerName: string
+    baseUrl: string
+    adapter: string
+    upstreamModelId: string
+    logicalCode: string | null
+  }>
   /** 文字模型是否支持识图（ai_models.supports_vision；生图模型恒 undefined） */
   supportsVision?: boolean
   /** 所属渠道 */
@@ -78,7 +88,8 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
           displayName: m.displayName,
           logicalCode: m.logicalCode ?? null,
           capabilities: m.capabilities ?? null,
-          pricing: m.pricing ?? null,
+          pricing: kind === 'image' ? null : (m.pricing ?? null),
+          routes: m.routes ?? [],
           kind: m.kind ?? kind,
           supportsVision: m.supportsVision ?? undefined,
           providerId: g.providerId,

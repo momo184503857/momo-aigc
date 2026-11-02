@@ -2,13 +2,12 @@
 import { computed } from 'vue'
 import { BRAND_NAME } from '@/configs/branding'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ChevronsUpDown, Coins, LogOut } from '@lucide/vue'
+import { ArrowLeft, ChevronsUpDown, LogOut } from '@lucide/vue'
 import { adminSections, canonicalAdminPath } from '@/configs/navigation'
 import AppearanceSettings from '@/components/AppearanceSettings.vue'
 import { DsBrandLogo } from '@/components/design-system'
 import { useSidebar } from '@/components/design-system/primitives/sidebar/utils'
 import { useAuthStore } from '@/stores/auth'
-import { formatCredits } from '@/types/adapter'
 import { Avatar, AvatarFallback } from '@/components/design-system/primitives/avatar'
 import {
   DropdownMenu,
@@ -41,7 +40,6 @@ const router = useRouter()
 
 const menuSections = adminSections
 
-const creditsLabel = computed(() => formatCredits(auth.user?.points ?? 0))
 const avatarInitial = computed(() => auth.displayName.charAt(0).toUpperCase())
 
 function isActive(path: string): boolean {
@@ -99,12 +97,6 @@ function navigate(path: string) {
       </SidebarMenu>
 
       <template v-if="auth.user">
-        <div class="text-muted-foreground flex items-center gap-1.5 px-2 pb-1 text-xs group-data-[collapsible=icon]:hidden">
-          <Coins class="size-3.5 shrink-0 text-warning" />
-          <span>可用积分</span>
-          <span class="text-foreground ml-auto font-medium tabular-nums">{{ creditsLabel }}</span>
-        </div>
-
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <SidebarMenuButton size="lg" class="data-open:bg-sidebar-accent">

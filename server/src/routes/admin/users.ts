@@ -3,8 +3,6 @@ import { db } from '../../db/index.js'
 import { authMiddleware, AuthRequest } from '../../middleware/auth.js'
 import { adminMiddleware } from '../../middleware/admin.js'
 import { hashPassword } from '../../utils/password.js'
-import { roundCredits } from '../../utils/credits.js'
-
 export const adminUsersRouter = Router()
 
 adminUsersRouter.use(authMiddleware, adminMiddleware)
@@ -134,43 +132,9 @@ adminUsersRouter.put('/:id', (req: AuthRequest, res) => {
   res.json({ success: true })
 })
 
-// Adjust user points (recharge or deduct)
-adminUsersRouter.post('/:id/points', (req: AuthRequest, res) => {
-  const { amount, note } = req.body
-  const userId = req.params.id
-
-  if (amount === undefined || amount === null || amount === 0) {
-    res.status(400).json({ success: false, error: '请输入有效的金额' })
-    return
-  }
-
-  const user = db.prepare('SELECT id, points FROM users WHERE id = ?').get(userId) as any
-  if (!user) {
-    res.status(404).json({ success: false, error: '用户不存在' })
-    return
-  }
-
-  const numericAmount = Number(amount)
-  const newBalance = roundCredits(user.points + numericAmount)
-
-  if (newBalance < 0) {
-    res.status(400).json({ success: false, error: '积分不足，扣减后余额不能为负' })
-    return
-  }
-
-  const reason = numericAmount > 0 ? 'admin_recharge' : 'admin_deduct'
-
-  db.transaction(() => {
-    db.prepare('UPDATE users SET points = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-      .run(newBalance, userId)
-
-    db.prepare(`
-      INSERT INTO points_transactions (user_id, amount, balance_after, reason, reference_type, operator_id, note, created_at)
-      VALUES (?, ?, ?, ?, 'admin', ?, ?, CURRENT_TIMESTAMP)
-    `).run(userId, numericAmount, newBalance, reason, req.user!.userId, note || '')
-  })()
-
-  res.json({ success: true, data: { balance: newBalance } })
+// 积分发放已下线。历史余额只读，不再加减。
+adminUsersRouter.post('/:id/points', (_req: AuthRequest, res) => {
+  res.status(410).json({ success: false, error: '已取消积分。不能再为用户充值或扣减。' })
 })
 
 // Enable/disable user

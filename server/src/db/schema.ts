@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { initImageRetentionSchema } from '../utils/imageRetentionSchema.js'
+import { initByokSchema } from './byokSchema.js'
 import { db } from './index.js'
 import { config } from '../config.js'
 import { initSuiteGen } from './seedSuiteGen.js'
@@ -1093,5 +1094,6 @@ export function initSchema(): void {
   migrateApiYiGptImage25QualityHigh()
 
   initImageRetentionSchema(db)
+  initByokSchema(db)
   console.log('[DB] Schema initialized')
 }

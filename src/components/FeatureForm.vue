@@ -4,7 +4,6 @@ import { useGenerationModelOptions } from '@/composables/useGenerationModelOptio
 const generationModels = useGenerationModelOptions()
 import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
 import { ref, computed, watch, onMounted } from 'vue'
-import { formatCredits } from '@/types/adapter'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
@@ -116,11 +115,7 @@ const availableAspectRatios = computed(() => {
   if (!selectedModel.value) return ['1:1']
   return modelCatalog.aspectRatiosFor(selectedModel.value, resolution.value)
 })
-const currentPrice = computed(() => modelCatalog.priceFor(selectedModel.value, resolution.value))
-/** 按钮文案：显示本次预计消耗（积分，×张数） */
-const generateButtonLabel = computed(() => {
-  return `生成图片 · ${formatCredits((currentPrice.value ?? 0) * count.value)}`
-})
+const generateButtonLabel = computed(() => count.value > 1 ? `生成图片 · ${count.value} 张` : '生成图片')
 
 const systemPrompt = computed(() => editedSystemPrompt.value ?? featurePrompt.value?.system_prompt ?? '')
 const userPromptLabel = computed(() => featurePrompt.value?.user_prompt_label || '补充提示词')

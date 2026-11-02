@@ -17,15 +17,12 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import { HOME_DEMOS } from '@/configs/homeDemos'
 import { taskApi } from '@/services/taskApi'
-import { useAuthStore } from '@/stores/auth'
-import { formatCredits } from '@/types/adapter'
 
 defineOptions({ name: 'Home' })
 
 interface Scene { title: string; description: string; icon: Component; to: string; featureId?: string }
 
 const router = useRouter()
-const auth = useAuthStore()
 
 /** 快速生图里的功能：文案统一取自 FEATURE_CONFIGS，避免两处说法不一致 */
 function feature(id: string, icon: Component): Scene {
@@ -68,8 +65,6 @@ const groups: { name: string; scenes: Scene[] }[] = [
   },
 ]
 
-const creditsLabel = computed(() => formatCredits(auth.user?.points ?? 0))
-
 // ─── 最近生成 ───
 interface RecentTask { id: number; user_prompt?: string; user_prompt_source?: string; feature_id?: string; result_image_urls?: string[] }
 const recent = ref<RecentTask[]>([])
@@ -94,7 +89,7 @@ onActivated(loadRecent)
     <div class="ds-home content-max">
       <header class="ds-home-hero">
         <h1>今天要做什么图？</h1>
-        <p>选一个场景，上传图片就能生成 · 剩余 {{ creditsLabel }}</p>
+        <p>选一个场景，上传图片就能生成。费用由你的上游账号承担。</p>
       </header>
 
       <section v-for="group in groups" :key="group.name" class="ds-home-group" :aria-label="group.name">

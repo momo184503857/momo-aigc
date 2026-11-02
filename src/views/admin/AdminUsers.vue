@@ -4,7 +4,6 @@ import { computed, onMounted, ref } from 'vue'
 import {
   Ban,
   CircleCheck,
-  Coins,
   Ellipsis,
   Eye,
   EyeOff,
@@ -480,10 +479,6 @@ onMounted(() => {
                       <DropdownMenuLabel class="font-normal">
                         {{ row.nickname || row.username }}
                       </DropdownMenuLabel>
-                      <DropdownMenuItem @click="openPoints(row)">
-                        <Coins class="text-muted-foreground/70 mr-2 size-4" />
-                        调整积分
-                      </DropdownMenuItem>
                       <DropdownMenuItem @click="openEdit(row)">
                         <Pencil class="text-muted-foreground/70 mr-2 size-4" />
                         编辑资料

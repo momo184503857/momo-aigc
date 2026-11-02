@@ -1,15 +1,11 @@
 import { computed } from 'vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
-import { ceilCreditValue } from '@/types/adapter'
-/** 业务目录适配层：公共 UI 只接收选项，不访问 store、接口或计费逻辑。 */
+/** 业务目录适配层：公共 UI 只接收选项，不访问接口。费用由用户的上游账号承担。 */
 export function useGenerationModelOptions() {
   const catalog = useModelCatalogStore()
   return computed(() => catalog.flatImageModels.map(model => {
-    const resolutions = (model.capabilities?.resolutions ?? Object.keys(model.pricing || {})).filter(r => model.pricing?.[r] !== undefined)
-    const description = !resolutions.length ? '未定价' : resolutions.map(r => {
-      const price = model.pricing![r]!
-      return `${r} ${price === 0 ? '免费' : ceilCreditValue(price).toFixed(2)}`
-    }).join(' · ')
+    const resolutions = model.capabilities?.resolutions ?? []
+    const description = resolutions.length ? resolutions.join(' · ') : '分辨率以后台目录为准'
     return { value: model.id, label: model.displayName, description }
   }))
 }

@@ -31,7 +31,7 @@ export const ossApi = {
     return res.data.data as StorageModeInfo
   },
 
-  async getUploadToken(file: File, scope: 'inputs' | 'templates' | 'materials' = 'inputs') {
+  async getUploadToken(file: File, scope: 'inputs' | 'templates' | 'materials' | 'results' = 'inputs') {
     const res = await http.post('/oss/upload-token', {
       filename: file.name,
       mimeType: file.type || 'application/octet-stream',
@@ -41,7 +41,7 @@ export const ossApi = {
     return res.data.data as OssUploadToken
   },
 
-  async upload(file: File, scope: 'inputs' | 'templates' | 'materials' = 'inputs'): Promise<UploadedFile> {
+  async upload(file: File, scope: 'inputs' | 'templates' | 'materials' | 'results' = 'inputs'): Promise<UploadedFile> {
     const { mode } = await this.getMode()
     if (mode === 'direct') {
       // 直接传：文件交给后端落盘（server/data/uploads/），返回 /api/files/... 站内 URL

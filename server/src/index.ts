@@ -36,6 +36,7 @@ import { buyerShowBatchRouter } from './routes/buyerShowBatch.js'
 import { adminAiConfigRouter } from './routes/admin/aiConfig.js'
 import { generationsRouter, sweepOrphanTasks, waitForSyncTasks } from './routes/generations.js'
 import { modelsRouter } from './routes/models.js'
+import { myChannelsRouter } from './routes/myChannels.js'
 import { diagnostics } from './utils/diagnostics.js'
 import { createDatabaseProbe } from './utils/databaseProbe.js'
 
@@ -81,6 +82,7 @@ app.use('/api/templates', templatesRouter)
 app.use('/api/tasks', tasksRouter)
 app.use('/api/generations', generationsRouter)
 app.use('/api/models', modelsRouter)
+app.use('/api/my/channels', myChannelsRouter)
 app.use('/api/prompts', promptsRouter)
 app.use('/api/admin/image-retention', adminImageRetentionRouter)
 app.use('/api/admin/users', adminUsersRouter)

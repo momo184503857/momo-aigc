@@ -30,14 +30,12 @@ import { downloadRowsAsZip } from '@/utils/buyerShowZip'
 
 import { useUiFeedback, promptDialog, confirmDialog } from '@/composables/useUiFeedback'
 import { useServerStatusStore } from '@/stores/serverStatus'
-import { pointsApi } from '@/services/pointsApi'
 import { submitTask } from '@/services/imageGeneration'
 import { generationApi } from '@/services/generationApi'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { buyerShowBatchApi } from '@/services/buyerShowBatchApi'
 import type { BatchItemRow } from '@/services/buyerShowBatchApi'
 import { translateError } from '@/utils/errors'
-import { formatCredits } from '@/types/adapter'
 import { DsComposer, DsComposerSection, DsParameterPanel, DsWorkbench, UiImagePreview, UiEmptyState } from '@/components/design-system'
 import ImageCompareDialog from '@/components/ImageCompareDialog.vue'
 import AddBuyerShowItemsDialog from './AddBuyerShowItemsDialog.vue'
@@ -106,7 +104,6 @@ const availableAspectRatios = computed(() => {
   if (!selectedModel.value) return ['1:1']
   return modelCatalog.aspectRatiosFor(selectedModel.value, resolution.value)
 })
-const unitPrice = computed(() => modelCatalog.priceFor(selectedModel.value, resolution.value) ?? 0)
 
 // 目录加载后初始化默认模型（买家秀默认 9:16）
 modelCatalog.ensureLoaded().then(() => {
@@ -163,10 +160,6 @@ const downloadableRows = computed(() =>
 )
 const downloadableCount = computed(() => downloadableRows.value.length)
 
-const estimateCost = computed(() => {
-  if (submittableCount.value === 0) return 0
-  return Math.round(unitPrice.value * submittableCount.value * countN.value * 1000) / 1000
-})
 
 // ─── Template download ───
 
@@ -447,25 +440,13 @@ async function handleGenerate() {
   }
 
   const count = submittableCount.value
-  const total = estimateCost.value
   try {
-    const costText = `预计消耗：${formatCredits(total)}`
     await confirmDialog(
-      `选中待生成：${count} 个 × ${countN.value} 张\n${costText}`,
+      `选中待生成：${count} 个 × ${countN.value} 张\n费用由你的上游账号承担`,
       '确认生成',
       { confirmText: '确认生成', cancelText: '取消' }
     )
   } catch { return }
-
-  // 余额预检（服务端仍会二次校验）
-  try {
-    const res = await pointsApi.getMyBalance()
-    const balance = res.data.data?.balance ?? 0
-    if (balance < total) {
-      warning(`积分不足，需要 ${formatCredits(total)}，当前余额 ${formatCredits(balance)}`)
-      return
-    }
-  } catch { /* proceed */ }
 
   const toSubmit = [...submittableRows.value]
   isGenerating.value = true
@@ -756,7 +737,7 @@ onUnmounted(() => {
 
         <template #footer>
           <DsParameterPanel
-            :label="`一键生图 · ${submittableCount} 个 · ${formatCredits(estimateCost)}`"
+            :label="`一键生图 · ${submittableCount} 个`"
             :busy="isGenerating"
             :disabled="submittableCount === 0"
             :reason="isGenerating ? '正在提交任务，请稍候' : tableData.length === 0 ? '请先添加商品' : submittableCount === 0 ? '请勾选待生成或失败的任务' : undefined"

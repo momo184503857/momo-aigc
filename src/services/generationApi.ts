@@ -7,8 +7,10 @@ import http from './http'
  */
 
 export interface GenerationSubmitParams {
-  /** 逻辑模型 id；服务端按成本自动选择渠道 */
+  /** 逻辑模型 id；浏览器按本地 Key 选择可直连渠道 */
   logicalModelId: number
+  /** 平台或自建渠道模型引用，不含 Key */
+  channelRef?: string
   prompt: string
   prompt_truncated?: boolean
   userPrompt?: string
@@ -45,6 +47,15 @@ export interface GenerationStatus {
   /** 渠道侧任务号（异步渠道如 toapis 才有） */
   providerTaskId?: string | null
   completedAt?: string
+  clientDirect?: boolean
+  taskId?: number
+  keyRef?: string | null
+  baseUrl?: string | null
+  adapter?: string | null
+  upstreamModel?: string | null
+  logicalCode?: string | null
+  aspectRatio?: string | null
+  resolution?: string | null
 }
 
 export interface GenerationTaskSummary {
@@ -92,9 +103,28 @@ export const generationApi = {
     return http.post('/generations', params, { timeout: 90000 })
   },
 
-  /** 单次任务状态查询（服务端查上游 + 转存） */
-  getStatus(taskId: number | string): Promise<{ data: { success: boolean; data: GenerationStatus } }> {
-    return http.get(`/generations/${taskId}/status`)
+  /** 单次状态。浏览器直连任务会在本地再查一次上游，Key 不经过本接口。 */
+  async getStatus(taskId: number | string): Promise<{ data: { success: boolean; data: GenerationStatus } }> {
+    const res = await http.get(`/generations/${taskId}/status`)
+    const data = res.data?.data
+    if (data?.clientDirect && data.status !== 'completed' && data.status !== 'failed') {
+      const { advanceClientTask } = await import('./clientGeneration')
+      await advanceClientTask(data)
+      return http.get(`/generations/${taskId}/status`)
+    }
+    return res
+  },
+
+  clientProgress(taskId: number | string, body: { providerTaskId?: string; progress?: number }) {
+    return http.post(`/generations/${taskId}/client-progress`, body)
+  },
+
+  clientFail(taskId: number | string, errorMessage: string, errorCode = 'UPSTREAM_ERROR') {
+    return http.post(`/generations/${taskId}/client-fail`, { errorMessage, errorCode })
+  },
+
+  clientComplete(taskId: number | string, resultUrls: string[]) {
+    return http.post(`/generations/${taskId}/client-complete`, { resultUrls })
   },
 
   /** 已完成但转存失败的任务重跑转存 */

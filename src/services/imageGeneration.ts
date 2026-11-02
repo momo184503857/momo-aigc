@@ -13,6 +13,7 @@
 import { generationApi } from '@/services/generationApi'
 import { ossApi } from '@/services/ossApi'
 import { createStoredImageResolver } from '@/services/storedImageResolver'
+import { orchestrateSubmit } from '@/services/clientGeneration'
 
 // ─── Types ───
 
@@ -164,34 +165,12 @@ export async function submitTask(params: SubmitTaskParams): Promise<SubmitTaskRe
     }
   }
 
-  // ─── 服务端编排提交（校验/计价/落库/派发）───
-  const res = await generationApi.submit({
-    logicalModelId: logicalModelId,
-    prompt: finalPrompt,
-    userPrompt,
-    systemPrompt,
-    aspectRatio: size,
-    resolution,
-    n,
-    refImageUrls: allImageUrls,
-    featureId,
-    supplementaryImages: safeSupplementaryImages,
-    promptSegments,
-    negativePrompt,
-    suiteId,
-    pointIndex,
-    clientBusinessId,
-  })
-  const data = res.data.data
-  const first = data.tasks[0]
-
-  return {
-    taskNo: first?.taskNo ?? '',
-    dbTaskId: first?.id ?? 0,
-    tasks: data.tasks,
-    inputImageUrls: allImageUrls,
-    supplementaryImages: safeSupplementaryImages,
-  }
+  return orchestrateSubmit(
+    { ...params, prompt: finalPrompt },
+    refImages || [],
+    allImageUrls,
+    safeSupplementaryImages,
+  )
 }
 
 /**

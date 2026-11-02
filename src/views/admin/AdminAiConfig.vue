@@ -1049,7 +1049,7 @@ onMounted(() => {
             <Tabs v-model="detailTab">
               <TabsList>
                 <TabsTrigger value="models">模型管理</TabsTrigger>
-                <TabsTrigger value="keys">Key 管理</TabsTrigger>
+                <TabsTrigger value="keys">Key 池已下线</TabsTrigger>
                 <TabsTrigger value="debug">调试调用</TabsTrigger>
               </TabsList>
 
@@ -1127,8 +1127,9 @@ onMounted(() => {
                 </div>
               </TabsContent>
 
-              <!-- Tab 2：Key 池管理 -->
+              <!-- Tab 2：Key 池已下线。完整界面清理见模块 C。 -->
               <TabsContent value="keys">
+                <p class="ds-caption">平台不再保存 API Key，也不能在这里测试连通。用户在「个人设置」把 Key 放在自己的浏览器里。</p>
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <ModelFieldHelp label="Key 管理">Key 明文存储、可查看复制；调用按优先级（小者优先）取第一个可用 Key，上游欠费自动切换到下一个。</ModelFieldHelp>
                   <Button size="sm" @click="openKeyCreate"><Key />新增 Key</Button>

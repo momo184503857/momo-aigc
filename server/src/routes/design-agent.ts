@@ -95,8 +95,7 @@ function resolveTextModel(textModelId: unknown) {
 function describeModels(models: ReturnType<typeof buildImageModels>, defaultId: number) {
   return models.map((m) => {
     const ratios = [...new Set(Object.values(m.capabilities.aspectRatiosByResolution).flat())]
-    const price = Object.entries(m.pricing).map(([r, p]) => `${r}=${p}积分`).join(' ')
-    return `- ${m.displayName}${m.id === defaultId ? '（当前使用）' : ''}：分辨率 ${m.capabilities.resolutions.join('/')}；比例 ${ratios.join(' ')}；单价 ${price}`
+    return `- ${m.displayName}${m.id === defaultId ? '（当前使用）' : ''}：分辨率 ${m.capabilities.resolutions.join('/')}；比例 ${ratios.join(' ')}；费用由用户自己的上游账号承担`
   }).join('\n')
 }
 

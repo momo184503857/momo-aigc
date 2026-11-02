@@ -8,6 +8,8 @@ import { ProviderCallError } from '../providers/http.js'
 import { diagnostics } from '../utils/diagnostics.js'
 import type { ImageGenRequest, GeneratedImage } from '../providers/types.js'
 import { saveImage, importResultFromUrl, isStoredUrl } from '../utils/storage.js'
+import { findSecretField } from '../utils/noApiKey.js'
+import { resolveClientChannel } from '../utils/clientChannel.js'
 import { bjDateRangeClause } from '../utils/datetime.js'
 import { roundCredits } from '../utils/credits.js'
 import { userRateLimit } from '../middleware/userRateLimit.js'
@@ -297,7 +299,7 @@ function failCurrentRouteAndContinue(task: any, errorCode: string, errorMessage:
 
 async function runRoutedTask(taskId: number): Promise<void> {
   let task = loadTask(taskId)
-  if (!task || TERMINAL.includes(task.status) || !task.logical_model_id || task.provider_task_id) return
+  if (!task || task.client_direct || TERMINAL.includes(task.status) || !task.logical_model_id || task.provider_task_id) return
   let lastError = '没有可用渠道'
 
   while (true) {
@@ -347,6 +349,8 @@ async function runRoutedTask(taskId: number): Promise<void> {
 }
 
 function dispatchRoutedTask(taskId: number, userId: number): void {
+  const existing = loadTask(taskId)
+  if (existing?.client_direct) return
   if (routeInFlight.has(taskId)) return
   if (!routeSlotsAvailable(userId)) return
   routeUserActive.set(userId, (routeUserActive.get(userId) ?? 0) + 1)
@@ -434,17 +438,18 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
   if (!finalPrompt && refUrls.length === 0 && !(systemPrompt && String(systemPrompt).trim())) {
     res.status(400).json({ success: false, error: '请输入提示词，描述你想要生成的效果' }); return
   }
-  const salePricing = parseParams(logical.sale_pricing) as Record<string, number> | null
-  const unitPrice = salePricing?.[effResolution]
-  if (typeof unitPrice !== 'number' || !Number.isFinite(unitPrice) || unitPrice < 0) {
-    res.status(400).json({ success: false, error: `该模型未配置 ${effResolution} 分辨率售卖价，请联系管理员` }); return
+  if (findSecretField(req.body)) {
+    res.status(400).json({ success: false, error: 'API Key 不能提交到服务器' }); return
   }
-  const candidateProbe = {
-    id: -1, logical_model_id: resolvedLogicalId, resolution: effResolution, aspect_ratio: effRatio,
-    input_image_urls: refUrls, prompt: finalPrompt,
+  const channelRef = String(req.body?.channelRef || '').trim()
+  if (!channelRef) {
+    res.status(400).json({ success: false, error: '请先在个人设置填写本地 API Key，并选择可直连的渠道' }); return
   }
-  if (eligibleChannelModels(candidateProbe).length === 0) {
-    res.status(400).json({ success: false, error: '当前模型与参数没有可用渠道，请联系管理员' }); return
+  let clientChannel
+  try {
+    clientChannel = resolveClientChannel(userId, channelRef, resolvedLogicalId)
+  } catch (error: any) {
+    res.status(error?.status || 400).json({ success: false, error: error?.message || '渠道不可用' }); return
   }
   const count = Math.max(1, Math.min(5, Number(n) || 1))
 
@@ -452,46 +457,32 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
   try {
     const tx = db.transaction(() => {
       imageRetention().assertAvailable([...refUrls, ...safeSupplementaryImages.map(image => image.url)])
-      const user = db.prepare(`SELECT points FROM users WHERE id = ?`).get(userId) as any
+      const user = db.prepare(`SELECT id FROM users WHERE id = ?`).get(userId) as any
       if (!user) throw { status: 404, error: '用户不存在' }
-      const currentBalance = Number(user.points) || 0
-      const totalCost = roundCredits(unitPrice * count)
-      if (currentBalance < totalCost) throw {
-        status: 402,
-        error: `积分不足，需要 ${totalCost} 积分，当前仅有 ${roundCredits(currentBalance)} 积分`,
-        data: { required: totalCost, available: roundCredits(currentBalance) },
-      }
       const insert = db.prepare(`
         INSERT INTO generation_tasks (
           task_no, user_id, toapis_task_id, client_business_id, model, prompt, size, resolution, aspect_ratio, n,
           template_image_ids, input_image_urls, status, progress, feature_id, user_prompt, user_prompt_source,
           points_cost, points_balance_after, supplementary_images, prompt_segments, negative_prompt,
-          suite_id, point_index, logical_model_id
-        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, 1, ?, ?, 'submitted', 0, ?, ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)
-      `)
-      const deduct = db.prepare(`UPDATE users SET points = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-      const txnLog = db.prepare(`
-        INSERT INTO points_transactions (user_id, amount, balance_after, reason, reference_type, reference_id, note, created_at)
-        VALUES (?, ?, ?, 'generation', 'generation_task', ?, '', CURRENT_TIMESTAMP)
+          suite_id, point_index, logical_model_id, client_direct, client_channel_ref, client_key_ref,
+          client_base_url, client_adapter, client_upstream_model, client_logical_code, channel_model_id
+        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, 1, ?, ?, 'submitted', 0, ?, ?, 'user', 0, NULL, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
       `)
       const rows: Array<{ id: number; taskNo: string }> = []
-      let balance = currentBalance
       for (let i = 0; i < count; i++) {
-        const cost = roundCredits(unitPrice)
-        balance = roundCredits(balance - cost)
         const no = generateTaskNo()
         const result = insert.run(
-          no, userId, clientBusinessId || null, logical.code, finalPrompt, effRatio, effResolution, effRatio,
+          no, userId, clientBusinessId || null, clientChannel.logicalCode || logical.code, finalPrompt, effRatio, effResolution, effRatio,
           templateImageIds ? JSON.stringify(templateImageIds) : null, JSON.stringify(refUrls),
-          featureId || null, userPrompt ?? ((!featureId || featureId === 'free-gen') ? finalPrompt : ''), cost, balance,
+          featureId || null, userPrompt ?? ((!featureId || featureId === 'free-gen') ? finalPrompt : ''),
           JSON.stringify(safeSupplementaryImages), JSON.stringify(promptSegments || {}), negativePrompt || '',
           suiteId ? Number(suiteId) : null,
           pointIndex !== undefined && pointIndex !== null ? Number(pointIndex) : null,
           resolvedLogicalId,
+          clientChannel.channelRef, clientChannel.keyRef, clientChannel.baseUrl, clientChannel.adapter,
+          clientChannel.upstreamModel, clientChannel.logicalCode, clientChannel.channelModelId,
         )
-        const id = Number(result.lastInsertRowid)
-        if (cost > 0) { deduct.run(balance, userId); txnLog.run(userId, -cost, balance, id) }
-        rows.push({ id, taskNo: no })
+        rows.push({ id: Number(result.lastInsertRowid), taskNo: no })
       }
       imageRetention().touch([...refUrls, ...safeSupplementaryImages.map(image => image.url)])
       return rows
@@ -503,8 +494,7 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
     throw e
   }
 
-  for (const task of created) dispatchRoutedTask(task.id, userId)
-  res.json({ success: true, data: { tasks: created.map((t) => ({ ...t, status: loadTask(t.id)?.status ?? 'submitted' })), inputImageUrls: refUrls } })
+  res.json({ success: true, data: { tasks: created.map((t) => ({ ...t, status: 'submitted' })), inputImageUrls: refUrls } })
 })
 
 function logicalCodeOf(cm: any): string | undefined {
@@ -512,12 +502,119 @@ function logicalCodeOf(cm: any): string | undefined {
   return (db.prepare(`SELECT code FROM ai_logical_models WHERE id = ?`).get(cm.logical_model_id) as any)?.code
 }
 
+function clientStatusData(row: any) {
+  return {
+    status: row.status,
+    progress: row.progress ?? 0,
+    resultUrls: row.result_image_urls ?? [],
+    expiredResultCount: row.expired_result_count,
+    expiredInputCount: row.expired_input_count,
+    errorMessage: row.error_message || undefined,
+    errorCode: row.error_code || undefined,
+    expiresAt: row.expires_at || undefined,
+    taskNo: row.task_no,
+    completedAt: row.completed_at || undefined,
+    providerTaskId: row.provider_task_id || null,
+    clientDirect: !!row.client_direct,
+    taskId: row.id,
+    channelRef: row.client_channel_ref || null,
+    keyRef: row.client_key_ref || null,
+    baseUrl: row.client_base_url || null,
+    adapter: row.client_adapter || null,
+    upstreamModel: row.client_upstream_model || null,
+    logicalCode: row.client_logical_code || null,
+    aspectRatio: row.aspectRatio || row.aspect_ratio || null,
+    resolution: row.resolution || null,
+  }
+}
+
+function loadOwnedClientTask(req: AuthRequest, res: any) {
+  if (findSecretField(req.body)) {
+    res.status(400).json({ success: false, error: 'API Key 不能提交到服务器' })
+    return null
+  }
+  const task = loadTask(req.params.id)
+  if (!task || task.user_id !== req.user!.userId) {
+    res.status(404).json({ success: false, error: '任务不存在' })
+    return null
+  }
+  if (!task.client_direct) {
+    res.status(409).json({ success: false, error: '该任务不是浏览器直连任务' })
+    return null
+  }
+  return task
+}
+
+generationsRouter.post('/:id/client-progress', (req: AuthRequest, res) => {
+  const task = loadOwnedClientTask(req, res)
+  if (!task) return
+  if (TERMINAL.includes(task.status)) {
+    res.json({ success: true, data: clientStatusData(parseTaskRow(task)) })
+    return
+  }
+  const progress = Math.max(0, Math.min(99, Number(req.body?.progress) || 0))
+  const providerTaskId = req.body?.providerTaskId ? String(req.body.providerTaskId).slice(0, 255) : null
+  db.prepare(`
+    UPDATE generation_tasks
+    SET status = 'in_progress', progress = ?,
+        provider_task_id = COALESCE(?, provider_task_id),
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `).run(progress, providerTaskId, task.id)
+  res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
+})
+
+generationsRouter.post('/:id/client-fail', (req: AuthRequest, res) => {
+  const task = loadOwnedClientTask(req, res)
+  if (!task) return
+  if (task.status !== 'completed') {
+    const message = String(req.body?.errorMessage || '生成失败').slice(0, 500)
+    const code = String(req.body?.errorCode || 'UPSTREAM_ERROR').slice(0, 64)
+    db.prepare(`
+      UPDATE generation_tasks
+      SET status = 'failed', error_code = ?, error_message = ?, points_cost = 0, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status != 'completed'
+    `).run(code, message, task.id)
+  }
+  res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
+})
+
+generationsRouter.post('/:id/client-complete', (req: AuthRequest, res) => {
+  const task = loadOwnedClientTask(req, res)
+  if (!task) return
+  const urls = Array.isArray(req.body?.resultUrls) ? req.body.resultUrls.map((url: unknown) => String(url)) : []
+  if (urls.length === 0 || urls.some((url: string) => !isStoredUrl(url))) {
+    res.status(400).json({ success: false, error: '请先把结果图上传到本站后再存档' })
+    return
+  }
+  for (const url of urls) {
+    const asset = imageRetention().asset(url)
+    if (!asset || asset.object_key.split('/')[1] !== String(req.user!.userId)) {
+      res.status(400).json({ success: false, error: '结果图不属于当前账号' })
+      return
+    }
+  }
+  db.prepare(`
+    UPDATE generation_tasks
+    SET status = 'completed', progress = 100, result_image_urls = ?, error_code = NULL, error_message = NULL,
+        points_cost = 0, completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `).run(JSON.stringify(urls), task.id)
+  imageRetention().touch(urls)
+  res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
+})
+
 // ── GET /api/generations/:id/status（轮询）──
 
 generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
   const task = loadTask(req.params.id)
   if (!task || task.user_id !== req.user!.userId) {
     res.status(404).json({ success: false, error: '任务不存在' })
+    return
+  }
+
+  if (task.client_direct) {
+    res.json({ success: true, data: clientStatusData(parseTaskRow(task)) })
     return
   }
 
@@ -789,7 +886,8 @@ generationsRouter.get('/', userRateLimit('generations-list', 30), (req: AuthRequ
 export function sweepOrphanTasks(): void {
   // 1. importing 复位：async 凭 provider_task_id 走轮询重入（重复转存仅浪费存储，objectKey uuid 防脏数据）
   const importing = db.prepare(`
-    SELECT t.id, t.provider_task_id, t.channel_model_id FROM generation_tasks t WHERE t.status = 'importing'
+    SELECT t.id, t.provider_task_id, t.channel_model_id FROM generation_tasks t
+    WHERE t.status = 'importing' AND COALESCE(t.client_direct, 0) = 0
   `).all() as any[]
   for (const t of importing) {
     if (t.provider_task_id) {
@@ -807,6 +905,7 @@ export function sweepOrphanTasks(): void {
   const staleAsync = db.prepare(`
     SELECT t.id FROM generation_tasks t
     WHERE t.status IN ('submitted','queued','in_progress')
+      AND COALESCE(t.client_direct, 0) = 0
       AND t.provider_task_id IS NOT NULL AND t.provider_task_id != ''
       AND t.created_at <= datetime('now', '-${ASYNC_TASK_TIMEOUT_MIN} minutes')
   `).all() as any[]
@@ -819,7 +918,9 @@ export function sweepOrphanTasks(): void {
   // 3. 无渠道任务号的自动路由任务重新派发；旧任务维持失败退款。
   const orphans = db.prepare(`
     SELECT t.id, t.channel_model_id FROM generation_tasks t
-    WHERE t.status IN ('submitted','queued','in_progress') AND (t.provider_task_id IS NULL OR t.provider_task_id = '')
+    WHERE t.status IN ('submitted','queued','in_progress')
+      AND COALESCE(t.client_direct, 0) = 0
+      AND (t.provider_task_id IS NULL OR t.provider_task_id = '')
   `).all() as any[]
   for (const t of orphans) {
     const task = loadTask(t.id)

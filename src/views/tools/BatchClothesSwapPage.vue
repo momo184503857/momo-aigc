@@ -18,11 +18,9 @@ import { useUiFeedback, confirmDialog } from '@/composables/useUiFeedback'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { featurePromptApi } from '@/services/featurePromptApi'
 import type { FeaturePromptItem } from '@/services/featurePromptApi'
-import { pointsApi } from '@/services/pointsApi'
 import { submitTask } from '@/services/imageGeneration'
 import { ossApi } from '@/services/ossApi'
 import { translateError } from '@/utils/errors'
-import { formatCredits } from '@/types/adapter'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
 import type { ModelId } from '@/types/adapter'
@@ -101,7 +99,6 @@ const availableAspectRatios = computed(() => {
   if (!selectedModel.value) return ['1:1']
   return modelCatalog.aspectRatiosFor(selectedModel.value, resolution.value)
 })
-const unitPrice = computed(() => modelCatalog.priceFor(selectedModel.value, resolution.value) ?? 0)
 
 function handleModelChange() {
   const model = selectedModel.value
@@ -135,7 +132,6 @@ const canGenerate = computed(() => {
 })
 
 const taskCount = computed(() => modelImages.value.length)
-const totalCost = computed(() => Math.round(unitPrice.value * taskCount.value * 1000) / 1000)
 
 // ─── 提交进度（纯视图状态，不参与任何业务判定） ───
 
@@ -248,11 +244,10 @@ async function handleGenerate() {
   if (!canGenerate.value) return
 
   const count = taskCount.value
-  const total = totalCost.value
 
   try {
     await confirmDialog(
-      `模特图：${count} 张\n衣服图：1 张\n任务数量：${count} 个\n预计消耗：${formatCredits(total)}`,
+      `模特图：${count} 张\n衣服图：1 张\n任务数量：${count} 个\n费用由你的上游账号承担`,
       '确认提交',
       { confirmText: '确认提交', cancelText: '取消' }
     )
@@ -267,16 +262,6 @@ async function handleGenerate() {
   submitFailedAt.value = -1
 
   try {
-    // 余额预检（服务端仍会二次校验）
-    try {
-      const res = await pointsApi.getMyBalance()
-      const balance = res.data.data?.balance ?? 0
-      if (balance < total) {
-        warning(`积分不足，需要 ${formatCredits(total)}，当前余额 ${formatCredits(balance)}`)
-        return
-      }
-    } catch { /* proceed, server will check */ }
-
     const prompt = buildFullPrompt()
     // 衣服图（所有任务共用）：循环外解析为 OSS URL 一次，避免重复上传
     const garmentUrl = await resolveSlotUrl(garmentImages.value[0])
@@ -452,12 +437,8 @@ onMounted(() => {
             <dd class="tabular-nums">{{ taskCount }}</dd>
           </div>
           <div class="flex items-baseline justify-between gap-3">
-            <dt class="text-muted-foreground">单价</dt>
-            <dd class="tabular-nums">{{ formatCredits(unitPrice) }} / 张</dd>
-          </div>
-          <div class="border-border flex items-baseline justify-between gap-3 border-t pt-1.5">
-            <dt class="text-muted-foreground">预计消耗</dt>
-            <dd class="font-semibold tabular-nums">{{ formatCredits(totalCost) }}</dd>
+            <dt class="text-muted-foreground">费用</dt>
+            <dd>由你的上游账号承担</dd>
           </div>
           <div class="text-muted-foreground/80 pt-1 text-sm leading-4">
             任务按每 3 秒 1 个的节奏依次提交，中途可切换页面，已提交任务不受影响。
@@ -468,7 +449,7 @@ onMounted(() => {
 
     <template #footer>
       <DsParameterPanel
-        :label="`批量生成 · ${taskCount} 个任务 · ${formatCredits(totalCost)}`"
+        :label="`批量生成 · ${taskCount} 个任务`"
         :busy="isSubmitting"
         :busy-label="`提交中 ${submitDone} / ${taskCount}`"
         :disabled="!canGenerate"

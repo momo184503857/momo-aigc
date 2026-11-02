@@ -29,10 +29,8 @@ import { downloadUrl } from '@/utils/download'
 import { useUiFeedback, confirmDialog } from '@/composables/useUiFeedback'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { generationApi } from '@/services/generationApi'
-import { pointsApi } from '@/services/pointsApi'
 import { submitTask } from '@/services/imageGeneration'
 import { translateError } from '@/utils/errors'
-import { formatCredits } from '@/types/adapter'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
 import type { ModelId } from '@/types/adapter'
@@ -110,7 +108,6 @@ const availableAspectRatios = computed(() => {
   if (!selectedModel.value) return ['1:1']
   return modelCatalog.aspectRatiosFor(selectedModel.value, resolution.value)
 })
-const unitPrice = computed(() => modelCatalog.priceFor(selectedModel.value, resolution.value) ?? 0)
 
 function handleModelChange() {
   const model = selectedModel.value
@@ -163,7 +160,6 @@ const runningCount = computed(() =>
 )
 /** 选中行里仍可提交的部分（失败行可通过「重试」再次提交） */
 const selectedFailedCount = computed(() => selectedRows.value.filter(r => r.status === 'failed').length)
-const selectedCost = computed(() => Math.round(unitPrice.value * selectedCount.value * 1000) / 1000)
 const imageTotal = computed(() =>
   selectedRows.value.reduce((sum, r) => sum + r.imageUrls.length, 0),
 )
@@ -286,26 +282,14 @@ async function handleGenerate() {
   }
 
   const count = selectedCount.value
-  const total = Math.round(unitPrice.value * count * 1000) / 1000
 
   try {
-    const costText = `预计消耗：${formatCredits(total)}`
     await confirmDialog(
-      `选中任务：${count} 个\n${costText}`,
+      `选中任务：${count} 个\n费用由你的上游账号承担`,
       '确认提交',
       { confirmText: '确认提交', cancelText: '取消' }
     )
   } catch { return }
-
-  // 余额预检（服务端仍会二次校验）
-  try {
-    const res = await pointsApi.getMyBalance()
-    const balance = res.data.data?.balance ?? 0
-    if (balance < total) {
-      warning(`积分不足，需要 ${formatCredits(total)}，当前余额 ${formatCredits(balance)}`)
-      return
-    }
-  } catch { /* proceed */ }
 
   // Filter to selected rows
   const toSubmit = tableData.value.filter(r => r.selected)
@@ -545,9 +529,9 @@ onUnmounted(() => {
         <template #footer>
           <DsParameterPanel
             v-if="step !== 'generating'"
-            :label="`开始生成 · ${selectedCount} 个任务 · ${formatCredits(selectedCost)}`"
+            :label="`开始生成 · ${selectedCount} 个任务`"
             :disabled="step !== 'preview' || selectedCount === 0"
-            :reason="step === 'upload' ? '请先上传并校对表格' : selectedCount === 0 ? '请至少勾选一条任务' : `单价 ${formatCredits(unitPrice)} / 任务`"
+            :reason="step === 'upload' ? '请先上传并校对表格' : selectedCount === 0 ? '请至少勾选一条任务' : undefined"
             :reason-tone="step === 'preview' && selectedCount === 0 ? 'error' : 'default'"
             @submit="handleGenerate"
             v-model:model-id="selectedModelId"

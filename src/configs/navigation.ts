@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { PenLine, Sparkles, Camera, ShoppingBag, Wrench, Workflow, LayoutTemplate, BookOpen, Image, Coins, TrendingUp, Wallet, Settings, Users, ScrollText, Blocks, FolderOpen, Brush, House, Ellipsis } from '@lucide/vue'
+import { PenLine, Sparkles, Camera, ShoppingBag, Wrench, Workflow, LayoutTemplate, BookOpen, Image, TrendingUp, Settings, Users, ScrollText, Blocks, FolderOpen, Brush, House, Ellipsis } from '@lucide/vue'
 export interface NavigationItem { path: string; title: string; icon: Component; componentName: string }
 const item = (path: string, title: string, icon: Component, componentName: string): NavigationItem => ({ path, title, icon, componentName })
 /** 一级创作入口：面向服饰卖家按「要出什么图」平铺，不再藏在悬停菜单里。 */
@@ -13,7 +13,7 @@ export const creationModes = [
 ]
 export const promptLibraryItem = item('/prompts','提示词库',BookOpen,'PromptLibraryPage')
 export const templatesItem = item('/templates','模板图库',LayoutTemplate,'TemplatesPage')
-export const accountItems = [item('/settings','个人设置',Settings,'UserSettings'),item('/my-quota','我的积分',Coins,'MyQuota'),item('/my-consumption','我的消耗',TrendingUp,'MyConsumption'),item('/pricing','计费说明',Wallet,'Pricing')]
+export const accountItems = [item('/settings','个人设置',Settings,'UserSettings')]
 export const canvasItem = item('/canvas-projects','AI画布',Workflow,'CanvasProjects')
 export const designItem = item('/design','AI设计',Brush,'DesignProjects')
 export const resultsItem = item('/results','生图记录',Image,'ResultsPage')

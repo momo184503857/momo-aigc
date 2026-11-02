@@ -6,10 +6,18 @@ const http = axios.create({
   timeout: 15000,
 })
 
+const SECRET_FIELDS = new Set(['key', 'apikey', 'api_key', 'authorization', 'secret', 'access_token'])
+
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem('auth_token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const data = config.data
+  if (data && typeof data === 'object' && !(data instanceof FormData)) {
+    for (const name of Object.keys(data)) {
+      if (SECRET_FIELDS.has(name.toLowerCase().replace(/-/g, '_'))) delete data[name]
+    }
   }
   return config
 })

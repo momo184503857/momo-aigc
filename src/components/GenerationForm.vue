@@ -7,7 +7,6 @@ const generationModels = useGenerationModelOptions()
  */
 import { ref, computed, onUnmounted } from 'vue'
 import { Image, Library, TriangleAlert } from '@lucide/vue'
-import { formatCredits } from '@/types/adapter'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
@@ -135,11 +134,7 @@ const availableAspectRatios = computed(() => {
 const maxReferenceImages = computed(() => selectedModel.value?.capabilities?.maxReferenceImages ?? 9)
 const maxPromptChars = computed(() => selectedModel.value?.capabilities?.maxPromptChars ?? 32000)
 const promptExceeded = computed(() => prompt.value.length > maxPromptChars.value)
-const currentPrice = computed(() => modelCatalog.priceFor(selectedModel.value, resolution.value))
-/** 按钮文案：显示本次预计消耗（积分，×张数） */
-const generateButtonLabel = computed(() => {
-  return `生成图片 · ${formatCredits((currentPrice.value ?? 0) * count.value)}`
-})
+const generateButtonLabel = computed(() => count.value > 1 ? `生成图片 · ${count.value} 张` : '生成图片')
 
 const canAddImage = computed(() => referenceImages.value.length < maxReferenceImages.value)
 	const canGenerate = computed(() => {

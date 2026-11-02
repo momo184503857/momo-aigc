@@ -6,6 +6,7 @@ import { authApi } from '@/services/authApi'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { useCodeCountdown } from '@/composables/useCodeCountdown'
 import { DsScrollPage as PageLayout } from '@/components/design-system'
+import LocalKeySettings from '@/components/LocalKeySettings.vue'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Button } from '@/components/design-system/primitives/button'
 import { Input } from '@/components/design-system/primitives/input'
@@ -149,7 +150,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
     <template #header>
       <h2>个人设置</h2>
       <p class="text-muted-foreground mt-1 text-sm">
-        修改账号显示名称、绑定登录邮箱、更换密码。
+        管理本机 API Key、账号显示名称、登录邮箱和密码。Key 不会上传到服务器。
       </p>
     </template>
 
@@ -210,6 +211,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
 
       <!-- ════ 可编辑分组 ════ -->
       <div class="min-w-0">
+        <LocalKeySettings />
         <!-- ── 昵称 ── -->
         <section class="pt-0.5 pb-6">
           <div class="mb-3.5 flex items-center gap-2">

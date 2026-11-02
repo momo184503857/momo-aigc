@@ -10,7 +10,6 @@ import { SHOW_PROMPT_EDITOR_ENTRY } from '@/configs/uiFeatures'
  * 管理员在后台配置元素及每元素的系统提示词。
  */
 import { ref, computed, onMounted, watch } from 'vue'
-import { formatCredits } from '@/types/adapter'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
 import { useServerStatusStore } from '@/stores/serverStatus'
@@ -97,12 +96,7 @@ const availableAspectRatios = computed(() => {
   if (!selectedModel.value) return ['1:1']
   return modelCatalog.aspectRatiosFor(selectedModel.value, resolution.value)
 })
-/** 展示用单价（积分/张） */
-const currentPrice = computed(() => modelCatalog.priceFor(selectedModel.value, resolution.value))
-/** 按钮文案：显示本次预计消耗（积分，×张数） */
-const generateButtonLabel = computed(() => {
-  return `生成图片 · ${formatCredits((currentPrice.value ?? 0) * count.value)}`
-})
+const generateButtonLabel = computed(() => '生成图片')
 
 // 目录加载完成后初始化默认模型
 modelCatalog.ensureLoaded().then(() => {

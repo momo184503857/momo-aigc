@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
-import { buildImageModels } from '../utils/imageCatalog.js'
+import { attachUserChannelRoutes, buildImageModels } from '../utils/imageCatalog.js'
 
 /** 用户模型目录：生图只返回逻辑模型与统一售价，渠道和成本对普通用户不可见。 */
 export const modelsRouter = Router()
@@ -46,6 +46,8 @@ modelsRouter.get('/catalog', (req: AuthRequest, res) => {
   const kind = req.query.kind === 'text' ? 'text' : 'image'
   res.json({
     success: true,
-    data: kind === 'image' ? { models: buildImageModels() } : { platform: buildTextGroups() },
+    data: kind === 'image'
+      ? { models: attachUserChannelRoutes(buildImageModels(), req.user!.userId) }
+      : { platform: buildTextGroups() },
   })
 })

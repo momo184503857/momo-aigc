@@ -11,7 +11,6 @@ import { useHelp } from '@/composables/useHelp'
 import { useAuthStore } from '@/stores/auth'
 import { useThemeAccent } from '@/composables/useThemeAccent'
 import { THEME_ACCENTS } from '@/types/appearance'
-import { formatCredits } from '@/types/adapter'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/design-system/primitives/dropdown-menu'
 
 const auth = useAuthStore()
@@ -19,8 +18,6 @@ const { appearance, saving: accentSaving, selectAccent } = useThemeAccent()
 const router = useRouter()
 const route = useRoute()
 const { open: openHelp, available: helpAvailable } = useHelp()
-const creditsLabel = computed(() => formatCredits(auth.user?.points ?? 0))
-const creditsValue = computed(() => creditsLabel.value.replace(/\s*积分$/, ''))
 const isActive = (path: string) => route.path === path || route.path.startsWith(path + '/')
 // AI摄影、买家秀及其他工具统一收纳到「更多」，点击展开菜单。
 const menuItems = computed(() => [
@@ -50,9 +47,6 @@ function toggleColorMode() { appearance.mode = appearance.mode === 'dark' ? 'lig
       </div>
     </div>
     <div v-if="auth.user" class="ds-dock-account">
-      <div class="ds-dock-credits" :aria-label="`剩余积分 ${creditsLabel}`">
-        <span>剩余积分</span><strong>{{ creditsValue }}</strong>
-      </div>
       <DropdownMenu>
         <DropdownMenuTrigger as-child><Button variant="ghost" size="icon" aria-label="设置" title="设置"><Settings /></Button></DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="end" :side-offset="12">
