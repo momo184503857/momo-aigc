@@ -3,6 +3,15 @@
 按时间倒序记录功能层面的变更。
 
 ---
+## 2026-11-02 — 文档改记用户自带 Key（未部署）
+
+- 现行规格收在 `docs/requirements/byok.md`：管理员只配置目录，用户 Key 只在浏览器本地，生图浏览器直连，服务器可存无密钥渠道壳。CORS 见 `docs/reference/byok-cors.md`。
+- `fixed-channels.md`、`billing.md`、`ai-provider.md`、`fixed-channels-tech.md` 标为历史 / 已废止，原文保留。
+- `api-spec.md` 改写现行生图与渠道契约，旧积分预扣与 Key 池段落改标历史。
+- `decision-log.md` 增加 2026-11-02 决策；此前积分 / Key 池决策保留并标历史。
+- UI 规范去掉「计费单位：积分」和导航剩余积分。界面不再写积分价格。
+
+---
 ## 2026-10-18 — 生图图片 15 天自动清理（已部署）
 
 - 普通参考图、补充图及结果图保留 15 天；成功受理生图后复用图片延期 15 天，查看/下载不延期。兼容 OSS 和 direct。

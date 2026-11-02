@@ -1,6 +1,8 @@
 # 固定渠道与多 Key 轮换 · 功能方案（fixed-channels）
 
-> 业务域代号：`fixed-channels`。本文档是「渠道固定化 + 平台渠道多 Key 优先级轮换」的产品需求方案（**已实施**，2026-08-21 交付）。
+> **状态：历史 / 已废止（2026-11-02）。** 现行模型见 [`byok.md`](./byok.md)：管理员只配置目录，用户 Key 只在浏览器本地，生图由浏览器直连上游，服务器可存无密钥渠道壳。CORS 见 [`../reference/byok-cors.md`](../reference/byok-cors.md)。平台 Key 池与积分预扣不再实施。下文保留 2026-08-21 的规格，不要当作现行实现。
+
+> 业务域代号：`fixed-channels`。本文档是「渠道固定化 + 平台渠道多 Key 优先级轮换」的产品需求方案（**曾实施**，2026-08-21 交付，**2026-11-02 起废止**）。
 > 核心内容：下线用户自建渠道（我的渠道）体系、渠道收敛为管理员配置的平台共用渠道、一渠道多 Key 优先级池、Key 欠费自动切换、计费口径统一。
 > 配套文档：技术方案 `docs/design/fixed-channels-tech.md`，测试文档 `docs/reference/fixed-channels-test-plan.md`，验收标准 `docs/requirements/fixed-channels-acceptance.md`，迁移与上线 `docs/design/fixed-channels-migration.md`。
 > 前置背景：本方案是对 `docs/requirements/ai-provider.md`（多渠道体系）的**回退与增强**——ai-provider 中的用户自建渠道（FR5、D7/D8/D9 等）随本方案废止。

@@ -1,9 +1,11 @@
 # AI 接入体系重构 · 功能方案（ai-provider）
 
-> 业务域代号：`ai-provider`。本文档是「多渠道 AI 接入体系重构」的产品需求方案。
+> **状态：历史 / 已废止（2026-11-02）。** 现行模型见 [`byok.md`](./byok.md)：管理员只配置目录，用户 Key 只在浏览器本地，生图由浏览器直连，服务器可存无密钥渠道壳。CORS 见 [`../reference/byok-cors.md`](../reference/byok-cors.md)。本文里的平台代发、积分计价、用户把 Key 交给服务器，以及后来的平台 Key 池，都不再实施。
+
+> 业务域代号：`ai-provider`。本文档是「多渠道 AI 接入体系重构」的产品需求方案（历史规格）。
 > 核心内容：生图/文字模型的多渠道（Provider）接入、平台渠道积分计价配置化、用户自建渠道、任务体系与服务端编排改造。
 > 配套文档：技术方案 `docs/design/ai-provider-tech.md`，验收标准 `docs/requirements/ai-provider-acceptance.md`，迁移与上线 `docs/design/ai-provider-migration.md`。
-> **修订提示（2026-08-20）**：用户自建渠道体系将由《固定渠道与多 Key 轮换》方案（`docs/requirements/fixed-channels.md`，规划中）整体取代——本文的 FR5（我的渠道）、D7/D8/D9、S1/S3 届时废止；渠道 Key 管理由「唯一主 Key」升级为「多 Key 优先级池 + 欠费自动切换」。在该方案实施前，本文仍为现行架构的规格来源。
+> **沿革**：2026-08-21 的 [`fixed-channels.md`](./fixed-channels.md) 曾废止本文的用户自建渠道，并改为平台 Key 池。2026-11-02 起两者一起废止，由 [`byok.md`](./byok.md) 取代。下文保留当时决策，不要当作现行实现。
 
 ---
 

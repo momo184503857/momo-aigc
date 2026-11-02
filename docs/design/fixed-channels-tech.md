@@ -1,7 +1,9 @@
 # 固定渠道与多 Key 轮换 · 技术方案（fixed-channels）
 
-> 对应功能方案：`docs/requirements/fixed-channels.md`；测试文档：`docs/reference/fixed-channels-test-plan.md`；验收标准：`docs/requirements/fixed-channels-acceptance.md`；迁移与上线：`docs/design/fixed-channels-migration.md`。
-> 原则：**渠道即平台资产（用户渠道下线）、Key 选取即查询（priority ASC, id ASC）、切换即重试（withKeyFailover 收口）、计费即单轨（D8 分支删除）**。
+> **状态：历史 / 已废止（2026-11-02）。** 现行模型见 [`docs/requirements/byok.md`](../requirements/byok.md)：管理员只配置目录，用户 Key 只在浏览器本地，生图由浏览器直连，服务器可存无密钥渠道壳。CORS 见 [`docs/reference/byok-cors.md`](../reference/byok-cors.md)。下文的 Key 池、服务端轮换和积分预扣不要再实现。
+
+> 对应功能方案：`docs/requirements/fixed-channels.md`（同为历史）；测试文档：`docs/reference/fixed-channels-test-plan.md`；验收标准：`docs/requirements/fixed-channels-acceptance.md`；迁移与上线：`docs/design/fixed-channels-migration.md`。
+> 原则（废止前）：**渠道即平台资产（用户渠道下线）、Key 选取即查询（priority ASC, id ASC）、切换即重试（withKeyFailover 收口）、计费即单轨（D8 分支删除）**。
 > 现状基线：ai-provider 重构已完成的三处「唯一主 Key」查询（`channelModel.ts` 的 `resolveProviderContext`、`admin/aiConfig.ts` 的 `getPrimaryApiKey`、`myChannels.ts` 的 `buildRuntime`）与 `api_provider_keys.is_primary` 部分唯一索引，是本方案要替换的全部单点。
 
 ---

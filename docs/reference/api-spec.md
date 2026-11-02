@@ -267,9 +267,86 @@ JWT 无状态登出，客户端删除 token 即可。Response：`{ success: true
 
 ---
 
-## 积分与 Key 计费体系
+## 用户自带 Key（byok）· 现行
 
-> 计费主单位为「新积分」，`1 积分 = ¥1`（2026-09-01 起；历史 ¥0.035 已由 migration_credits_v2 换算）。详见 `docs/requirements/billing.md`。
+规格见 `docs/requirements/byok.md`。CORS 实测见 `docs/reference/byok-cors.md`。本节只描述 2026-11-02 起的生图契约。
+
+管理员只配置目录（渠道名称、Base URL、协议、上游模型名、能力）。用户 API Key 只在浏览器 `localStorage`（`momo.byok.v1`）。服务器可保存无密钥渠道壳。新任务不预扣积分，平台不代持 Key 调上游。
+
+本站 JSON 顶层禁止这些字段（空字符串忽略）：`key`、`apiKey`、`api_key`、`authorization`、`secret`、`access_token`、`x-api-key`。出现非空值即 400，文案「API Key 不能提交到服务器」或「API Key 只能保存在浏览器本地，不能提交到服务器」。Key 只允许出现在浏览器发往上游的 `Authorization`。
+
+### 模型目录 `GET /api/models/catalog`（需登录）
+
+- `kind=image`（默认）：`data.models[]`。每项 `{ id, modelId, displayName, logicalCode, capabilities, pricing: null, routes, kind: 'image' }`。
+- `routes[]`：`{ keyRef, channelRef, providerName, baseUrl, adapter, upstreamModelId, logicalCode }`。只含 `toapis` 与 `openai_image`。不含 Key。
+- `keyRef`：平台目录为 `platform:<服务商 id>`，自建渠道为 `mine:<渠道 id>`。浏览器用它查找本地 Key。
+- `channelRef`：平台目录为 `platform-model:<渠道模型 id>`，自建渠道为 `mine-model:<用户渠道模型 id>`。提交生图时原样传回。
+- 自建渠道的可用路由会并进当前用户的 `routes`。
+- `kind=text`：仍为 `data.platform[]` 渠道分组，`pricing` 为 `null`。文字调用是否仍走服务端 Key 不在本契约内。
+
+### 无密钥渠道壳 `/api/my/channels`（需登录）
+
+服务器只存名称、Base URL、协议、模型别名。表为 `user_channels` / `user_channel_models`，无密钥列。
+
+- `GET /`：当前用户的渠道列表。每项 `{ id, name, baseUrl, adapter, status, keyRef, models }`。`models[]` 为 `{ id, channelRef, upstreamModelId, displayName, logicalModelId }`。
+- `POST /` body `{ name, baseUrl | base_url, adapter, models }`。`adapter` 只能是 `toapis` 或 `openai_image`。`models` 为 1–20 条 `{ upstreamModelId | modelId, displayName?, logicalModelId }`。Base URL 做 SSRF 校验。
+- `PATCH /:id`：可改名称、Base URL、协议；传入 `models` 时整表替换。
+- `DELETE /:id`：删除自己的渠道壳。
+- 渠道不存在或不属于当前用户：404。校验失败：400。
+
+### 生图编排 `/api/generations`（需登录）
+
+#### POST `/api/generations`
+
+只创建浏览器直连任务，不查余额、不写 `points_transactions`、不调用平台 Key。`points_cost` 固定为 0，`client_direct = 1`。
+
+- Body：`{ logicalModelId, channelRef, prompt, userPrompt?, systemPrompt?, aspectRatio?, resolution?, n?, refImageUrls?, templateImageIds?, featureId?, supplementaryImages?, promptSegments?, negativePrompt?, suiteId?, pointIndex?, clientBusinessId?, channelModelId? }`
+- `channelRef` 必填。缺省时 400：「请先在个人设置填写本地 API Key，并选择可直连的渠道」。
+- `prompt` 必填。`logicalModelId` 必填；缺省时可用 `channelModelId` 反查逻辑模型。
+- `n` 夹在 1–5。协议不是 `toapis` / `openai_image` 时 400。
+- Response：`data: { tasks: [{ id, taskNo, status: 'submitted' }], inputImageUrls }`
+- 错误：400 参数 / 能力 / 密钥字段 / 渠道不可用；404 逻辑模型不存在或已停用。不再返回 402。
+
+#### POST `/api/generations/:id/client-progress`
+
+仅任务所有者，且任务必须是浏览器直连（否则 409）。Body `{ progress?, providerTaskId? }`。非终态时把状态写成 `in_progress`，进度夹在 0–99。
+
+#### POST `/api/generations/:id/client-fail`
+
+Body `{ errorMessage?, errorCode? }`。未完成的任务标为 `failed`，`points_cost` 置 0。已完成的任务不改状态。没有积分退款，因为创建时未扣费。
+
+#### POST `/api/generations/:id/client-complete`
+
+Body `{ resultUrls }`。每张图必须已经在本站存储，且属于当前用户，否则 400。成功后状态 `completed`，`points_cost` 为 0。
+
+#### GET `/api/generations/:id/status`
+
+浏览器直连任务只返回库内快照（含 `clientDirect`、`channelRef`、`keyRef`、`baseUrl`、`adapter`、`upstreamModel`），不代用户去上游轮询。更早的非直连任务仍走原服务端查询。
+
+#### POST `/api/oss/import-result`
+
+Body `{ taskId, sourceUrl }`。只传结果图 URL，不传 Key。浏览器自己下载结果图失败时，用它把图转入本站存储。
+
+### 已停用的写接口（410）
+
+- `POST /api/admin/users/:id/points`：`已取消积分。不能再为用户充值或扣减。`
+- `POST|PATCH|DELETE /api/admin/ai-config/keys` 与 `POST /api/admin/ai-config/keys/:id/test`：`平台 Key 池已下线。用户 API Key 只保存在浏览器本地。`
+- `POST /api/admin/ai-config/providers/:id/test`：`平台不再保存 API Key。请让用户在个人设置里用自己的 Key 测试连接。`
+- `POST /api/admin/ai-config/chat`：`平台不再用自己的 Key 调用模型。调试请在浏览器使用本地 Key。`
+
+`GET /api/admin/ai-config/providers` 仍返回目录。`keys` 固定为 `[]`，`first_key_hint` 为空，`has_active_key` 为 false，并带 `key_pool_retired: true`。
+
+### 历史积分读接口
+
+`GET /api/me/quota`、`GET /api/points/me`、`GET /api/points/me/transactions`、`GET /api/points/me/daily` 仍可读旧账本。新任务不再写入扣费流水。不要再调用加减积分。
+
+---
+
+## 历史（已废止）：积分与平台 Key 池
+
+> **状态：历史 / 已废止（2026-11-02）。** 现行契约见上一节与 `docs/requirements/byok.md`。以下段落保留废止前的接口说明。
+
+> 计费主单位为「新积分」，`1 积分 = ¥1`（2026-09-01 起；历史 ¥0.035 已由 migration_credits_v2 换算）。详见 `docs/requirements/billing.md`（同为历史）。
 
 ### 用户个人 Key `/api/me/toapis`（已下线）
 
@@ -282,6 +359,8 @@ fixed-channels 重构后整组端点删除（`/api/me/toapis/key-config|key|key-
 - 旧 `personalKeyCredits` 字段已随个人渠道下线移除。
 
 ### 健康状态 `GET /api/toapis/health`（任意登录用户）
+
+> 现行响应只是 `{ deprecated: true, message }`，提示改用 `GET /api/models/catalog`。下面是更早的字段说明，已废止。
 
 返回 `{ sharedKeyConfigured, personalKeyConfigured, personalKeyActive, balanceCheckIntervalSec }`（当前用户维度；`balanceCheckIntervalSec` 默认 60）。
 
@@ -298,59 +377,44 @@ fixed-channels 重构后整组端点删除（`/api/me/toapis/key-config|key|key-
 
 ### 管理员调账 `POST /api/admin/users/:id/points`（auth + admin）
 
-body `{ amount, note }`，`amount` 为**新积分**（正充值、负扣减）。写 `points_transactions`（reason=`admin_recharge`/`admin_deduct`）。
+> 2026-11-02 起该写接口返回 410。现行说明见「用户自带 Key（byok）· 现行」。
+
+body `{ amount, note }`，`amount` 为**新积分**（正充值、负扣减）。写 `points_transactions`（reason=`admin_recharge`/`admin_deduct`）。此为废止前行为。
 
 ---
 
-## AI 接入体系（ai-provider 重构 · 2026-08）
+## AI 接入体系
+
+生图的现行契约在「用户自带 Key（byok）· 现行」。本节保留目录管理里与 Key / 积分无关、且仍然可用的说明，并标明已废止的 Key 池行为。
 
 ### 生图编排 `/api/generations`
 
-#### POST `/api/generations`
-提交生图任务（服务端编排：校验→计价预扣→落库→派发）。需登录。
-- Body：`{ channelModelId, prompt, userPrompt?, systemPrompt?, aspectRatio, resolution, n?, refImageUrls?, templateImageIds?, featureId?, supplementaryImages?, promptSegments?, negativePrompt?, suiteId?, pointIndex?, clientBusinessId? }`
-- 全部渠道模型按 `pricing[resolution] × n` 预扣积分（fixed-channels 后计费单轨；不足 402，任务不创建）。
-- 派发接入 Key 池轮换（`withKeyFailover`）：上游欠费（402 或 400/403/429×关键词）→ 标记该 Key 耗尽 → 换下一个可用 Key 重试本次请求；全部耗尽 → 任务 failed（`ALL_KEYS_EXHAUSTED`）+ 全额退款。
-- Response：`data: { tasks: [{ id, taskNo, status }], inputImageUrls }`（n>1 多条）
-- 错误：400 参数/能力/定价缺失；402 积分不足；404 渠道模型不存在
-
-#### GET `/api/generations/:id/status`
-单次任务状态查询（服务端查上游 + 转存 OSS + 失败退款）。仅任务 owner。
-- Response：`data: { status, progress, resultUrls, errorMessage?, errorCode?, expiresAt?, taskNo, completedAt? }`
+现行提交、回写与状态见上一节「用户自带 Key」。下列两点仍可用：
 
 #### POST `/api/generations/:id/reimport`
-已完成但转存失败的任务重跑转存（S5）。Response：`data: { resultUrls }`
+已完成但转存失败的任务重跑转存。Response：`data: { resultUrls }`
 
 #### GET `/api/generations`
 任务列表（过滤参数兼容旧 `/api/tasks`：page/pageSize/status/model/feature_id/suiteId/start_date/end_date）。
-- 响应增加 `taskNo / channelProviderName / channelModelName / logicalCode`。
+- 响应含 `taskNo / channelProviderName / channelModelName / logicalCode`。
 
-### 模型目录 `/api/models`
+### 管理端目录 `/api/admin/ai-config`
 
-#### GET `/api/models/catalog?kind=image|text`
-前端唯一模型真源。Response：`data: { platform: [渠道组] }`（fixed-channels 后仅平台渠道，`mine` 字段已删除），
-每组 `{ providerId, providerName, adapter, models: [{ id(=channelModelId), modelId, displayName, logicalCode, capabilities, pricing, kind }] }`。
-仅返回 active 渠道/模型。
+管理员只维护目录：服务商（名称、用户可见名、Base URL、协议、启停）与渠道模型（上游模型名、逻辑模型、能力收窄）。Base URL 建/改仍过 SSRF 校验。
 
-### 我的渠道 `/api/my`（已下线）
+- `GET /logical-models`：逻辑模型列表；`PATCH /logical-models/:id`：显示名。逻辑模型由平台代码定义（`server/src/db/logicalModels.ts`，启动时幂等同步进库）。
+- 模型创建/编辑入参仍含 `logical_model_id`、`param_overrides`、`supports_chat`。生图定价不再参与新任务扣费。
+- Key 池写入、单 Key 测试、渠道测试、调试 chat 均为 410，见上一节。`GET /providers` 的 `keys` 固定为空。
+- 旧 `GET /user-providers` 已删除。
 
-fixed-channels 重构后路由整体卸载：`/api/my/channels*`、`/api/my/meta` 等全组端点返回 404，无业务副作用。渠道（含 Key 池）只由管理员在 `/api/admin/ai-config` 配置。
+### 历史描述（2026-11-02 前，已废止）
 
-### 管理端扩展 `/api/admin/ai-config`
+提交曾由服务端编排：按 `pricing[resolution] × n` 预扣积分，不足返回 402；派发走 Key 池 `withKeyFailover`，全部耗尽则 `ALL_KEYS_EXHAUSTED` 并全额退款。`GET /api/models/catalog` 曾只返回 `{ platform: [渠道组] }` 且带定价。`/api/my/channels` 在 fixed-channels 期间整体 404。管理端曾用 `POST /keys` 保存明文 Key，并用优先级最高的可用 Key 做渠道测试与调试 chat。这些行为已废止，原文保留在上一节「历史（已废止）：积分与平台 Key 池」以及 `docs/requirements/fixed-channels.md`。
 
-- `GET /logical-models`：逻辑模型列表；`PATCH /logical-models/:id`：仅接受 `name`（显示名；其余字段 400）；`POST` / `DELETE` 已下线（410）——逻辑模型由平台代码定义（`server/src/db/logicalModels.ts`，启动时幂等同步进库）
-- 模型创建/编辑新增入参：`logical_model_id`（生图必填）、`param_overrides`（只收窄校验）、`pricing`（生图必填且覆盖全部生效分辨率，S6，无用户渠道豁免）、`supports_chat`
-- Key 池管理（fixed-channels）：`POST /keys` 入参 `{ provider_id, name, key, priority? }`（缺省 = 该渠道 MAX+1，首个为 1）；`PATCH /keys/:id` 支持 `name/key(轮换)/priority(≥1 整数；exhausted 态拒绝)/status`（状态机 active↔disabled、exhausted→active=重新启用清 `exhausted_at`、exhausted→disabled 400；手动置 exhausted 400——耗尽仅服务端欠费切换写入）；Key 明文存储，响应回传完整 `key` 字段（后台可查看/复制）
-- Key 序列化字段：`{ id, provider_id, name, key, key_hint, priority, status('active'|'disabled'|'exhausted'), exhausted_at, last_checked_at, last_check_ok, created_at }`
-- `GET /providers`：keys 按 `priority ASC, id ASC` 排序；响应含 `first_key_hint`（首个可用 Key hint）与 `has_active_key`（无可用 Key 警示用），无 `primary_key_hint`
-- `POST /providers/:id/test` 与 `POST /chat`（调试）使用优先级最高的可用 Key
-- 旧 `GET /user-providers` 已删除（用户渠道下线）
-- 服务商 base_url 建/改均过 SSRF 校验
-
-### 退役端点（410）
+### 更早退役端点（410）
 
 `POST /api/toapis/create-task`、`GET /api/toapis/task-status/:id`、`POST /api/toapis/upload`、
-`POST|PATCH /api/tasks` —— 一个过渡版本后删除；`GET /api/toapis/health` 精简为目录状态摘要。
+`POST|PATCH /api/tasks` —— 一个过渡版本后删除。
 
 ---
 

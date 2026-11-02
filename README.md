@@ -2,7 +2,7 @@
 
 品牌域名：[example.com](https://example.com)。
 
-面向电商与内容创作场景的多渠道 AI 生图平台：模板生图、自由生图、AI 摄影、商品素材图、成套生图与提示词工坊一体化，内置积分计费、作品社区与管理后台。前端 Vue 3，后端 Express + SQLite，生图链路服务端编排、多渠道多 Key 轮换。
+面向电商与内容创作场景的 AI 生图平台：模板生图、自由生图、AI 摄影、商品素材图、成套生图与提示词工坊一体化，带作品社区与管理后台。前端 Vue 3，后端 Express + SQLite。生图由浏览器持有用户自己的 API Key 并直连上游；管理员只配置模型目录。
 
 ## 功能特性
 
@@ -12,9 +12,9 @@
 - **提示词体系**：提示词工坊、提示词库、模板库
 - **画布编辑**：生成结果画布化二次编辑
 - **作品社区**：作品广场、买家秀
-- **管理后台**：用户与积分、AI 渠道与模型定价、模板 / 主题 / 套系管理
-- **多渠道 AI 接入**：ToAPIs（异步任务式）、火山方舟 Seedream、任意 OpenAI 兼容渠道；渠道内 Key 池优先级轮换、耗尽自动故障转移
-- **积分计费**：按「模型 × 分辨率 × 张数」预扣、失败全额自动退还，定价存于数据库不硬编码
+- **管理后台**：用户、模型目录（渠道名称、Base URL、协议、上游模型名）、模板 / 主题 / 套系管理。平台不保存用户 API Key
+- **用户自带 Key**：Key 只在浏览器本地。目录渠道与自建渠道都可以直连 ToAPIs 或 OpenAI 兼容生图。服务器只保存没有密钥的渠道壳。跨域实测见 `docs/reference/byok-cors.md`
+- **不再预扣积分**：新任务不查余额、不写扣费流水。费用由用户自己的上游账户承担。旧的平台 Key 池与积分预扣已废止，说明见 `docs/requirements/byok.md`
 - **存储双模式**：默认「直接传」——图片存本机磁盘、参考图直传 AI 渠道（ToAPIs 官方上传接口 / OpenAI 兼容与火山走 base64），零云存储依赖；可在管理后台一键切换为阿里云 OSS（浏览器直传 bucket + 结果转存 Worker），不向前端暴露上游 URL
 
 ## 技术栈
@@ -72,7 +72,7 @@ scripts/         运维与校验脚本
 
 ## 文档
 
-主要文档位于 `docs/`：产品需求（`requirements/prd.md`）、UI 设计规范（`ui/ui-design-guidelines.md`）、API 参考（`reference/api-spec.md`）、数据库结构（`reference/database-schema.md`）、渠道与 Key 池设计（`requirements/fixed-channels.md`）等。
+主要文档位于 `docs/`：现行生图与 Key 模型（`requirements/byok.md`）、产品需求（`requirements/prd.md`）、UI 设计规范（`ui/ui-design-guidelines.md`）、API 参考（`reference/api-spec.md`）、数据库结构（`reference/database-schema.md`）。平台 Key 池与积分预扣（`requirements/fixed-channels.md`、`requirements/billing.md`）已标为历史。
 
 ## 许可
 

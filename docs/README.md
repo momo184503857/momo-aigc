@@ -27,7 +27,10 @@ docs/
 | 业务域 | 文件 |
 |------|------|
 | 产品总览 PRD | `requirements/prd.md` |
-| 积分与 Key 计费体系 | `requirements/billing.md` |
+| 用户自带 Key / 取消积分（现行） | `requirements/byok.md` |
+| 积分与 Key 计费体系（历史 / 已废止） | `requirements/billing.md` |
+| 固定渠道与 Key 池（历史 / 已废止） | `requirements/fixed-channels.md` |
+| 多渠道 AI 接入（历史 / 已废止） | `requirements/ai-provider.md` |
 | AI 买家秀 | `requirements/buyer-show.md` |
 | AI 画布 | `requirements/canvas.md` |
 | 成套生图与提示词专家（规划） | `requirements/suite-gen.md` |
@@ -54,6 +57,7 @@ docs/
 | 项目交接 | `reference/handoff.md` |
 | OSS 结果导入 Worker | `reference/oss-result-import-worker.md` |
 | OSS ↔ ToAPIs 交接 | `reference/oss-toapis-handoff.md` |
+| ToAPIs 浏览器直连 CORS | `reference/byok-cors.md` |
 
 ### 功能设计（`design/`）
 新功能的实施方案（数据库/API/前端设计、排期、风险），落地后将事实沉淀进 `reference/`。
@@ -61,6 +65,7 @@ docs/
 | 功能 | 文件 |
 |------|------|
 | 成套生图与提示词专家（规划） | `design/suite-gen-tech.md` |
+| 固定渠道与 Key 池技术方案（历史 / 已废止） | `design/fixed-channels-tech.md` |
 
 ### 待办
 | 文件 | 说明 |
