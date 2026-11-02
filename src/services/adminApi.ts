@@ -15,9 +15,6 @@ export const adminApi = {
   updateUserStatus(userId: number, status: string) {
     return http.patch(`/admin/users/${userId}/status`, { status })
   },
-  adjustPoints(userId: number, amount: number, note?: string) {
-    return http.post(`/admin/users/${userId}/points`, { amount, note })
-  },
 
   // Tasks
   listTasks(params?: { page?: number; pageSize?: number; status?: string; user_id?: number; start_date?: string; end_date?: string }) {

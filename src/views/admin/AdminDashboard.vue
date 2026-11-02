@@ -104,7 +104,7 @@ const statusMap: Record<string, string> = {
 }
 
 const reasonLabel: Record<string, string> = {
-  generation: '生成消耗', admin_recharge: '管理员充值', admin_deduct: '管理员扣减', refund: '失败退款',
+  generation: '历史生成', admin_recharge: '历史充值', admin_deduct: '历史扣减', refund: '历史退款',
 }
 
 // reka SelectItem 不接受空字符串 value，用哨兵值表示「全部」（替代原 clearable）
@@ -257,11 +257,11 @@ interface StatColumn {
 const statColumns: StatColumn[] = [
   { key: 'username', label: '用户名', sortable: true },
   { label: '状态', cls: 'w-[80px]' },
-  { key: 'points', label: '积分', cls: 'w-[170px]', sortable: true },
+  { key: 'points', label: '历史余额', cls: 'w-[170px]', sortable: true },
   { key: 'submitted_count', label: '提交', cls: 'w-[80px]', sortable: true },
   { key: 'completed_count', label: '成功', cls: 'w-[80px]', sortable: true },
   { key: 'failed_count', label: '失败', cls: 'w-[80px]', sortable: true },
-  { key: 'total_cost', label: '积分消耗', cls: 'w-[170px]', sortable: true },
+  { key: 'total_cost', label: '历史消耗', cls: 'w-[170px]', sortable: true },
   { key: 'last_submitted_at', label: '最近提交', cls: 'w-[140px]', sortable: true },
   { key: 'last_completed_at', label: '最近完成', cls: 'w-[140px]', sortable: true },
 ]
@@ -291,7 +291,7 @@ const statsGranularity = ref<'day' | 'week' | 'month'>('day')
 
 const trendTitle = computed(() => {
   const period = statsGranularity.value === 'month' ? '每月' : statsGranularity.value === 'week' ? '每周' : '每日'
-  return statsMetric.value === 'cost' ? `${period}消耗金额` : `${period}生成趋势`
+  return statsMetric.value === 'cost' ? `${period}历史积分` : `${period}生成趋势`
 })
 
 const trendOption = computed(() => {
@@ -403,8 +403,8 @@ const pieOption = computed(() => ({
   }],
 }))
 
-const barTitle = computed(() => statsMetric.value === 'cost' ? '用户消耗金额' : '用户生成统计')
-const barHint = computed(() => statsMetric.value === 'cost' ? '按消耗从高到低' : '成功 / 失败 堆叠')
+const barTitle = computed(() => statsMetric.value === 'cost' ? '用户历史积分' : '用户生成统计')
+const barHint = computed(() => statsMetric.value === 'cost' ? '按历史消耗从高到低，只读' : '成功 / 失败 堆叠')
 
 const barOption = computed(() => {
   const grid = { left: '3%', right: '4%', bottom: '40px', top: '10px', containLabel: true }
@@ -547,7 +547,6 @@ function rate(n: number): string {
 }
 
 const kpiCredits = computed(() => formatCredits(summary.value.total_points_consumed, { creditDigits: 2 }))
-const kpiBalance = computed(() => formatCredits(summary.value.total_balance, { creditDigits: 2 }))
 
 interface KpiTile {
   key: string
@@ -575,8 +574,8 @@ const kpiTiles = computed<KpiTile[]>(() => [
     interactive: true, hint: '在任务流水中筛出失败记录',
   },
   {
-    key: 'cost', label: '积分消耗', value: kpiCredits.value,
-    sub: `账户余额 ${kpiBalance.value}`,
+    key: 'cost', label: '历史积分', value: kpiCredits.value,
+    sub: '只读归档，不能再发放',
   },
 ])
 
@@ -609,7 +608,7 @@ onMounted(async () => {
 <template>
   <PageLayout
     title="生图日志"
-    subtitle="逐条留痕用于排查个案，统计口径用于读经营趋势；顶部指标带在两个视图之间常驻。"
+    subtitle="任务流水与历史积分都是只读归档。积分已停用，不能在这里充值或扣减。"
     content-padding="0"
     :show-footer="showLogPagination"
   >
@@ -621,7 +620,7 @@ onMounted(async () => {
         :model-value="activeTab"
         @update:model-value="(v) => { if (v) switchView(String(v) as 'activity' | 'stats') }"
       >
-        <ToggleGroupItem value="activity">任务与积分</ToggleGroupItem>
+        <ToggleGroupItem value="activity">任务与历史流水</ToggleGroupItem>
         <ToggleGroupItem value="stats">生成统计</ToggleGroupItem>
       </ToggleGroup>
     </template>
@@ -694,7 +693,7 @@ onMounted(async () => {
           <SelectContent>
             <SelectItem :value="ALL">全部类型</SelectItem>
             <SelectItem value="task">生成</SelectItem>
-            <SelectItem value="txn">充值/扣减</SelectItem>
+            <SelectItem value="txn">历史充值/扣减</SelectItem>
           </SelectContent>
         </Select>
         <Select
@@ -738,7 +737,7 @@ onMounted(async () => {
           @update:model-value="(v) => { if (v) statsMetric = String(v) as 'count' | 'cost' }"
         >
           <ToggleGroupItem value="count">次数</ToggleGroupItem>
-          <ToggleGroupItem value="cost">金额</ToggleGroupItem>
+          <ToggleGroupItem value="cost">历史积分</ToggleGroupItem>
         </ToggleGroup>
         <span class="text-muted-foreground ml-1 text-xs">周期</span>
         <ToggleGroup
@@ -786,6 +785,7 @@ onMounted(async () => {
 
     <!-- 流水视图给满高（表格成为唯一滚动区），统计视图保持自然高度（随主体滚动） -->
     <div class="flex flex-col bg-card" :class="isLog ? 'h-full min-h-0' : 'min-h-full'">
+      <p role="status" class="border-b px-4 py-2 text-sm">积分已停用。下方余额和消耗都是历史归档，不能再发放。</p>
       <!-- ═══ 常驻指标带（吸顶）═══ -->
       <section class="kpi-band" :aria-label="`统计概览 ${statsScope}`">
         <component
@@ -830,7 +830,7 @@ onMounted(async () => {
               <TableHead class="w-[110px]">用户</TableHead>
               <TableHead class="w-[150px]">模型</TableHead>
               <TableHead class="w-[92px]">状态</TableHead>
-              <TableHead class="w-[130px]">积分变动</TableHead>
+              <TableHead class="w-[130px]">历史积分</TableHead>
               <TableHead class="w-[150px]">时间</TableHead>
               <TableHead class="w-[104px] text-right">操作</TableHead>
             </TableRow>
@@ -895,7 +895,7 @@ onMounted(async () => {
                     v-if="row.balance_after != null"
                     class="text-muted-foreground mt-1 text-xs tabular-nums"
                   >
-                    余 {{ formatCredits(row.balance_after, { creditDigits: 2 }) }}
+                    当时余额 {{ formatCredits(row.balance_after, { creditDigits: 2 }) }}
                   </div>
                 </TableCell>
                 <TableCell class="tabular-nums">
@@ -1008,7 +1008,7 @@ onMounted(async () => {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <span class="tabular-nums" :class="row.points <= 0 ? 'text-destructive' : ''">{{ formatCredits(row.points, { creditDigits: 2 }) }}</span>
+                      <span class="tabular-nums">{{ formatCredits(row.points, { creditDigits: 2 }) }}</span>
                     </TableCell>
                     <TableCell class="tabular-nums">{{ row.submitted_count }}</TableCell>
                     <TableCell class="tabular-nums">{{ row.completed_count }}</TableCell>
@@ -1047,7 +1047,7 @@ onMounted(async () => {
       >
         <SheetHeader class="border-b px-5 py-4 text-left">
           <SheetTitle class="flex items-center gap-2">
-            {{ detailRow?.type === 'task' ? '生成任务记录' : '积分收支记录' }}
+            {{ detailRow?.type === 'task' ? '生成任务记录' : '历史积分流水' }}
             <Badge
               v-if="detailRow"
               :variant="detailRow.type === 'task' ? 'default' : detailRow.amount >= 0 ? 'success' : 'destructive'"
@@ -1080,7 +1080,7 @@ onMounted(async () => {
             <dd>{{ detailRow.type === 'task' ? (detailRow.provider_code || '—') : '—' }}</dd>
             <dt>渠道任务号</dt>
             <dd class="break-all font-mono text-xs">{{ detailRow.toapis_task_id || '—' }}</dd>
-            <dt>积分变动</dt>
+            <dt>历史积分变动</dt>
             <dd>
               <span
                 class="font-semibold tabular-nums"
@@ -1089,7 +1089,7 @@ onMounted(async () => {
                 {{ detailRow.amount >= 0 ? '+' : '' }}{{ formatCredits(detailRow.amount, { creditDigits: 2 }) }}
               </span>
             </dd>
-            <dt>变动后余额</dt>
+            <dt>当时余额</dt>
             <dd class="tabular-nums">
               {{ detailRow.balance_after == null ? '—' : formatCredits(detailRow.balance_after, { creditDigits: 2 }) }}
             </dd>

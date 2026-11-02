@@ -16,7 +16,6 @@ import {
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const { success, warning, error, confirmDanger } = useUiFeedback()
 import { adminApi } from '@/services/adminApi'
-import { formatCredits } from '@/types/adapter'
 import { toBJMinute } from '@/utils/datetime'
 import { BasicPage } from '@/components/global-layout'
 import { DataTableColumnHeader, DataTableLoading, DataTablePagination, DataTableToolbar } from '@/components/data-table'
@@ -49,7 +48,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/design-system/primitives/dropdown-menu'
 import { RadioGroup, RadioGroupItem } from '@/components/design-system/primitives/radio-group'
-import { ToggleGroup, ToggleGroupItem } from '@/components/design-system/primitives/toggle-group'
 import {
   Table,
   TableBody,
@@ -73,7 +71,6 @@ interface UserItem {
   nickname: string | null
   role: string
   status: string
-  points: number
   submitted_count: number
   completed_count: number
   failed_count: number
@@ -81,8 +78,6 @@ interface UserItem {
   last_login_at: string | null
   created_at: string
   admin_note: string | null
-  total_spent?: number
-  total_recharged?: number
 }
 
 const users = ref<UserItem[]>([])
@@ -93,7 +88,7 @@ const statusFilter = ref('active')
 const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
-// 后端排序状态（积分/累计消耗/累计充值/最近登录）；初始不排序，沿用后端默认顺序
+// 后端排序状态（最近登录）；初始不排序，沿用后端默认顺序
 const sortField = ref<string>('')
 const sortOrder = ref<'asc' | 'desc'>('asc')
 
@@ -128,21 +123,6 @@ const editStatus = ref('')
 const editRole = ref('')
 const editNote = ref('')
 const editLoading = ref(false)
-
-// Points dialog
-const pointsVisible = ref(false)
-const pointsUserId = ref(0)
-const pointsUsername = ref('')
-const pointsMode = ref<'recharge' | 'deduct'>('recharge')
-const pointsAmount = ref<string | number>('')
-const pointsNote = ref('')
-const pointsLoading = ref(false)
-
-// 解析后的积分数值（无效或为空时返回 0）
-const pointsValue = computed(() => {
-  const n = Number(pointsAmount.value)
-  return Number.isFinite(n) && n > 0 ? n : 0
-})
 
 async function loadUsers() {
   loading.value = true
@@ -258,68 +238,6 @@ async function handleEdit() {
   }
 }
 
-function openPoints(user: UserItem) {
-  pointsUserId.value = user.id
-  pointsUsername.value = user.username
-  pointsMode.value = 'recharge'
-  pointsAmount.value = ''
-  pointsNote.value = ''
-  pointsVisible.value = true
-}
-
-// 校验输入：正数，最多 2 位小数
-function validatePointsInput(): number | null {
-  const raw = String(pointsAmount.value).trim()
-  if (!raw) {
-    warning('请输入积分数量')
-    return null
-  }
-  const n = parseFloat(raw)
-  if (!Number.isFinite(n) || n <= 0) {
-    warning('积分数量必须为正数')
-    return null
-  }
-  // 最多 2 位小数
-  if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
-    warning('积分数量最多保留 2 位小数')
-    return null
-  }
-  return n
-}
-
-async function handleAdjustPoints() {
-  const amount = validatePointsInput()
-  if (amount === null) return
-
-  const signedAmount = pointsMode.value === 'deduct' ? -amount : amount
-  const actionLabel = pointsMode.value === 'deduct' ? '扣减' : '充值'
-
-  // 扣减二次确认
-  if (pointsMode.value === 'deduct') {
-    try {
-      await confirmDanger({
-        title: '确认扣减积分',
-        message: `确定从用户 "${pointsUsername.value}" 扣减 ${amount} 积分吗？`,
-        confirmText: '确认扣减',
-      })
-    } catch {
-      return // 取消
-    }
-  }
-
-  pointsLoading.value = true
-  try {
-    await adminApi.adjustPoints(pointsUserId.value, signedAmount, pointsNote.value)
-    success(`${actionLabel}成功`)
-    pointsVisible.value = false
-    await loadUsers()
-  } catch (e: any) {
-    error(e.response?.data?.error || '操作失败')
-  } finally {
-    pointsLoading.value = false
-  }
-}
-
 /** 状态Chip：沿用 reference 的浅色调 outline Badge，而非整块红/绿实底 */
 const statusChip: Record<string, string> = {
   active: 'border-teal-200 bg-teal-100/30 text-teal-900',
@@ -332,7 +250,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <BasicPage title="用户管理" description="账户、积分与产出汇总，全部走后端分页与排序。" sticky>
+  <BasicPage title="用户管理" description="账户状态与产出汇总。积分已停用，这里不能充值或扣减。" sticky>
     <template #actions>
       <Button  variant="outline" :disabled="loading" @click="loadUsers">
         <RefreshCw :class="loading ? 'animate-spin' : ''" />
@@ -376,39 +294,6 @@ onMounted(() => {
               <TableHead class="min-w-[180px]">邮箱</TableHead>
               <TableHead class="w-[92px]">状态</TableHead>
               <TableHead class="min-w-[150px]">备注</TableHead>
-              <TableHead class="w-[120px]">
-                <DataTableColumnHeader
-                  label="积分"
-                  sort-key="points"
-                  :active-key="sortField"
-                  :active-order="sortOrder"
-                  align="end"
-                  class="w-full justify-end"
-                  @sort="applySort('points', $event)"
-                />
-              </TableHead>
-              <TableHead class="w-[120px]">
-                <DataTableColumnHeader
-                  label="累计消耗"
-                  sort-key="total_spent"
-                  :active-key="sortField"
-                  :active-order="sortOrder"
-                  align="end"
-                  class="w-full justify-end"
-                  @sort="applySort('total_spent', $event)"
-                />
-              </TableHead>
-              <TableHead class="w-[120px]">
-                <DataTableColumnHeader
-                  label="累计充值"
-                  sort-key="total_recharged"
-                  :active-key="sortField"
-                  :active-order="sortOrder"
-                  align="end"
-                  class="w-full justify-end"
-                  @sort="applySort('total_recharged', $event)"
-                />
-              </TableHead>
               <TableHead class="w-[120px]" title="提交 / 成功 / 失败">产出</TableHead>
               <TableHead class="w-[150px]">
                 <DataTableColumnHeader
@@ -449,15 +334,6 @@ onMounted(() => {
                 <TableCell class="max-w-[200px]">
                   <span v-if="row.admin_note" class="block truncate text-sm" :title="row.admin_note">{{ row.admin_note }}</span>
                   <span v-else class="text-muted-foreground/60">—</span>
-                </TableCell>
-                <TableCell class="text-right tabular-nums" :class="row.points <= 0 ? 'text-destructive' : ''">
-                  {{ formatCredits(row.points, { creditDigits: 2 }) }}
-                </TableCell>
-                <TableCell class="text-right tabular-nums">
-                  <span class="text-destructive">-{{ formatCredits(Math.abs(row.total_spent || 0), { creditDigits: 2 }) }}</span>
-                </TableCell>
-                <TableCell class="text-right tabular-nums">
-                  <span class="text-success">+{{ formatCredits(row.total_recharged || 0, { creditDigits: 2 }) }}</span>
                 </TableCell>
                 <TableCell class="tabular-nums">
                   <span>{{ row.submitted_count }}</span>
@@ -503,7 +379,7 @@ onMounted(() => {
             </template>
 
             <TableRow v-else>
-              <TableCell colspan="10" class="h-24 text-center">
+              <TableCell colspan="7" class="h-24 text-center">
                 <Empty>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
@@ -619,7 +495,7 @@ onMounted(() => {
               v-model="editNote"
               :rows="3"
               maxlength="500"
-              placeholder="仅管理员可见，可记录用户情况（如充值意向、特殊说明等）"
+              placeholder="仅管理员可见，可记录用户情况"
             />
             <p class="text-muted-foreground text-right text-xs">{{ editNote.length }}/500</p>
           </div>
@@ -629,56 +505,6 @@ onMounted(() => {
           <Button :disabled="editLoading" @click="handleEdit">
             <LoaderCircle v-if="editLoading" class="animate-spin" />
             保存
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <!-- Points Adjustment Dialog -->
-    <Dialog :open="pointsVisible" @update:open="(v: boolean) => (pointsVisible = v)">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{{ `调整积分 - ${pointsUsername}` }}</DialogTitle>
-          <DialogDescription>扣减需要二次确认，备注会写入积分流水。</DialogDescription>
-        </DialogHeader>
-        <div class="space-y-8">
-          <div class="grid gap-2">
-            <Label>操作类型</Label>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              :model-value="pointsMode"
-              @update:model-value="(v) => { if (v) pointsMode = String(v) as 'recharge' | 'deduct' }"
-            >
-              <ToggleGroupItem value="recharge">充值</ToggleGroupItem>
-              <ToggleGroupItem value="deduct">扣减</ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-          <div class="grid gap-2">
-            <Label for="points-amount">积分数量</Label>
-            <Input
-              id="points-amount"
-              v-model="pointsAmount"
-              placeholder="输入积分数量"
-              type="number"
-              :step="1"
-              min="0"
-            />
-          </div>
-          <div class="grid gap-2">
-            <Label for="points-note">备注</Label>
-            <Input id="points-note" v-model="pointsNote" placeholder="可选：调整理由" />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" @click="pointsVisible = false">取消</Button>
-          <Button
-            :variant="pointsMode === 'deduct' ? 'destructive' : 'default'"
-            :disabled="pointsLoading || pointsValue <= 0"
-            @click="handleAdjustPoints"
-          >
-            <LoaderCircle v-if="pointsLoading" class="animate-spin" />
-            {{ pointsMode === 'deduct' ? '确认扣减' : '确认充值' }}
           </Button>
         </DialogFooter>
       </DialogContent>

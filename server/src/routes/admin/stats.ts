@@ -4,6 +4,7 @@ import { authMiddleware, AuthRequest } from '../../middleware/auth.js'
 import { adminMiddleware } from '../../middleware/admin.js'
 import { bjDay, bjWeek, bjMonth, bjDateRangeClause } from '../../utils/datetime.js'
 
+import { withPointsArchive } from '../../utils/pointsArchive.js'
 import { adminConsumptionRouter } from './consumption.js'
 
 export const adminStatsRouter = Router()
@@ -43,7 +44,7 @@ adminStatsRouter.get('/users', (req: AuthRequest, res) => {
     ORDER BY submitted_count DESC
   `).all(...params)
 
-  res.json({ success: true, data: stats })
+  res.json(withPointsArchive({ success: true, data: stats }))
 })
 
 // Daily/period stats（支持 day/week/month 分桶）
@@ -81,7 +82,7 @@ adminStatsRouter.get('/daily', (req: AuthRequest, res) => {
     ORDER BY date ASC
   `).all(...params)
 
-  res.json({ success: true, data: rows })
+  res.json(withPointsArchive({ success: true, data: rows }))
 })
 
 // Trends (last 30 days)
@@ -110,7 +111,7 @@ adminStatsRouter.get('/trends', (req: AuthRequest, res) => {
     ORDER BY date ASC
   `).all(...params)
 
-  res.json({ success: true, data: rows })
+  res.json(withPointsArchive({ success: true, data: rows }))
 })
 
 // Summary
@@ -144,11 +145,11 @@ adminStatsRouter.get('/summary', (req: AuthRequest, res) => {
     SELECT COALESCE(SUM(points), 0) AS total_balance FROM users
   `).get() as any
 
-  res.json({
+  res.json(withPointsArchive({
     success: true,
     data: {
       ...summary,
       total_balance: balances.total_balance,
     },
-  })
+  }))
 })

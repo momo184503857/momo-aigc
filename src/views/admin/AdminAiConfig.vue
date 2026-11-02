@@ -1,38 +1,31 @@
 <script setup lang="ts">
-import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import ModelFieldHelp from './ModelFieldHelp.vue'
 import ImageModelOrderDialog from './ImageModelOrderDialog.vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
-import { DsFileInput } from '@/components/design-system'
 /**
- * AdminAiConfig - 管理后台「配置」页：AI 服务商 / 模型 / Key 池管理。
+ * AdminAiConfig - 管理后台「配置」页：渠道目录与模型清单。
  *
- * 关系：服务商 1─N 模型、服务商 1─N Key（Key 池：正整数优先级小者优先，同优先级按录入先后）。
- * Key 状态：active/disabled 管理员启停；exhausted 由服务端欠费切换自动标记（红色「已耗尽」），
- * 充值后管理员「重新启用」恢复参与轮换。
+ * 只维护展示名、推荐 Base URL、协议和模型清单。平台不再保存 API Key，
+ * 也不在这里测试连通或调试调用。用户 Key 只在浏览器本地。
  * 模型能力：识图（图片输入）/ 生图（图片输出，生图模型必定支持识图）。
- * 实际调用由后端 providers/ 适配器层完成，本页仅做配置与调试。
  */
 defineOptions({ name: 'AdminAiConfig' })
 import { ref, computed, onMounted } from 'vue'
 import { useUiFeedback } from '@/composables/useUiFeedback'
-import { useClipboard } from '@/composables/useClipboard'
 import { DsScrollPage as PageLayout } from '@/components/design-system'
 import {
   aiConfigApi,
   type ProviderRow,
   type ModelRow,
-  type ProviderKeyRow,
   type AdapterInfo,
   type LogicalModelRow,
   type LogicalModelRouteRow,
 } from '@/services/aiConfigApi'
-import { Plus, RefreshCw, Pencil, Trash2, Key, Unplug, Upload, MessageCircle, Copy, CircleHelp, ArrowUp, ArrowDown, LoaderCircle, CircleCheck, CircleX, X, GripVertical, ChevronDown, Eye, EyeOff } from '@lucide/vue'
+import { Plus, RefreshCw, Pencil, Trash2, CircleHelp, ArrowUp, ArrowDown, LoaderCircle, CircleCheck, CircleX, X, GripVertical, ChevronDown } from '@lucide/vue'
 import { Alert, AlertDescription } from '@/components/design-system/primitives/alert'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Button } from '@/components/design-system/primitives/button'
 import { Checkbox } from '@/components/design-system/primitives/checkbox'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/design-system/primitives/collapsible'
 import {
   Dialog,
   DialogContent,
@@ -65,11 +58,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/design-system/primitives/tabs'
 import { Textarea } from '@/components/design-system/primitives/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/design-system/primitives/toggle-group'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/design-system/primitives/tooltip'
 import { UiEmptyState, UiNumberInput } from '@/components/design-system'
 
 const { success, warning, error, confirmDanger } = useUiFeedback()
-const { copy } = useClipboard()
 
 // ── 服务商列表 ──
 const providers = ref<ProviderRow[]>([])
@@ -79,11 +70,6 @@ const selectedId = ref<number | null>(null)
 const selected = computed(() => providers.value.find((p) => p.id === selectedId.value) ?? null)
 /** 顶层页签：providers（服务商与模型）/ logical（逻辑模型） */
 const activeTab = ref('logical')
-/** 服务商详情内层页签：models / keys / debug */
-const detailTab = ref('models')
-
-// 测试连接状态
-const testingProvider = ref(false)
 
 async function loadAll() {
   loading.value = true
@@ -144,7 +130,7 @@ async function submitProvider() {
         name: f.name.trim(), display_name: f.display_name.trim(), code: f.code.trim(), base_url: f.base_url.trim(), adapter: f.adapter, remark: f.remark,
       })
       selectedId.value = res.data.data.id
-      success('服务商已创建，请继续添加 Key 与模型')
+      success('服务商已创建，请继续添加模型')
     }
     providerDialog.value = false
     await loadAll()
@@ -157,7 +143,7 @@ async function submitProvider() {
 
 async function deleteProvider(row: ProviderRow) {
   try {
-    await confirmDanger({ message: `确定删除服务商「${row.name}」吗？其下 ${row.models.length} 个模型、${row.keys.length} 把 Key 将一并删除。` })
+    await confirmDanger({ message: `确定删除服务商「${row.name}」吗？其下 ${row.models.length} 个模型将一并删除。` })
   } catch { return }
   try {
     await aiConfigApi.deleteProvider(row.id)
@@ -165,21 +151,6 @@ async function deleteProvider(row: ProviderRow) {
     await loadAll()
   } catch (e) {
     error(e, '删除失败')
-  }
-}
-
-async function testProvider(row: ProviderRow) {
-  testingProvider.value = true
-  try {
-    const res = await aiConfigApi.testProvider(row.id)
-    const d = res.data.data
-    if (d.ok) success(`「${row.name}」${d.message}`)
-    else error(`「${row.name}」连接失败：${d.message}`)
-    await loadAll()
-  } catch (e) {
-    error(e, '测试失败')
-  } finally {
-    testingProvider.value = false
   }
 }
 
@@ -362,200 +333,6 @@ async function deleteModel(row: ModelRow) {
   }
 }
 
-// ── Key 弹窗 ──
-const keyDialog = ref(false)
-const keyEditing = ref<ProviderKeyRow | null>(null)
-const keyForm = ref({ name: '', key: '', priority: null as number | null })
-const keySubmitting = ref(false)
-// 纯 UI：密码可见性切换（原 EP 输入框 show-password）
-const showKeyInput = ref(false)
-
-function openKeyCreate() {
-  if (!selected.value) return
-  keyEditing.value = null
-  // 新 Key 默认优先级 = 当前最大 + 1（首个为 1），默认排到最后；后端缺省同样处理
-  const maxPriority = selected.value.keys.reduce((m, k) => Math.max(m, k.priority), 0)
-  keyForm.value = { name: '', key: '', priority: maxPriority + 1 }
-  keyDialog.value = true
-}
-
-function openKeyEdit(row: ProviderKeyRow) {
-  keyEditing.value = row
-  keyForm.value = { name: row.name, key: '', priority: row.priority }
-  keyDialog.value = true
-}
-
-async function submitKey() {
-  const f = keyForm.value
-  if (keyEditing.value) {
-    if (!f.name.trim()) { warning('请填写 Key 名称'); return }
-    const payload: { name: string; key?: string; priority?: number } = { name: f.name.trim() }
-    if (f.key.trim()) payload.key = f.key.trim()
-    // 耗尽态 Key 不允许改优先级（S4：仅重新启用或删除）
-    if (keyEditing.value.status !== 'exhausted' && f.priority !== null && Number.isInteger(f.priority) && f.priority >= 1) {
-      payload.priority = f.priority
-    }
-    keySubmitting.value = true
-    try {
-      await aiConfigApi.updateKey(keyEditing.value.id, payload)
-      success('Key 已更新')
-      keyDialog.value = false
-      await loadAll()
-    } catch (e) {
-      error(e, '保存失败')
-    } finally {
-      keySubmitting.value = false
-    }
-    return
-  }
-  if (!f.key.trim()) { warning('请输入 API Key'); return }
-  keySubmitting.value = true
-  try {
-    await aiConfigApi.createKey({
-      provider_id: selected.value!.id,
-      name: f.name.trim(),
-      key: f.key.trim(),
-      priority: f.priority !== null && Number.isInteger(f.priority) && f.priority >= 1 ? f.priority : undefined,
-    })
-    success('Key 已添加')
-    keyDialog.value = false
-    await loadAll()
-  } catch (e) {
-    error(e, '保存失败')
-  } finally {
-    keySubmitting.value = false
-  }
-}
-
-async function toggleKeyStatus(row: ProviderKeyRow, active: boolean) {
-  try {
-    await aiConfigApi.updateKey(row.id, { status: active ? 'active' : 'disabled' })
-    success(active ? '已启用' : '已停用')
-    await loadAll()
-  } catch (e) {
-    error(e, '状态更新失败')
-  }
-}
-
-/** 重新启用已耗尽的 Key（F4：清空耗尽标记，恢复参与轮换） */
-async function reactivateKey(row: ProviderKeyRow) {
-  try {
-    await confirmDanger({
-      title: '重新启用 Key',
-      message: `确定重新启用「${row.name}」吗？确认上游已充值——启用后该 Key 将立即按优先级重新参与调用轮换。`,
-      confirmText: '重新启用',
-      cancelText: '取消',
-    })
-  } catch { return }
-  try {
-    await aiConfigApi.updateKey(row.id, { status: 'active' })
-    success(`「${row.name}」已重新启用，恢复参与轮换`)
-    await loadAll()
-  } catch (e) {
-    error(e, '重新启用失败')
-  }
-}
-
-async function deleteKey(row: ProviderKeyRow) {
-  try {
-    await confirmDanger({ message: `确定删除 Key「${row.name}」吗？` })
-  } catch { return }
-  try {
-    await aiConfigApi.deleteKey(row.id)
-    success('已删除')
-    await loadAll()
-  } catch (e) {
-    error(e, '删除失败')
-  }
-}
-
-// ── Key 测试 ──
-const testingKeyId = ref<number | null>(null)
-
-async function testKey(row: ProviderKeyRow) {
-  testingKeyId.value = row.id
-  try {
-    const res = await aiConfigApi.testKey(row.id)
-    const d = res.data.data
-    if (d.ok) success(`「${row.name}」${d.message}`)
-    else error(`「${row.name}」测试失败：${d.message}`)
-    await loadAll()
-  } catch (e) {
-    error(e, '测试失败')
-  } finally {
-    testingKeyId.value = null
-  }
-}
-
-// ── 调试调用（对话/识图）──
-const debugModel = ref('')
-const debugPrompt = ref('识别图片内容')
-const debugImage = ref<{ name: string; mimeType: string; base64: string; dataUrl: string } | null>(null)
-const debugCalling = ref(false)
-const debugResult = ref<{ text: string; reasoning: string | null; usage: any; latencyMs: number } | null>(null)
-const debugError = ref('')
-
-const activeModels = computed(() => selected.value?.models.filter((m) => m.status === 'active') ?? [])
-const debugModelRow = computed(() => activeModels.value.find((m) => m.model_id === debugModel.value) ?? null)
-
-/** 按文件头魔数识别真实图片类型（扩展名可能是假的，严格的服务商会校验 MIME） */
-async function sniffImageMime(file: File): Promise<string> {
-  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer())
-  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg'
-  if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) return 'image/png'
-  if (head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46) return 'image/gif'
-  if (head[8] === 0x57 && head[9] === 0x45 && head[10] === 0x42 && head[11] === 0x50) return 'image/webp'
-  return file.type || 'image/png'
-}
-
-async function onDebugImageChange(uploadFile: any) {
-  const file: File = uploadFile.raw
-  if (!file) return
-  const mimeType = await sniffImageMime(file)
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = reject
-    reader.readAsDataURL(file)
-  })
-  debugImage.value = { name: file.name, mimeType, base64: dataUrl.split(',')[1] ?? '', dataUrl }
-}
-
-/** 原生 file input 适配：包装成 onDebugImageChange 期望的 { raw } 结构 */
-const debugFileInput = ref<InstanceType<typeof DsFileInput> | null>(null)
-function onDebugFileInput(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (file) onDebugImageChange({ raw: file })
-  input.value = ''
-}
-
-async function runDebug() {
-  if (!selected.value) return
-  if (!debugModel.value) { warning('请选择模型'); return }
-  if (debugImage.value && !debugModelRow.value?.supports_vision) {
-    warning(`模型「${debugModel.value}」不支持识图，请先移除图片`)
-    return
-  }
-  if (!debugPrompt.value.trim() && !debugImage.value) { warning('提示词与图片不能同时为空'); return }
-  debugCalling.value = true
-  debugResult.value = null
-  debugError.value = ''
-  try {
-    const res = await aiConfigApi.chat({
-      provider_id: selected.value.id,
-      model: debugModel.value,
-      prompt: debugPrompt.value.trim(),
-      image: debugImage.value ? { mimeType: debugImage.value.mimeType, base64: debugImage.value.base64 } : undefined,
-    })
-    debugResult.value = res.data.data
-  } catch (e: any) {
-    debugError.value = e.response?.data?.error || e.message || '调用失败'
-  } finally {
-    debugCalling.value = false
-  }
-}
-
 // ── 默认识图模型（业务侧 AI 识别出口，如成套生图的服装识别） ──
 const defaultVisionValue = ref('')
 const defaultVisionSaving = ref(false)
@@ -616,8 +393,6 @@ async function modelOrderSaved() {
 const renamingId = ref<number | null>(null)
 const renamingValue = ref('')
 const deletingLogicalId = ref<number | null>(null)
-const savedSalePricing = new Map<number, string>()
-const salePricingSaves = new Map<number, Promise<void>>()
 
 async function deleteLogicalModel(row: LogicalModelRow) {
   if (deletingLogicalId.value !== null) return
@@ -645,7 +420,6 @@ async function loadAllLogicalModels() {
   try {
     const res = await aiConfigApi.listLogicalModels()
     allLogicalModels.value = (res.data.data || []).map((row) => ({ ...row, salePricing: row.salePricing ?? {} }))
-    for (const row of allLogicalModels.value) savedSalePricing.set(row.id, JSON.stringify(row.salePricing))
     logicalModels.value = allLogicalModels.value.filter((l) => l.kind === 'image' && l.status === 'active')
   } catch { /* ignore */ }
 }
@@ -669,40 +443,13 @@ async function commitRename(row: LogicalModelRow) {
   }
 }
 
-/** 纯 UI：售卖价写回（salePricing 类型可空，模板内不做可选链写回；清空 = 删除该分辨率，与 v-model 置 undefined 等价） */
-function setSalePrice(row: LogicalModelRow, resolution: string, value: number | undefined) {
-  if (!row.salePricing) row.salePricing = {}
-  if (value === undefined) delete row.salePricing[resolution]
-  else row.salePricing[resolution] = value
-}
-
-async function saveSalePricing(row: LogicalModelRow) {
-  const pending = salePricingSaves.get(row.id)
-  if (pending) {
-    await pending
-    return saveSalePricing(row)
-  }
+function catalogSaleSummary(row: LogicalModelRow): string {
   const resolutions = row.defaultParams.resolutions ?? []
-  const pricing = Object.fromEntries(resolutions.map((resolution) => [resolution, row.salePricing?.[resolution]]))
-  const previous = JSON.parse(savedSalePricing.get(row.id) ?? '{}')
-  if (resolutions.every((resolution) => pricing[resolution] === previous[resolution])) return
-  const missing = resolutions.filter((resolution) => typeof pricing[resolution] !== 'number' || !Number.isFinite(pricing[resolution]) || pricing[resolution]! < 0)
-  if (missing.length > 0) {
-    warning(`售卖价未覆盖分辨率：${missing.join(' / ')}`)
-    return
-  }
-  const snapshot = JSON.stringify(pricing)
-  const save = (async () => {
-    try {
-      await aiConfigApi.updateLogicalModel(row.id, { sale_pricing: pricing as Record<string, number> })
-      savedSalePricing.set(row.id, snapshot)
-      success('统一售卖价已更新')
-    } catch (e) {
-      error(e, '售卖价保存失败')
-    }
-  })()
-  salePricingSaves.set(row.id, save)
-  try { await save } finally { salePricingSaves.delete(row.id) }
+  if (!resolutions.length) return '无分辨率目录'
+  return resolutions.map((resolution) => {
+    const price = row.salePricing?.[resolution]
+    return typeof price === 'number' ? `${resolution} ${fmtCost(price)}` : `${resolution} 未登记`
+  }).join(' · ')
 }
 
 function logicalCapabilitySummary(row: LogicalModelRow): string {
@@ -714,25 +461,6 @@ function logicalCapabilitySummary(row: LogicalModelRow): string {
   if (ratioCount) parts.push(`${ratioCount} 种宽高比`)
   if (p.maxReferenceImages !== undefined) parts.push(`参考图≤${p.maxReferenceImages}`)
   return parts.join(' · ') || '—'
-}
-
-/** 某逻辑模型在某分辨率下的各渠道成本价（复用已加载的 providers 数据，按成本升序） */
-function costEntries(logicalId: number, resolution: string) {
-  const entries: { channel: string; model: string; price: number; disabled: boolean }[] = []
-  for (const p of providers.value) {
-    for (const m of p.models) {
-      if (m.logical_model_id !== logicalId) continue
-      const price = m.cost_pricing?.[resolution]
-      if (typeof price !== 'number') continue
-      entries.push({
-        channel: p.name,
-        model: m.display_name || m.model_id,
-        price,
-        disabled: p.status !== 'active' || m.status !== 'active',
-      })
-    }
-  }
-  return entries.sort((a, b) => a.price - b.price)
 }
 
 function fmtCost(value: number): string {
@@ -787,8 +515,7 @@ function routeState(route: LogicalModelRouteRow): { label: string; type: 'succes
   if (!route.routeEnabled) return { label: '已关闭路由', type: 'info' }
   if (route.providerStatus !== 'active') return { label: '渠道已停用', type: 'info' }
   if (route.modelStatus !== 'active') return { label: '模型已停用', type: 'info' }
-  if (!route.hasActiveKey) return { label: '无可用 Key', type: 'danger' }
-  return { label: '可路由', type: 'success' }
+  return { label: '目录可路由', type: 'success' }
 }
 
 /** 纯 UI：原 EP tag type → Badge variant */
@@ -920,13 +647,13 @@ onMounted(() => {
     <template #header>
       <div class="flex min-w-0 items-center gap-1">
         <h2>模型配置</h2>
-        <ModelFieldHelp label="模型配置">渠道接入 · 模型能力与成本 · Key 池与路由 · 图片存储</ModelFieldHelp>
+        <ModelFieldHelp label="模型配置">渠道目录：展示名、推荐 Base URL、协议、模型清单。平台不保存 API Key。</ModelFieldHelp>
       </div>
     </template>
     <template #extra>
       <div class="flex items-center gap-2">
         <span class="text-muted-foreground shrink-0 text-sm">默认识图模型</span>
-        <ModelFieldHelp label="默认识图模型">业务侧 AI 识别共用出口，如成套生图第一步的服装风格和季节识别。</ModelFieldHelp>
+        <ModelFieldHelp label="默认识图模型">只记录推荐的识图模型。平台不再代持 Key 调用。</ModelFieldHelp>
         <Select
           :model-value="defaultVisionValue"
           :disabled="defaultVisionSaving"
@@ -966,7 +693,7 @@ onMounted(() => {
         <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div class="flex items-center gap-1">
             <span class="text-sm font-semibold">渠道管理</span>
-            <ModelFieldHelp label="渠道管理">管理平台渠道、渠道模型成本与 Key。每个渠道只使用优先级最高的启用 Key；调用失败后直接切换到下一渠道。</ModelFieldHelp>
+            <ModelFieldHelp label="渠道管理">维护渠道目录。用户用自己的 Key 按这里的 Base URL 和协议直连，平台不代持 Key。</ModelFieldHelp>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-muted-foreground text-xs">{{ providers.length }} 个渠道</span>
@@ -1002,11 +729,8 @@ onMounted(() => {
               </div>
               <div class="text-muted-foreground mt-1.5 truncate text-xs">{{ p.code }} · {{ p.base_url }}</div>
               <div class="text-muted-foreground mt-1.5 flex justify-between gap-2 text-xs">
-                <span>Keys {{ p.keys.length }} · {{ p.models.length }} 模型</span>
-                <span v-if="p.has_active_key" class="font-mono">{{ p.first_key_hint }}</span>
-                <span v-else class="text-destructive flex items-center gap-1 font-mono">
-                  无可用 Key <ModelFieldHelp :label="`${p.name} Key 状态`">该渠道所有 Key 已停用或耗尽，其下模型实际不可用。</ModelFieldHelp>
-                </span>
+                <span>{{ p.models.length }} 个模型</span>
+                <span v-if="p.display_name">用户可见：{{ p.display_name }}</span>
               </div>
             </div>
             <div v-if="loading" class="flex flex-col gap-2">
@@ -1034,11 +758,6 @@ onMounted(() => {
                 <p class="text-muted-foreground mt-1 font-mono text-xs break-all">{{ selected.base_url }}</p>
               </div>
               <div class="flex shrink-0 flex-wrap items-center gap-2">
-                <Button variant="outline" :disabled="testingProvider" @click="testProvider(selected)">
-                  <LoaderCircle v-if="testingProvider" class="animate-spin" />
-                  <Unplug v-else />
-                  测试连接
-                </Button>
                 <Button variant="outline" @click="openProviderEdit(selected)"><Pencil />编辑</Button>
                 <Button variant="destructive" @click="deleteProvider(selected)"><Trash2 />删除</Button>
               </div>
@@ -1046,15 +765,9 @@ onMounted(() => {
 
             <Separator class="my-3" />
 
-            <Tabs v-model="detailTab">
-              <TabsList>
-                <TabsTrigger value="models">模型管理</TabsTrigger>
-                <TabsTrigger value="keys">Key 池已下线</TabsTrigger>
-                <TabsTrigger value="debug">调试调用</TabsTrigger>
-              </TabsList>
-
-              <!-- Tab 1：模型管理 -->
-              <TabsContent value="models">
+            <div>
+              <!-- 模型清单 -->
+              <div>
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <ModelFieldHelp label="模型管理">模型归属于该服务商；支持生图的模型必定支持识图。</ModelFieldHelp>
                   <Button size="sm" @click="openModelCreate"><Plus />新增模型</Button>
@@ -1125,184 +838,8 @@ onMounted(() => {
                     </TableBody>
                   </Table>
                 </div>
-              </TabsContent>
-
-              <!-- Tab 2：Key 池已下线。完整界面清理见模块 C。 -->
-              <TabsContent value="keys">
-                <p class="ds-caption">平台不再保存 API Key，也不能在这里测试连通。用户在「个人设置」把 Key 放在自己的浏览器里。</p>
-                <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <ModelFieldHelp label="Key 管理">Key 明文存储、可查看复制；调用按优先级（小者优先）取第一个可用 Key，上游欠费自动切换到下一个。</ModelFieldHelp>
-                  <Button size="sm" @click="openKeyCreate"><Key />新增 Key</Button>
-                </div>
-                <div class="overflow-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>名称</TableHead>
-                        <TableHead>Key</TableHead>
-                        <TableHead class="w-20 text-center">优先级</TableHead>
-                        <TableHead class="w-32 text-center">状态</TableHead>
-                        <TableHead>最近检测</TableHead>
-                        <TableHead class="w-56 text-center">操作</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="row in selected.keys" :key="row.id">
-                        <TableCell class="max-w-32 truncate" :title="row.name">{{ row.name }}</TableCell>
-                        <TableCell>
-                          <div v-if="row.key" class="flex min-w-0 items-center gap-1">
-                            <code class="min-w-0 flex-1 truncate font-mono text-sm" :title="row.key">{{ row.key }}</code>
-                            <Button
-                              variant="ghost" size="sm"
-                              @click="copy(row.key, { successMsg: 'Key 已复制' })"
-                            ><Copy />复制</Button>
-                          </div>
-                          <div v-else class="flex items-center gap-1">
-                            <code class="font-mono text-sm">{{ row.key_hint || '—' }}（不可读）</code>
-                            <ModelFieldHelp label="Key 读取状态">历史加密数据无法读取：编辑该 Key 重新保存一次即可查看与复制。</ModelFieldHelp>
-                          </div>
-                        </TableCell>
-                        <TableCell class="text-center">
-                          <Badge variant="outline">{{ row.priority }}</Badge>
-                        </TableCell>
-                        <TableCell class="text-center">
-                          <Switch
-                            v-if="row.status !== 'exhausted'"
-                            :model-value="row.status === 'active'"
-                            @update:model-value="(v: boolean) => toggleKeyStatus(row, v)"
-                          />
-                          <div v-else class="flex items-center justify-center gap-1">
-                            <Badge variant="destructive">已耗尽</Badge>
-                            <ModelFieldHelp label="Key 耗尽状态">耗尽时间：{{ row.exhausted_at || '—' }}。上游判定欠费或额度耗尽，已自动停用轮换。</ModelFieldHelp>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <template v-if="row.last_checked_at">
-                            <span :class="row.last_check_ok ? 'text-success' : 'text-destructive'">
-                              {{ row.last_check_ok ? '正常' : '异常' }}
-                            </span>
-                            <span class="text-muted-foreground ml-1.5 text-xs">{{ row.last_checked_at }}</span>
-                          </template>
-                          <span v-else class="text-muted-foreground/60">未检测</span>
-                        </TableCell>
-                        <TableCell class="text-center">
-                          <div class="flex items-center justify-center gap-1">
-                            <Button
-                              v-if="row.status === 'exhausted'"
-                              variant="ghost" size="sm"
-                              @click="reactivateKey(row)"
-                            >重新启用</Button>
-                            <Button
-                              variant="ghost" size="sm"
-                              :disabled="testingKeyId === row.id"
-                              @click="testKey(row)"
-                            >
-                              <LoaderCircle v-if="testingKeyId === row.id" class="animate-spin" />
-                              测试
-                            </Button>
-                            <Button variant="ghost" size="sm"  @click="openKeyEdit(row)"><Pencil />编辑</Button>
-                            <Button variant="destructive" size="sm"  @click="deleteKey(row)"><Trash2 />删除</Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                      <TableEmpty v-if="!selected.keys.length" :colspan="6">
-                        <UiEmptyState title="暂无 Key" />
-                      </TableEmpty>
-                    </TableBody>
-                  </Table>
-                </div>
-              </TabsContent>
-
-              <!-- Tab 3：调试调用 -->
-              <TabsContent value="debug">
-                <div class="flex w-full max-w-[760px] flex-col gap-4">
-                  <div class="grid gap-1.5">
-                    <Label for="debug-model">模型</Label>
-                    <Select v-model="debugModel">
-                      <SelectTrigger id="debug-model" class="w-full sm:w-80">
-                        <SelectValue placeholder="选择模型" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem
-                          v-for="m in activeModels"
-                          :key="m.id"
-                          :value="m.model_id"
-                        >
-                          <span class="flex items-center gap-1">
-                            <span>{{ m.display_name || m.model_id }}</span>
-                            <Badge v-if="m.supports_vision" variant="success">识图</Badge>
-                            <Badge v-if="m.supports_image_gen" variant="warning">生图</Badge>
-                          </span>
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div class="grid gap-1.5">
-                    <Label for="debug-prompt">提示词</Label>
-                    <Textarea
-                      id="debug-prompt"
-                      v-model="debugPrompt" :rows="3"
-                      placeholder="输入调试提示词"
-                    />
-                  </div>
-                  <div class="grid gap-1.5">
-                    <div class="flex items-center gap-1">
-                      <Label>图片</Label>
-                      <ModelFieldHelp label="调试图片">{{ debugModelRow && !debugModelRow.supports_vision ? '所选模型不支持识图' : '仅支持识图的模型可上传图片' }}</ModelFieldHelp>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2.5">
-                      <DsFileInput
-                        ref="debugFileInput"
-                        type="file"
-                        accept="image/*"
-                        class="hidden"
-                        :disabled="!debugModelRow?.supports_vision"
-                        @change="onDebugFileInput"
-                      />
-                      <Button variant="outline" :disabled="!debugModelRow?.supports_vision" @click="debugFileInput?.click()">
-                        <Upload />
-                        {{ debugImage ? '重新选择图片' : '选择图片' }}
-                      </Button>
-                      <template v-if="debugImage">
-                        <DsThumbnail :src="debugImage.dataUrl" class="media-tile size-14" alt="调试图片" />
-                        <span class="text-muted-foreground max-w-56 truncate text-xs">{{ debugImage.name }}（{{ debugImage.mimeType }}）</span>
-                        <Button variant="ghost" size="sm"  @click="debugImage = null">移除</Button>
-                      </template>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-1">
-                    <Button :disabled="debugCalling || !debugModel" @click="runDebug">
-                      <LoaderCircle v-if="debugCalling" class="animate-spin" />
-                      <MessageCircle v-else />
-                      调用
-                    </Button>
-                    <ModelFieldHelp label="调试调用">使用当前渠道的第一个可用 Key。</ModelFieldHelp>
-                  </div>
-
-                  <Alert v-if="debugError" variant="destructive">
-                    <CircleX />
-                    <AlertDescription class="whitespace-pre-wrap">{{ debugError }}</AlertDescription>
-                  </Alert>
-                  <div v-if="debugResult" class="flex flex-col gap-2">
-                    <p class="text-muted-foreground text-xs">
-                      耗时 {{ debugResult.latencyMs }}ms
-                      <template v-if="debugResult.usage">
-                        · 输入 {{ debugResult.usage.promptTokens ?? '—' }} tok / 输出 {{ debugResult.usage.completionTokens ?? '—' }} tok
-                      </template>
-                    </p>
-                    <pre class="text-foreground bg-muted rounded-lg p-3.5 text-sm leading-relaxed break-words whitespace-pre-wrap">{{ debugResult.text }}</pre>
-                    <Collapsible>
-                      <CollapsibleTrigger class="text-muted-foreground hover:text-foreground cursor-pointer text-sm">
-                        思维链（reasoning_content）
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <pre class="text-muted-foreground mt-2 text-xs leading-relaxed break-words whitespace-pre-wrap">{{ debugResult.reasoning }}</pre>
-                      </CollapsibleContent>
-                    </Collapsible>
-                  </div>
-                </div>
-              </TabsContent>
-            </Tabs>
+              </div>
+            </div>
           </section>
 
           <section v-else-if="!loading" class="min-w-0 flex-1 rounded-lg border bg-card">
@@ -1318,7 +855,7 @@ onMounted(() => {
         <section class="rounded-lg border bg-card p-4">
           <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3 class="text-sm font-semibold">逻辑模型</h3>
-            <ModelFieldHelp label="逻辑模型">标准模型能力由平台代码定义；管理员维护显示名和前台统一售卖价。</ModelFieldHelp>
+            <ModelFieldHelp label="逻辑模型">标准模型能力由平台代码定义。管理员维护显示名。售价只作历史目录，不再扣积分。</ModelFieldHelp>
             <Button variant="outline" size="sm" class="ml-auto" :disabled="!allLogicalModels.some(model => model.kind === 'image')" @click="modelOrderOpen = true"><GripVertical class="size-4" />模型排序</Button>
           </div>
           <!-- 滚动盒必须是 Table 自带的 table-container：外层 div 滚动时 sticky 表头会被内层 overflow-x-auto 容器吃掉（同 MyQuotaPage） -->
@@ -1330,7 +867,7 @@ onMounted(() => {
                   <TableHead>显示名</TableHead>
                   <TableHead class="w-20 text-center">类型</TableHead>
                   <TableHead>能力定义</TableHead>
-                  <TableHead class="min-w-80">统一售卖价（积分/张）</TableHead>
+                  <TableHead class="min-w-80">历史目录售价（只读）</TableHead>
                   <TableHead class="w-28 text-center">关联渠道模型</TableHead>
                   <TableHead class="w-40 text-center">操作</TableHead>
                 </TableRow>
@@ -1358,41 +895,9 @@ onMounted(() => {
                   </TableCell>
                   <TableCell><ModelFieldHelp :label="`${row.name} 能力定义`">{{ logicalCapabilitySummary(row) }}</ModelFieldHelp></TableCell>
                   <TableCell>
-                    <div v-if="row.kind === 'image'" class="flex w-full flex-col gap-1.5">
-                      <div v-for="resolution in (row.defaultParams.resolutions || [])" :key="resolution" class="flex flex-wrap items-center gap-2.5">
-                        <span class="inline-flex min-w-15 items-center gap-1 text-xs font-semibold">
-                          {{ resolution }}
-                          <Tooltip>
-                            <TooltipTrigger as-child>
-                              <Button variant="ghost" size="icon-xs" :aria-label="`${row.name} ${resolution} 渠道成本说明`" class="text-muted-foreground"><CircleHelp class="size-3.5" /></Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top" class="max-w-90">
-                              <div class="cost-tip">
-                                <div class="cost-tip-title">各渠道成本价 · {{ row.name }} · {{ resolution }}</div>
-                                <template v-if="costEntries(row.id, resolution).length">
-                                  <div
-                                    v-for="(c, i) in costEntries(row.id, resolution)"
-                                    :key="i"
-                                    class="cost-tip-row"
-                                    :class="{ 'cost-tip-disabled': c.disabled }"
-                                  >
-                                    <span class="cost-tip-name">{{ c.channel }} · {{ c.model }}<template v-if="c.disabled">（已停用）</template></span>
-                                    <b>{{ fmtCost(c.price) }}</b>
-                                  </div>
-                                </template>
-                                <div v-else class="cost-tip-empty">暂无配置该分辨率成本价的渠道</div>
-                              </div>
-                            </TooltipContent>
-                          </Tooltip>
-                        </span>
-                        <div class="w-32 shrink-0" @focusout="saveSalePricing(row)">
-                          <UiNumberInput
-                            :model-value="row.salePricing?.[resolution]"
-                            :min="0" :step="0.01" :precision="2"
-                            @update:model-value="(v) => setSalePrice(row, resolution, v)"
-                          />
-                        </div>
-                      </div>
+                    <div v-if="row.kind === 'image'" class="text-xs leading-relaxed">
+                      <p>{{ catalogSaleSummary(row) }}</p>
+                      <p class="text-muted-foreground">历史目录价，只读，不再扣积分。</p>
                     </div>
                     <span v-else class="text-muted-foreground/60">—</span>
                   </TableCell>
@@ -1628,7 +1133,7 @@ onMounted(() => {
               />
               支持文字
             </label>
-            <ModelFieldHelp label="支持文字">支持文字调用，可用于画布文字 AI 节点，不计积分。</ModelFieldHelp>
+            <ModelFieldHelp label="支持文字">标记该模型可用于文字能力。平台不再代持 Key 调用。</ModelFieldHelp>
           </div>
 
           <div v-if="modelForm.supports_image_gen && modelLogical" class="grid gap-1.5">
@@ -1834,59 +1339,6 @@ onMounted(() => {
       </DialogContent>
     </Dialog>
 
-    <!-- Key 弹窗 -->
-    <Dialog :open="keyDialog" @update:open="(v: boolean) => { keyDialog = v; if (!v) showKeyInput = false }">
-      <DialogContent class="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{{ keyEditing ? '编辑 Key' : '新增 Key' }}</DialogTitle>
-        </DialogHeader>
-        <div v-if="keyDialog" class="flex flex-col gap-4">
-          <div class="grid gap-1.5">
-            <Label for="key-name">名称 <span class="text-destructive">*</span></Label>
-            <Input id="key-name" v-model="keyForm.name" placeholder="如：生产 Key A / 备用-充值卡B" maxlength="100" />
-          </div>
-          <div class="grid gap-1.5">
-            <div class="flex items-center gap-1"><Label for="key-value">{{ keyEditing ? '新 Key' : 'API Key' }}<span v-if="!keyEditing" class="text-destructive"> *</span></Label><ModelFieldHelp label="API Key">{{ keyEditing ? '留空表示不修改 Key 内容。' : '填写服务商提供的 API Key。' }}</ModelFieldHelp></div>
-            <div class="relative">
-              <Input
-                id="key-value"
-                v-model="keyForm.key"
-                :type="showKeyInput ? 'text' : 'password'"
-                placeholder="ark-... / sk-..."
-
-              />
-              <Button variant="ghost"
-                type="button"
-                class="absolute top-1/2 right-2.5 -translate-y-1/2"
-                :title="showKeyInput ? '隐藏密码' : '显示密码'"
-                @click="showKeyInput = !showKeyInput"
-              >
-                <EyeOff v-if="showKeyInput" class="size-4" />
-                <Eye v-else class="size-4" />
-              </Button>
-            </div>
-          </div>
-          <div class="grid gap-1.5">
-            <div class="flex items-center gap-1"><Label>优先级 <span class="text-destructive">*</span></Label><ModelFieldHelp label="Key 优先级">{{ keyEditing?.status === 'exhausted' ? '已耗尽的 Key 不能修改优先级，请先重新启用或删除。' : '正整数，数字越小越先用；同优先级按录入先后排序。' }}</ModelFieldHelp></div>
-            <div class="w-40">
-              <UiNumberInput
-                :model-value="keyForm.priority ?? undefined"
-                :min="1" :step="1" :precision="0" step-strictly
-                :disabled="keyEditing?.status === 'exhausted'"
-                @update:model-value="(v) => keyForm.priority = v ?? null"
-              />
-            </div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" @click="keyDialog = false">取消</Button>
-          <Button :disabled="keySubmitting" @click="submitKey">
-            <LoaderCircle v-if="keySubmitting" class="animate-spin" />
-            保存
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   </PageLayout>
 </template>
 

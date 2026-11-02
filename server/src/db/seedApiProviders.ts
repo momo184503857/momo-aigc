@@ -1,14 +1,11 @@
 import { db } from './index.js'
-import { maskKey } from '../utils/crypto.js'
 
 /**
- * 种子数据：AI 服务商配置（api_providers / ai_provider_keys / ai_models）。
+ * 种子数据：AI 服务商目录（api_providers / ai_models）。
  *
- * 首次启动时预置「火山引擎」服务商 + doubao-seed-2.1-turbo 模型；配置了环境变量
- * VOLCENGINE_API_KEY 时顺带预置一把 Key，让配置页开箱即可测试。
+ * 首次启动时预置「火山引擎」服务商 + doubao-seed-2.1-turbo 模型。
+ * 不再把环境变量里的平台 Key 写入 api_provider_keys。用户 Key 只留在浏览器。
  * 幂等守卫：system_config.seed_api_providers_v1 标记后不再执行。
- *
- * 未配置 VOLCENGINE_API_KEY 时只预置服务商与模型，Key 请在管理后台「配置」页添加。
  */
 export function initApiProviders(): void {
   // 表由 schema.ts 创建；此处仅做种子数据
@@ -33,15 +30,10 @@ export function initApiProviders(): void {
   if (seedCfg?.value === 'done') return
 
   const VOLCENGINE_BASE_URL = 'https://ark.cn-beijing.volces.com/api/coding/v3'
-  const VOLCENGINE_KEY = (process.env.VOLCENGINE_API_KEY || '').trim()
 
   const insertProvider = db.prepare(`
     INSERT INTO api_providers (code, name, base_url, adapter, remark, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-  `)
-  const insertKey = db.prepare(`
-    INSERT INTO api_provider_keys (provider_id, name, encrypted_key, key_iv, key_tag, key_hint, priority, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
   `)
   const insertModel = db.prepare(`
     INSERT INTO ai_models (provider_id, model_id, display_name, supports_vision, supports_image_gen, remark, created_at, updated_at)
@@ -62,12 +54,7 @@ export function initApiProviders(): void {
     )
     const providerId = Number(result.lastInsertRowid)
 
-    // 平台渠道 Key 明文存储（key_iv 置空），后台可查看/复制；未配置 VOLCENGINE_API_KEY 时跳过
-    if (VOLCENGINE_KEY) {
-      insertKey.run(providerId, '默认 Key', VOLCENGINE_KEY, '', '', maskKey(VOLCENGINE_KEY))
-    }
-
-    // 实测该模型支持图片输入（识图），不支持图片输出
+    // 实测该模型支持图片输入（识图），不支持图片输出。不写入平台 Key。
     insertModel.run(providerId, 'doubao-seed-2.1-turbo', 'Doubao Seed 2.1 Turbo', 1, 0, '推理型：回答在 content，思维链在 reasoning_content')
 
     setFlag.run()
@@ -85,14 +72,11 @@ export function initApiProviders(): void {
  * 幂等守卫：system_config.seed_yilian_channel_v1 标记后不再执行；已删过该渠道
  * 不会自动重建，需在管理后台手动添加。
  *
- * 配置了环境变量 YILIAN_API_KEY 且渠道尚无任何 Key 时顺带预置一把（明文），
- * 否则只预置渠道与模型，Key 请在管理后台「配置」页添加。
+ * 只预置渠道与模型，不写入平台 Key。
  */
 export function seedYilianChannel(): void {
   const flag = db.prepare(`SELECT value FROM system_config WHERE key = 'seed_yilian_channel_v1'`).get() as { value: string } | undefined
   if (flag?.value === 'done') return
-
-  const YILIAN_KEY = (process.env.YILIAN_API_KEY || '').trim()
 
   const tx = db.transaction(() => {
     db.prepare(`
@@ -101,15 +85,6 @@ export function seedYilianChannel(): void {
     `).run('易联中转（OpenAI Images 兼容，同步生图；实测任意 WxH 尺寸，最小边 512，长边超 3840 被上游压回 3840）')
     const provider = db.prepare(`SELECT id FROM api_providers WHERE code = 'yilian'`).get() as { id: number } | undefined
     if (!provider) throw new Error('seedYilianChannel: 渠道插入失败')
-
-    // 平台渠道 Key 明文存储（key_iv 置空），后台可查看/复制；渠道已有 Key（含后台手填）时跳过
-    const hasKey = db.prepare(`SELECT 1 FROM api_provider_keys WHERE provider_id = ? LIMIT 1`).get(provider.id)
-    if (YILIAN_KEY && !hasKey) {
-      db.prepare(`
-        INSERT INTO api_provider_keys (provider_id, name, encrypted_key, key_iv, key_tag, key_hint, priority, created_at, updated_at)
-        VALUES (?, '默认 Key', ?, '', '', ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      `).run(provider.id, YILIAN_KEY, maskKey(YILIAN_KEY))
-    }
 
     // 定价种子须写旧单位（新库冷启动由 migration_credits_v2 统一 ×0.035 换算）：20/7 ×0.035 = 新单位全档 0.1
     db.prepare(`
@@ -230,14 +205,13 @@ export function seedToapisGptImage25(): void {
 /**
  * API易 gpt-image-2.5-vip 渠道（OpenAI Images 兼容，同步生图/编辑）。
  *
- * APIYI_API_KEY 仅从未跟踪的 .env / 部署环境读取，绝不写入源码；渠道已有 Key 时不覆盖。
- * 成本按文档 $0.03/张、1 USD≈7 CNY 折算为 0.21 积分，三档同价。
+ * 不读取 APIYI_API_KEY，也不写入 api_provider_keys。
+ * 成本按文档 $0.03/张、1 USD≈7 CNY 折算为 0.21 积分，三档同价，仅作历史目录。
  */
 export function seedApiYiGptImage25VipChannel(): void {
   const flag = db.prepare(`SELECT value FROM system_config WHERE key = 'seed_apiyi_gpt_image_25_vip_v1'`).get() as { value: string } | undefined
   if (flag?.value === 'done') return
 
-  const APIYI_KEY = (process.env.APIYI_API_KEY || '').trim()
   const costPricing = JSON.stringify({ '1K': 0.21, '2K': 0.21, '4K': 0.21 })
   const paramOverrides = JSON.stringify({
     resolutions: ['1K', '2K', '4K'],
@@ -254,15 +228,6 @@ export function seedApiYiGptImage25VipChannel(): void {
     const provider = db.prepare(`SELECT id FROM api_providers WHERE code = 'apiyi' AND owner_user_id IS NULL`).get() as { id: number } | undefined
     const logical = db.prepare(`SELECT id FROM ai_logical_models WHERE code = 'gpt-image-2.5'`).get() as { id: number } | undefined
     if (!provider || !logical) throw new Error('seedApiYiGptImage25VipChannel: 渠道或逻辑模型不存在')
-
-    const hasKey = db.prepare(`SELECT 1 FROM api_provider_keys WHERE provider_id = ? LIMIT 1`).get(provider.id)
-    if (APIYI_KEY && !hasKey) {
-      db.prepare(`
-        INSERT INTO api_provider_keys
-          (provider_id, name, encrypted_key, key_iv, key_tag, key_hint, priority, created_at, updated_at)
-        VALUES (?, '默认 Key', ?, '', '', ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      `).run(provider.id, APIYI_KEY, maskKey(APIYI_KEY))
-    }
 
     db.prepare(`
       INSERT INTO ai_models

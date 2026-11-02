@@ -3,6 +3,7 @@ import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
 import { bjDay, bjWeek, bjMonth, bjDateRangeClause } from '../utils/datetime.js'
 import { calculateCost } from '../utils/pricing.js'
+import { withPointsArchive } from '../utils/pointsArchive.js'
 
 export const pointsRouter = Router()
 
@@ -25,7 +26,7 @@ pointsRouter.get('/me', authMiddleware, (req: AuthRequest, res) => {
     `SELECT COALESCE(SUM(points_cost), 0) AS total_consumed FROM generation_tasks WHERE user_id = ?`
   ).get(req.user!.userId) as any
 
-  res.json({
+  res.json(withPointsArchive({
     success: true,
     data: {
       balance: user.points,
@@ -33,7 +34,7 @@ pointsRouter.get('/me', authMiddleware, (req: AuthRequest, res) => {
       total_recharged: stats.total_recharged,
       total_consumed: consumed.total_consumed,
     },
-  })
+  }))
 })
 
 // User: get own transaction history
@@ -53,7 +54,7 @@ pointsRouter.get('/me/transactions', authMiddleware, (req: AuthRequest, res) => 
     LIMIT ? OFFSET ?
   `).all(req.user!.userId, pageSize, (page - 1) * pageSize)
 
-  res.json({
+  res.json(withPointsArchive({
     success: true,
     data: {
       records: rows,
@@ -61,7 +62,7 @@ pointsRouter.get('/me/transactions', authMiddleware, (req: AuthRequest, res) => 
       page,
       pageSize,
     },
-  })
+  }))
 })
 
 // User: daily/period consumption + recharge (按 日/周/月 聚合本人的平台/个人 Key 消耗与充值)
@@ -127,5 +128,5 @@ pointsRouter.get('/me/daily', authMiddleware, (req: AuthRequest, res) => {
   }
   const rows = [...map.values()].sort((a, b) => (a.date < b.date ? -1 : 1))
 
-  res.json({ success: true, data: rows })
+  res.json(withPointsArchive({ success: true, data: rows }))
 })

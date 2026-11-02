@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express'
 import { db } from '../../db/index.js'
+import { withPointsArchive } from '../../utils/pointsArchive.js'
 
 export const adminConsumptionRouter = Router()
 type Granularity = 'day' | 'week' | 'month'
@@ -94,7 +95,7 @@ adminConsumptionRouter.get('/overview', (req, res) => {
       (SELECT COUNT(*) FROM (SELECT t.user_id ${source} ${sql} GROUP BY t.user_id HAVING ${cost} > 0)) AS consuming_users
       ${source} ${sql}`).get(...params, ...params)
     const trend = consumptionTrend(f)
-    res.json({ success: true, data: { summary, trend } })
+    res.json(withPointsArchive({ success: true, data: { summary, trend } }))
   } catch (error) { queryError(error, res) }
 })
 
@@ -112,7 +113,7 @@ adminConsumptionRouter.get('/users', (req, res) => {
       SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END) AS completed_count,
       SUM(CASE WHEN t.status = 'failed' THEN 1 ELSE 0 END) AS failed_count, MAX(t.created_at) AS last_submitted_at
       ${source} ${sql} GROUP BY u.id ORDER BY ${sort} ${order}, u.id ASC LIMIT ? OFFSET ?`).all(...params, pageSize, offset)
-    res.json({ success: true, data: { records, total: count.total, page, pageSize } })
+    res.json(withPointsArchive({ success: true, data: { records, total: count.total, page, pageSize } }))
   } catch (error) { queryError(error, res) }
 })
 
@@ -127,6 +128,6 @@ adminConsumptionRouter.get('/records', (req, res) => {
     const summary = db.prepare(`SELECT ${cost} AS net_consumed, COUNT(*) AS total ${source} ${sql}`).get(...params) as { net_consumed: number; total: number }
     const records = db.prepare(`SELECT t.id, t.task_no, t.created_at, t.model, t.status, COALESCE(t.points_cost, 0) AS net_consumed
       ${source} ${sql} ORDER BY t.created_at DESC, t.id DESC LIMIT ? OFFSET ?`).all(...params, pageSize, offset)
-    res.json({ success: true, data: { user, net_consumed: summary.net_consumed, daily: consumptionTrend({ ...f, search: '', granularity: 'day' }, userId), records, total: summary.total, page, pageSize } })
+    res.json(withPointsArchive({ success: true, data: { user, net_consumed: summary.net_consumed, daily: consumptionTrend({ ...f, search: '', granularity: 'day' }, userId), records, total: summary.total, page, pageSize } }))
   } catch (error) { queryError(error, res) }
 })

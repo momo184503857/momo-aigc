@@ -254,7 +254,7 @@ export class ProviderContextError extends Error {
  * 解析渠道运行时配置：校验渠道状态，按 `priority ASC, id ASC` 取第一个可用 Key
  * （明文存储，见 resolveKeyPlain）。
  *
- * opts.excludeKeyIds 仅供 withKeyFailover 的轮换使用（跳过本次请求已试过的 Key）；
+ * opts.excludeKeyIds 是旧 Key 轮换留下的参数。withKeyFailover 已不再读取库内 Key。
  * opts.preferKeyId 供轮询/转存等直连路径指定任务提交时实际使用的 Key
  * （toapis 等渠道任务按 Key 隔离，用其他 Key 查询会得到 task_not_exist；指定后不会回退其他 Key）。
  */
@@ -333,42 +333,24 @@ export function isQuotaRotateSignal(e: unknown): boolean {
   return false
 }
 
+/** 文字代理等旧出站路径的统一拒绝文案。不读取、不回传库内 Key。 */
+export const PLATFORM_KEY_RETIRED_MESSAGE =
+  '平台不再使用库内 API Key 调用模型。请在个人设置保存自己的 Key，由浏览器直连上游。'
+
+export function refusePlatformKey(): never {
+  throw new ProviderContextError(PLATFORM_KEY_RETIRED_MESSAGE, 410)
+}
+
 /**
- * 带 Key 轮换的调用包装：命中配额/欠费信号 → **仅本次请求**换下一个可用 Key 重试
- * （无退避；循环上限 = 渠道可用 Key 数）。不写库、不停用、不冷却任何 Key。
- *
- * 试遍全部 Key 仍失败时，把**上游最后一次的原始报错**原样抛给调用方（而非笼统的
- * 「无可用 Key」）——用户看到的就是自己 API 返回的错误信息。非配额类错误原样抛出；
- * 渠道本就没有可用 Key 时由 resolveProviderContext 抛 ProviderContextError（NO_KEY，
- * 生图转译为 ALL_KEYS_EXHAUSTED）。
+ * 旧的平台 Key 轮换入口。现在直接拒绝，避免静默取出 api_provider_keys 里的历史 Key 出站。
+ * 生图已经改为浏览器 BYOK，不再调用本函数。
  */
 export async function withKeyFailover<T>(
-  providerId: number,
-  kind: 'image' | 'chat',
-  fn: (ctx: ProviderRuntimeConfig) => Promise<T>,
+  _providerId: number,
+  _kind: 'image' | 'chat',
+  _fn: (ctx: ProviderRuntimeConfig) => Promise<T>,
 ): Promise<T> {
-  const tried = new Set<number>()
-  let lastQuotaError: unknown = null
-  for (;;) {
-    let config: ProviderRuntimeConfig
-    try {
-      ({ config } = resolveProviderContext(providerId, kind, { excludeKeyIds: tried }))
-    } catch (e) {
-      // 本请求已试遍全部 Key → 透传上游最后一次的原始报错；首轮即无 Key 则抛配置错误
-      if (e instanceof ProviderContextError && e.code === 'ALL_TRIED' && lastQuotaError !== null) {
-        throw lastQuotaError
-      }
-      throw e
-    }
-    try {
-      return await fn(config)
-    } catch (e) {
-      if (config.keyId === undefined || !isQuotaRotateSignal(e)) throw e
-      tried.add(config.keyId)
-      lastQuotaError = e
-      // continue：本轮换下一个 Key 重试（单 Key 渠道下一轮即透传本错误）
-    }
-  }
+  refusePlatformKey()
 }
 
 /** 定价 JSON 解析：{"1K":3,"2K":4} */
