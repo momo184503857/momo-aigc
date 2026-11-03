@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { Eraser, LoaderCircle, Plus, Undo2, X } from '@lucide/vue'
 import { Button, Input, Slider, Textarea } from '@/components/design-system'
-import { ceilCreditValue } from '@/types/adapter'
+import { formatCreditsRmb } from '@/services/userFacingChannels'
 import { useDesignEditStore, type EditMode } from '../stores/designEditStore'
 import type { Bounds } from '../types'
 
@@ -24,8 +24,7 @@ const RATIOS = ['1:1', '4:3', '3:4', '16:9', '9:16']
 
 const cost = computed(() => {
   if (edit.mode === 'crop' || props.unitPrice === null) return ''
-  const c = ceilCreditValue(props.unitPrice)
-  return c === 0 ? '免费' : `${c} 积分`
+  return formatCreditsRmb(props.unitPrice)
 })
 
 const canConfirm = computed(() => {
@@ -130,7 +129,7 @@ function grow(box: Bounds, k: number): Bounds {
     </template>
 
     <div class="design-edit-bar__footer">
-      <span v-if="cost" class="ds-caption">将消耗 {{ cost }}</span>
+      <span v-if="cost" class="ds-caption">{{ cost }}</span>
       <Button variant="outline" :disabled="edit.busy" @click="emit('cancel')">取消</Button>
       <Button :disabled="!canConfirm" @click="emit('confirm')">
         <LoaderCircle v-if="edit.busy" class="animate-spin" />{{ info.action }}

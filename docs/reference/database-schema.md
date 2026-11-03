@@ -540,4 +540,4 @@ T6（平台渠道 Key 密文→明文）无标记，按 `key_iv=''` 天然幂等
 | credits | REAL | 每张的 ToAPIs 积分。删除该行表示未设置 |
 | updated_at | TIMESTAMP | |
 
-启动时只为平台 ToAPIs × `gemini-3.1-flash-image-preview` 写入已核对的 1K=6、2K=8、4K=12，且不覆盖已有单元格。其他模型保持未设置。
+启动时用一次性标记 `seed_toapis_credit_prices_v2` 覆盖平台 ToAPIs 六个生图逻辑模型的 1K/2K/4K：`gpt-image-2` 3/4/5，`gpt-image-2.5` 4.5/6/7.5，`gemini-3-pro-image-preview` 8/10/12，`gemini-3.1-flash-image-preview` 5/6/8，`gemini-nano-banana-2.1` 3/4/6，`gemini-nano-banana-2.1-vip` 4/6/10。不写 `gpt_web`，不改其他渠道。标记完成后不再覆盖管理员的修改。旧标记 `seed_toapis_credit_prices_v1` 不再使用。

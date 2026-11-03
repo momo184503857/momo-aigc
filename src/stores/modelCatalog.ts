@@ -23,7 +23,7 @@ export interface CatalogModel {
   displayName: string
   logicalCode: string | null
   capabilities: ModelCapabilities | null
-  /** 定价（分辨率→积分），ai_models.pricing 单一真源 */
+  /** 生图：平台 ToAPIs 积分（分辨率→每张积分），未设置为 null。文字模型不带价。 */
   pricing: Record<string, number> | null
   kind: 'image' | 'text'
   /** 浏览器直连所需的渠道壳，不含 Key */
@@ -66,6 +66,15 @@ interface CatalogResponse {
   platform?: Array<{ providerId: number; providerName: string; adapter: string; models: any[] }>
 }
 
+function numericPricing(value: unknown): Record<string, number> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const pricing: Record<string, number> = {}
+  for (const [resolution, amount] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof amount === 'number' && Number.isFinite(amount)) pricing[resolution] = amount
+  }
+  return Object.keys(pricing).length ? pricing : null
+}
+
 export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const imageGroups = ref<CatalogGroup[]>([])
   const textGroups = ref<CatalogGroup[]>([])
@@ -88,7 +97,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
           displayName: m.displayName,
           logicalCode: m.logicalCode ?? null,
           capabilities: m.capabilities ?? null,
-          pricing: kind === 'image' ? null : (m.pricing ?? null),
+          pricing: kind === 'image' ? numericPricing(m.pricing) : (m.pricing ?? null),
           routes: m.routes ?? [],
           kind: m.kind ?? kind,
           supportsVision: m.supportsVision ?? undefined,
@@ -200,13 +209,10 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     return caps.aspectRatios ?? []
   }
 
-  /** 单价（积分）；无定价返回 null（展示时提示请联系管理员配置） */
+  /** 当前分辨率的 ToAPIs 积分。这一档没标价就返回 null，不借用其他档。 */
   function priceFor(model: CatalogModel | undefined, resolution: string): number | null {
-    if (!model || !model.pricing) return null
-    const price = model.pricing[resolution]
-    if (price !== undefined) return price
-    const first = model.capabilities?.resolutions?.[0]
-    return first !== undefined ? (model.pricing[first] ?? null) : null
+    const price = model?.pricing?.[resolution]
+    return typeof price === 'number' && Number.isFinite(price) ? price : null
   }
 
   return {

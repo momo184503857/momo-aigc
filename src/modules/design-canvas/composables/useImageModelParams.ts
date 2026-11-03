@@ -14,11 +14,7 @@ export function useImageModelParams() {
   const model = computed(() =>
     catalog.flatImageModels.find((m) => m.id === store.settings.logicalModelId) ?? catalog.defaultImageModel)
 
-  const resolutions = computed(() => {
-    const m = model.value
-    if (!m) return []
-    return (m.capabilities?.resolutions ?? []).filter((r) => m.pricing?.[r] !== undefined)
-  })
+  const resolutions = computed(() => model.value?.capabilities?.resolutions ?? [])
 
   const resolution = computed(() =>
     resolutions.value.includes(store.settings.resolution || '') ? store.settings.resolution! : resolutions.value.includes('2K') ? '2K' : resolutions.value[0] || '')

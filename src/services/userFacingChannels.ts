@@ -20,15 +20,40 @@ export function formatCredits(credits: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2)
 }
 
+/** 积分换算到「分」再四舍五入。3×0.035 的二进制值直接 toFixed(2) 会变成 0.10，价目需要 0.11。 */
+export function rmbCentsFromCredits(credits: number): number {
+  const milliCredits = Math.round(credits * 1000)
+  return Math.round(milliCredits * RMB_PER_THOUSAND_CREDITS / 10000)
+}
+
 export function formatCreditsRmb(credits: number): string {
-  const rmb = creditsToRmb(credits)
-  return `${formatCredits(credits)} 积分 · ¥${rmb.toFixed(2)}`
+  if (!Number.isFinite(credits)) return '—'
+  return `${formatCredits(credits)} 积分 · ${formatRmbFromCredits(credits)}`
 }
 
 /** 界面只显示人民币，不显示积分数字。 */
 export function formatRmbFromCredits(credits: number): string {
   if (!Number.isFinite(credits)) return '—'
-  return `¥${creditsToRmb(credits).toFixed(2)}`
+  return `¥${(rmbCentsFromCredits(credits) / 100).toFixed(2)}`
+}
+
+/** 有积分的分辨率才返回文案。未设置的档位不出现。 */
+export function toapisPriceLabels(
+  resolutions: string[],
+  pricing: Record<string, number> | null | undefined,
+): Record<string, string> {
+  const prices: Record<string, string> = {}
+  if (!pricing) return prices
+  for (const resolution of resolutions) {
+    const credits = pricing[resolution]
+    if (typeof credits !== 'number' || !Number.isFinite(credits)) continue
+    prices[resolution] = formatCreditsRmb(credits)
+  }
+  return prices
+}
+
+export function toapisModelPriceDescription(resolutions: string[], prices: Record<string, string>): string {
+  return resolutions.filter((resolution) => prices[resolution]).map((resolution) => `${resolution} ${prices[resolution]}`).join(' / ')
 }
 
 export const TOAPIS_BALANCE_HINT = '浏览器用本机 Key 向 ToAPIs 查询，按 1000 积分 = 35 元换算。Key 不会发到本服务器。'

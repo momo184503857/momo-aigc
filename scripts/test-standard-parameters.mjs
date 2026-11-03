@@ -8,6 +8,8 @@ for (const label of ['模型', '用途尺寸', '生成数量', '清晰度']) ass
 assert(panel.indexOf("emit('update:modelId', id)") < panel.indexOf("emit('model-change', id)"), '先更新模型，再执行能力联动')
 assert(panel.indexOf("emit('update:resolution', value)") < panel.indexOf("emit('resolution-change', value)"), '先更新分辨率，再执行比例联动')
 assert.match(panel, /taskCount !== undefined/, '批量任务数量必须支持零并保持只读')
+assert.match(panel, /resolutionPrice/, '清晰度要能显示当前分辨率价格')
+assert.match(panel, /prices\?\.\[resolution\]/, '价格文案由页面传入，公共组件不换算')
 const pages = ['src/components/FeatureForm.vue', 'src/components/PhotographyForm.vue', 'src/components/GenerationForm.vue', 'src/views/buyer-show/MakeBuyerShowPanel.vue', ...['BatchClothesSwapPage', 'BatchPoseSwapPage', 'BatchFaceSwapPage', 'BatchSpreadsheetPage'].map(n => `src/views/tools/${n}.vue`)]
 for (const page of pages) {
   const source = read(page)

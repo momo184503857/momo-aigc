@@ -158,7 +158,7 @@ Reka 组件保留受控 v-model、键盘和焦点契约；浮层不得直接挂�
 
 - `DsParameterPanel` 统一拥有模型、画面比例、生成数量、分辨率四项控件，不再开放默认插槽让页面自行拼装。页面传入 `channels` 时，在模型前增加「渠道」胶囊，选项由页面提供。仅保留 `after` 插槽承载进度、下载等附加操作。
 - 主侧栏设置入口上方和个人设置展示 ToAPIs 余额，只显示人民币（1000 积分 = 35 元）。说明用问号悬停，页面不写长文。生成按钮旁有「配置 Key」，按钮本身不写积分或价格。
-- 页面通过 `models/modelsLoading`、`aspectRatios/resolutions/countOptions` 提供选项，通过 `v-model:modelId/aspectRatio/count/resolution` 传递当前值。模型名称与能力由业务适配层 `useGenerationModelOptions` 从模型目录生成，公共 UI 不依赖业务 store/API，不硬编码积分或价格。
+- 页面通过 `models/modelsLoading`、`aspectRatios/resolutions/countOptions` 提供选项，通过 `v-model:modelId/aspectRatio/count/resolution` 传递当前值。模型名称、能力与价格文案由业务适配层 `useGenerationModelOptions` 从模型目录生成，公共 UI 不依赖业务 store/API，不自己换算积分。模型选项的 `description` 在有 ToAPIs 分档积分时是各分辨率的「积分 · 人民币」，没有单元格时仍是分辨率列表。`prices` 按分辨率给出同一句文案；清晰度胶囊和清晰度选项只显示当前档，没有则留空。生成按钮仍不写价格。
 - `model-change` 与 `resolution-change` 在对应值更新后触发，页面保留已有模型能力、比例校正与计费规则。公共控件不提交任务，只有生成按钮发出 `submit`。
 - 单次生成统一数量下拉；批量模式传 `taskCount`，显示只读任务数量，不能误改成一次生成多张。
 - 四项参数显示为一排胶囊（灰色键名 + 值，如「尺寸 商品主图 1:1」），自动换行；下方为全宽 44px 主操作；放在 `DsComposer` 底部操作区，由其提供白底、顶部细线与留白。

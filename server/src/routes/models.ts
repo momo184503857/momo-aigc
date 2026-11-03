@@ -3,7 +3,7 @@ import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
 import { attachUserChannelRoutes, buildImageModels } from '../utils/imageCatalog.js'
 
-/** 用户模型目录：生图只返回逻辑模型与统一售价，渠道和成本对普通用户不可见。 */
+/** 用户模型目录：生图返回逻辑模型、平台 ToAPIs 积分和直连路由，不含 Key。 */
 export const modelsRouter = Router()
 modelsRouter.use(authMiddleware)
 

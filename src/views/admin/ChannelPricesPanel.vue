@@ -11,6 +11,7 @@ import {
 } from '@/components/design-system/primitives/table'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { aiConfigApi } from '@/services/aiConfigApi'
+import { formatRmbFromCredits } from '@/services/userFacingChannels'
 
 interface PriceModel {
   id: number
@@ -30,7 +31,6 @@ const { success, warning, error } = useUiFeedback()
 const loading = ref(true)
 const savingKey = ref('')
 const note = ref('价格单位是 ToAPIs 积分。人民币只按 1000 积分 = 35 元换算展示，不另存。留空表示未设置。')
-const rate = ref(35)
 const channels = ref<PriceChannel[]>([])
 const models = ref<PriceModel[]>([])
 const drafts = ref<Record<string, string>>({})
@@ -50,7 +50,7 @@ function rmbText(raw: string): string {
   if (!trimmed) return '未设置'
   const amount = Number(trimmed)
   if (!Number.isFinite(amount)) return '无效'
-  return `¥${(amount * rate.value / 1000).toFixed(2)}`
+  return formatRmbFromCredits(amount)
 }
 
 async function load() {
@@ -59,7 +59,6 @@ async function load() {
     const res = await aiConfigApi.getChannelPrices()
     const data = res.data.data
     note.value = data.note || note.value
-    rate.value = data.rmbPerThousandCredits || 35
     channels.value = data.channels
     models.value = data.models
     const next: Record<string, string> = {}

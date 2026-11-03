@@ -5,8 +5,8 @@ import { useModelCatalogStore } from '@/stores/modelCatalog'
 /**
  * 服务状态 store（fixed-channels 后瘦身）。
  *
- * 渠道全部为平台渠道（管理员配置）：是否可生图由模型目录决定（任一可用生图模型即可），
- * 费用统一按平台定价扣积分（见 modelCatalog.priceFor）。
+ * 是否可生图由模型目录决定（任一可用生图模型即可）。
+ * 生图费用由用户的 ToAPIs 账号承担；目录 pricing 只用于展示。
  */
 export const useServerStatusStore = defineStore('serverStatus', () => {
   const catalog = useModelCatalogStore()

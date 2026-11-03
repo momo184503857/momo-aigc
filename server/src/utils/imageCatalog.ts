@@ -14,8 +14,49 @@ export interface CatalogImageRoute {
 
 const FALLBACK_RATIOS = ['1:1', '3:4', '4:3', '16:9', '9:16']
 
-/** 用户可见生图目录。含直连所需的 base URL / 协议 / 上游模型名，不含任何 Key。定价不再下发。当前只下发平台 ToAPIs。 */
+function platformToapisPriceIndex(): Map<string, Record<string, number>> {
+  const rows = db.prepare(`
+    SELECT c.provider_id AS providerId, c.logical_model_id AS logicalModelId,
+           c.resolution AS resolution, c.credits AS credits
+    FROM channel_model_prices c
+    JOIN api_providers p ON p.id = c.provider_id
+    WHERE p.code = 'toapis' AND p.owner_user_id IS NULL AND c.credits IS NOT NULL
+  `).all() as Array<{ providerId: number; logicalModelId: number; resolution: string; credits: number }>
+  const index = new Map<string, Record<string, number>>()
+  for (const row of rows) {
+    const credits = Number(row.credits)
+    if (!Number.isFinite(credits)) continue
+    const key = `${row.providerId}:${row.logicalModelId}`
+    const bucket = index.get(key) ?? {}
+    bucket[String(row.resolution)] = credits
+    index.set(key, bucket)
+  }
+  return index
+}
+
+/** 只取这一条逻辑模型实际挂上的那一个平台 ToAPIs 渠道的积分。其他渠道的单元格不下发。 */
+function toapisPricing(
+  logicalId: number,
+  resolutions: string[],
+  routes: CatalogImageRoute[],
+  index: Map<string, Record<string, number>>,
+): Record<string, number> | null {
+  const providerIds = [...new Set(routes.map((route) => Number(route.keyRef.slice('platform:'.length))))]
+    .filter((id) => Number.isInteger(id) && id > 0)
+  if (providerIds.length !== 1) return null
+  const cells = index.get(`${providerIds[0]}:${logicalId}`)
+  if (!cells) return null
+  const pricing: Record<string, number> = {}
+  for (const resolution of resolutions) {
+    const credits = cells[resolution]
+    if (typeof credits === 'number' && Number.isFinite(credits)) pricing[resolution] = credits
+  }
+  return Object.keys(pricing).length ? pricing : null
+}
+
+/** 用户可见生图目录。含直连所需的 base URL / 协议 / 上游模型名，不含任何 Key。pricing 只带平台 ToAPIs 已填写的积分。当前路由只下发平台 ToAPIs。 */
 export function buildImageModels() {
+  const toapisPrices = platformToapisPriceIndex()
   const logicalRows = db.prepare(`
     SELECT id, code, name, default_params
     FROM ai_logical_models
@@ -79,7 +120,7 @@ export function buildImageModels() {
         maxReferenceImages: base.maxReferenceImages ?? 14,
         maxPromptChars: base.maxPromptChars ?? 32000,
       },
-      pricing: null,
+      pricing: toapisPricing(logical.id, availableResolutions, routes, toapisPrices),
       routes,
       kind: 'image' as const,
     }]

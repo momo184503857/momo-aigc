@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { ArrowUp, LoaderCircle, X } from '@lucide/vue'
 import { Button, Textarea } from '@/components/design-system'
-import { ceilCreditValue } from '@/types/adapter'
+import { formatCreditsRmb } from '@/services/userFacingChannels'
 import { thumbnailUrl } from '@/utils/imageDisplay'
 import { useImageModelParams } from '../composables/useImageModelParams'
 import { useDesignCanvasStore } from '../stores/designCanvasStore'
@@ -27,7 +27,7 @@ const excluded = ref(new Set<string>())
 
 const maxRefs = computed(() => params.model.value?.capabilities?.maxReferenceImages ?? 14)
 const refs = computed(() => store.selectedImages.filter((el) => !excluded.value.has(el.id)).slice(0, maxRefs.value))
-const cost = computed(() => (params.unitPrice.value === null ? null : ceilCreditValue(params.unitPrice.value * count.value)))
+const cost = computed(() => (params.unitPrice.value === null ? '' : formatCreditsRmb(params.unitPrice.value * count.value)))
 const canSubmit = computed(() => !props.busy && (text.value.trim().length > 0) && !!params.model.value)
 
 function thumb(src?: string) {
@@ -72,7 +72,7 @@ function onKeydown(evt: KeyboardEvent) {
     />
     <div class="design-composer__footer">
       <ModelParamsBar v-model:count="count" :show-count="mode === 'generate'" :show-ratio="mode === 'generate'" />
-      <span v-if="mode === 'generate' && cost !== null" class="design-composer__cost ds-caption">{{ cost === 0 ? '免费' : `${cost} 积分` }}</span>
+      <span v-if="mode === 'generate' && cost" class="design-composer__cost ds-caption">{{ cost }}</span>
       <Button
         v-if="busy && mode === 'agent'"
         size="icon"

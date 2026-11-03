@@ -24,13 +24,13 @@
 
 ## 渠道 × 模型价格（管理端）
 
-管理员在「模型配置 → 渠道价格」为每个目录渠道 × 每个生图逻辑模型填写各分辨率的 **ToAPIs 积分**。存在 `channel_model_prices`。留空表示未设置，不是 0。人民币不入库，界面按 1000 积分 = 35 元换算。已核对并写入默认值的只有平台 ToAPIs 的 Nano Banana 2（逻辑模型 `gemini-3.1-flash-image-preview`）：1K = 6、2K = 8、4K = 12。来源是公开页 https://toapis.com/lp/nano-banana-2 。没有公开积分表的模型保持未设置，不编造价格。`GET /v1/pricing` 需要用户 Key，且返回的是该 Key 的美元价，不在服务端代查。
+管理员在「模型配置 → 渠道价格」为每个目录渠道 × 每个生图逻辑模型填写各分辨率的 **ToAPIs 积分**。存在 `channel_model_prices`。留空表示未设置，不是 0。人民币不入库，界面按 1000 积分 = 35 元换算到分（3 积分显示 ¥0.11，5 积分显示 ¥0.18）。启动时一次性标记 `seed_toapis_credit_prices_v2` 把平台 ToAPIs 的六个生图逻辑模型覆盖为：image2 `gpt-image-2` 3/4/5，image2.5 `gpt-image-2.5` 4.5/6/7.5，banana pro `gemini-3-pro-image-preview` 8/10/12，banana 2 `gemini-3.1-flash-image-preview` 5/6/8，banana 2.1 `gemini-nano-banana-2.1` 3/4/6，banana 2.1 vip `gemini-nano-banana-2.1-vip` 4/6/10（顺序均为 1K/2K/4K）。不写 `gpt_web`，不改其他渠道。标记完成后管理员再改不会被启动覆盖。用户选模型和清晰度时，有单元格才显示「积分 · 人民币」。`GET /v1/pricing` 需要用户 Key，且返回的是该 Key 的美元价，不在服务端代查。
 
 ## 已落地
 
 - 用户在「个人设置」保存 API Key，只写入浏览器 `localStorage`（`momo.byok.v1`）。同一把 Key 按渠道引用分开存放：平台目录渠道是 `platform:<服务商 id>`，自建渠道是 `mine:<渠道 id>`。
 - 本站请求体顶层若带 `key` / `apiKey` / `api_key` / `authorization` / `secret` / `access_token` / `x-api-key`，服务端直接 400，不入库、不写进业务日志。
-- 生图目录（`GET /api/models/catalog?kind=image`）下发 `baseUrl`、协议、上游模型名和 `channelRef`，`pricing` 为 `null`，不含 Key。用户目录目前只含平台 ToAPIs。
+- 生图目录（`GET /api/models/catalog?kind=image`）下发 `baseUrl`、协议、上游模型名和 `channelRef`，不含 Key。`pricing` 是平台 ToAPIs 已填写的分档积分（分辨率 → 每张积分）；没有单元格，或该模型没有平台 ToAPIs 路由时为 `null`。用户目录的路由目前只含平台 ToAPIs。
 - 自建渠道表仍可保存名称、Base URL、协议、模型别名（无密钥列），但用户接口 `/api/my/channels` 暂返回 403，目录也不再并入自建路由。
 - `POST /api/generations` 只建浏览器直连任务：要求 `channelRef`，`points_cost` 固定为 0，不查余额、不写扣费流水、不调用平台 Key。未带可直连渠道时，提示去个人设置填写本地 Key。
 - 浏览器随后调用 `client-progress` / `client-fail` / `client-complete` 回写状态。完成前结果图必须已经在本站存储。结果图若因跨域下载失败，客户端改走 `POST /api/oss/import-result`（只传图片 URL，不传 Key）。

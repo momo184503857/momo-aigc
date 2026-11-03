@@ -260,7 +260,7 @@ JWT 无状态登出，客户端删除 token 即可。Response：`{ success: true
 
 ### 模型目录 `GET /api/models/catalog`（需登录）
 
-- `kind=image`（默认）：`data.models[]`。每项 `{ id, modelId, displayName, logicalCode, capabilities, pricing: null, routes, kind: 'image' }`。
+- `kind=image`（默认）：`data.models[]`。每项 `{ id, modelId, displayName, logicalCode, capabilities, pricing, routes, kind: 'image' }`。`pricing` 为平台 ToAPIs 的分档积分，例如 `{ "1K": 3, "2K": 4, "4K": 5 }`；该模型没有平台 ToAPIs 路由或对应单元格未设置时为 `null`。其他渠道的价格不下发。
 - `routes[]`：`{ keyRef, channelRef, providerName, baseUrl, adapter, upstreamModelId, logicalCode }`。当前用户目录只含平台 `toapis`。不含 Key。
 - `keyRef`：平台目录为 `platform:<服务商 id>`。浏览器用它查找本地 Key。
 - `channelRef`：平台目录为 `platform-model:<渠道模型 id>`。提交生图时原样传回。
