@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleCheck, Eye, EyeOff, Key, LoaderCircle, Lock, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
+import { CircleCheck, Eye, EyeOff, Key, LoaderCircle, Lock, Monitor, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
+import WindowsClientCard from '@/components/WindowsClientCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/services/authApi'
 import { useUiFeedback } from '@/composables/useUiFeedback'
@@ -29,6 +30,7 @@ const { success, warning, error } = useUiFeedback()
 const settingsSections = [
   { id: 'keys', title: 'API Key', icon: Key },
   { id: 'profile', title: '账号资料', icon: User },
+  { id: 'client', title: '客户端', icon: Monitor },
   { id: 'email', title: '邮箱', icon: ShieldCheck },
   { id: 'password', title: '密码', icon: Lock },
 ] as const
@@ -300,6 +302,10 @@ function togglePasswordReveal(field: PasswordFieldType) {
             </div>
           </div>
         </section>
+      </TabsContent>
+
+      <TabsContent value="client" class="min-w-0">
+        <WindowsClientCard />
       </TabsContent>
 
       <TabsContent value="email" class="min-w-0">

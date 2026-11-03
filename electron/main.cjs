@@ -1,12 +1,15 @@
 'use strict'
 
-// Windows 壳：打开现有 EasyAI 页面。不实现本地客户端、订阅、更新或第二套设置。
-// 开发（--dev）加载 Vite；否则用固定 loopback 提供 dist，并把 /api、/docs 转到现有站点。
+// Windows 壳：打开现有 EasyAI 页面。不实现本地订阅或第二套设置。
+// 开发（--dev）加载 Vite；否则用固定 loopback 提供 dist，并把 /api、/docs、/releases 转到现有站点。
+// 打包后的 Windows 安装包会对照站点上的版本清单，有更新时提醒一次。不自动下载安装。
 
 const { app, BrowserWindow, dialog, session, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createShellServer, SHELL_HOST, SHELL_PORT } = require('./shell-server.cjs')
+const { runWindowsDesktopUpdateReminder } = require('./desktop-update.cjs')
+const { DESKTOP_WINDOWS_MANIFEST_URL } = require('./desktop-release.cjs')
 
 const DEFAULT_API_ORIGIN = 'https://example.com'
 const isDev = process.argv.includes('--dev')
@@ -107,9 +110,41 @@ async function createWindow(startUrl) {
     },
   })
   attachShellGuards(win)
+  win.webContents.once('did-finish-load', () => {
+    remindAboutWindowsUpdate(win)
+  })
   win.once('ready-to-show', () => win.show())
   await win.loadURL(startUrl)
   return win
+}
+
+function remindAboutWindowsUpdate(parent) {
+  const manifestUrl = process.env.EASYAI_DESKTOP_MANIFEST_URL || DESKTOP_WINDOWS_MANIFEST_URL
+  void runWindowsDesktopUpdateReminder({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    updateEnv: process.env.EASYAI_DESKTOP_UPDATE,
+    installedVersion: app.getVersion(),
+    manifestUrl,
+    dismissedFile: path.join(app.getPath('userData'), 'windows-update-dismissed.json'),
+    fetchImpl: (url, init) => fetch(url, init),
+    showDialog: async ({ version, notes }) => {
+      const result = await dialog.showMessageBox(parent, {
+        type: 'info',
+        buttons: ['下载', '稍后'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+        title: '简单ai',
+        message: `有新版本 ${version}`,
+        detail: notes || '下载安装包后安装即可。',
+      })
+      return result.response === 0 ? 'download' : 'later'
+    },
+    openExternal: (url) => shell.openExternal(url),
+  }).catch((error) => {
+    console.error('[easyai-shell] update check', error && error.message)
+  })
 }
 
 if (!app.requestSingleInstanceLock()) {

@@ -172,6 +172,21 @@ server {
         add_header Cache-Control "no-cache";
     }
 
+    # Windows 安装包与版本清单。放在仓库外，npm run build 不会清掉。
+    # 文件还不存在时这里是 404，网站显示「即将提供」。发布步骤见 windows-desktop.md。
+    location = /releases/desktop-windows.json {
+        alias /var/lib/easyai/releases/desktop-windows.json;
+        default_type application/json;
+        add_header Cache-Control "no-cache";
+    }
+
+    location ^~ /releases/windows/ {
+        alias /var/lib/easyai/releases/windows/;
+        default_type application/octet-stream;
+        add_header Content-Disposition "attachment";
+        add_header Cache-Control "public, max-age=86400";
+    }
+
     # /api/files/ 和 /api/thumbnails/v1/ 的缓存头由后端设置：
     # 成功图片一年 immutable，缩略图失败 no-store。
     # 不在这里给全部 /api/ 添加缓存头，也不要隐藏上游 Cache-Control。
@@ -483,6 +498,7 @@ git diff --stat <服务器当前 HEAD>..origin/master
 | 仅 `src/`（前端） | `npm run build` | ❌ 不需要（静态产物即时生效） |
 | `server/`（后端） | `npm run build:server` | ✅ `pm2 restart momo-aigc --update-env` |
 | 仅 `docs/help/`（用户帮助文档） | ❌ 什么都不用执行 | ❌ 不需要（Nginx 直接读仓库目录，`git pull` 后刷新即生效） |
+| Windows 安装包 / 版本号 | 不进 git。上传到 `/var/lib/easyai/releases/` 并改清单 | ❌ 不需要。见 `windows-desktop.md` |
 | `package.json` / `package-lock.json` | `npm install` 后再构建对应部分 | 视情况 |
 | `.env` | 改服务器 `.env` 后 | ✅ `--update-env` 必须加 |
 

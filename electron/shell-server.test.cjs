@@ -62,7 +62,7 @@ test('api origin is scheme and host only', () => {
   assert.throws(() => normalizeApiOrigin('file:///tmp/app'), /http/)
 })
 
-test('serves dist, blocks traversal, and proxies only /api and /docs', async () => {
+test('serves dist, blocks traversal, and proxies /api, /docs, and /releases', async () => {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'easyai-shell-'))
   const outside = path.join(dist, '..', `secret-${path.basename(dist)}`)
   fs.writeFileSync(outside, 'secret')
@@ -139,6 +139,14 @@ test('serves dist, blocks traversal, and proxies only /api and /docs', async () 
 
     const docs = await request(`${shell.url}docs/help`)
     assert.equal(docs.status, 201)
+
+    const release = await request(`${shell.url}releases/desktop-windows.json`)
+    assert.equal(release.status, 201)
+    assert.equal(seen.at(-1).url, '/releases/desktop-windows.json')
+    assert.equal(seen.at(-1).host, new URL(upstream.origin).host)
+
+    const notRelease = await request(`${shell.url}releases-other`)
+    assert.equal(notRelease.status, 404)
 
     const notApi = await request(`${shell.url}apiv2`)
     assert.equal(notApi.status, 404)

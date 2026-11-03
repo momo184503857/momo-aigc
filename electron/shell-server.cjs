@@ -1,7 +1,8 @@
 'use strict'
 
 // 本地壳的静态服务：固定 loopback 源提供 Vite dist，并把站点原本的
-// 相对路径 /api、/docs 转到现有后端。不保存 Key，不改请求契约。
+// 相对路径 /api、/docs、/releases 转到现有后端。不保存 Key，不改请求契约。
+// /releases 让壳里的网页读到服务器上的 Windows 版本清单，而不是安装包里的占位文件。
 
 const http = require('node:http')
 const https = require('node:https')
@@ -66,6 +67,8 @@ function isProxyPath(pathname) {
     || pathname.startsWith('/api/')
     || pathname === '/docs'
     || pathname.startsWith('/docs/')
+    || pathname === '/releases'
+    || pathname.startsWith('/releases/')
 }
 
 function resolveDistFile(distDir, urlPath) {

@@ -29,6 +29,8 @@
       "main.cjs",
       "preload.cjs",
       "shell-server.cjs",
+      "desktop-release.cjs",
+      "desktop-update.cjs",
       "dist/**/*",
       "package.json"
     ],
