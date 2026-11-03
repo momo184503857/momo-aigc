@@ -38,6 +38,7 @@ interface TaskRow {
   user_id: number
   task_no: string | null
   provider_task_id?: string | null
+  client_direct?: number | boolean
   toapis_task_id?: string
   model: string
   prompt: string
@@ -66,6 +67,8 @@ const pageSize = ref(20)
 const total = ref(0)
 const filterStatus = ref('')
 const filterUserId = ref('')
+const bindDraft = ref<Record<number, string>>({})
+const bindingId = ref(0)
 
 // reka SelectItem 不接受空字符串 value，用哨兵值表示「全部」（替代原 clearable）
 const ALL_STATUS = '__all__'
@@ -100,6 +103,28 @@ async function loadTasks() {
     error('加载任务列表失败')
   } finally {
     loading.value = false
+  }
+}
+
+function canBindClientTask(row: TaskRow) {
+  return !!row.client_direct && !row.provider_task_id && row.status !== 'completed'
+}
+
+async function bindClientTask(row: TaskRow) {
+  const providerTaskId = (bindDraft.value[row.id] || '').trim()
+  if (!providerTaskId) {
+    warning('请填写上游任务号')
+    return
+  }
+  bindingId.value = row.id
+  try {
+    await adminApi.bindClientTask(row.id, providerTaskId)
+    success('已绑定上游任务号。用户打开该任务后会继续查询并转存结果。')
+    await loadTasks()
+  } catch (err) {
+    error(err, '绑定失败')
+  } finally {
+    bindingId.value = 0
   }
 }
 
@@ -205,6 +230,13 @@ watch([filterStatus, filterUserId], () => { page.value = 1; loadTasks() })
                 <TableCell>{{ toBJMinute(row.created_at) }}</TableCell>
                 <TableCell class="text-right">
                   <Button
+                    v-if="canBindClientTask(row)"
+                    variant="outline"
+                    size="sm"
+                    class="mr-2"
+                    @click="toggleExpand(row.id)"
+                  >绑定</Button>
+                  <Button
                     variant="destructive"
                     size="sm"
 
@@ -214,6 +246,15 @@ watch([filterStatus, filterUserId], () => { page.value = 1; loadTasks() })
               </TableRow>
               <TableRow v-if="expandedIds.has(row.id)">
                 <TableCell :colspan="10" class="p-3">
+                  <div v-if="canBindClientTask(row)" class="mb-3 flex max-w-xl items-center gap-2">
+                    <Input
+                      v-model="bindDraft[row.id]"
+                      placeholder="ToAPIs 上游任务号"
+                      aria-label="上游任务号"
+                      @keyup.enter="bindClientTask(row)"
+                    />
+                    <Button size="sm" :disabled="bindingId === row.id" @click="bindClientTask(row)">绑定并恢复</Button>
+                  </div>
                   <div v-if="row.route_attempts?.length" class="overflow-auto rounded-lg border">
                     <Table>
                       <TableHeader>

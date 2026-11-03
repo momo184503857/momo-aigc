@@ -33,6 +33,7 @@ import { useServerStatusStore } from '@/stores/serverStatus'
 import { generationApi } from '@/services/generationApi'
 import { submitTask } from '@/services/imageGeneration'
 import { translateError } from '@/utils/errors'
+import { isClientReportError, readPendingReport } from '@/services/clientReport'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
 import type { ModelId } from '@/types/adapter'
@@ -329,6 +330,11 @@ async function handleGenerate() {
         await sleep(3000)
       }
     } catch (e: any) {
+      if (isClientReportError(e)) {
+        row.taskId = e.taskId
+        if (e.taskNo) row.toapisTaskId = e.taskNo
+        window.dispatchEvent(new CustomEvent('canvas:task-created'))
+      }
       if (e?.response?.status === 402) {
         warning(e.response.data?.error || '积分不足，已停止提交')
         row.status = 'failed'
@@ -344,6 +350,7 @@ async function handleGenerate() {
       row.status = 'failed'
       row.errorMsg = msg
       error(`第 ${i + 1} 条提交失败：${msg}`)
+      if (isClientReportError(e) && row.taskId) startPollingRow(row)
       // Continue with next
     }
   }
@@ -370,6 +377,9 @@ function startPollingRow(row: TableRow) {
       } else if (result.status === 'failed') {
         row.status = 'failed'
         row.errorMsg = result.errorMessage || '生成失败'
+        if (result.errorCode === 'CLIENT_PROGRESS_LOST' && row.taskId && (readPendingReport(row.taskId)?.attemptsLeft ?? 0) > 0) {
+          return
+        }
         clearInterval(timer)
       }
     } catch {
@@ -406,6 +416,10 @@ async function retryRow(row: TableRow) {
     window.dispatchEvent(new CustomEvent('canvas:task-created'))
     startPollingRow(row)
   } catch (e: any) {
+    if (isClientReportError(e)) {
+      row.taskId = e.taskId
+      if (e.taskNo) row.toapisTaskId = e.taskNo
+    }
     const msg = e?.response?.data?.error || translateError(e)
     row.status = 'failed'
     row.errorMsg = msg

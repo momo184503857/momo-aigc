@@ -1,4 +1,11 @@
 import http from './http'
+import {
+  clearPendingReport,
+  isRetryableReportError,
+  readPendingReport,
+  rememberPendingReport,
+  retryReport,
+} from './clientReport'
 
 /**
  * 生图编排 API（ai-provider 重构）。
@@ -93,6 +100,31 @@ export interface GenerationTaskRecord {
   [key: string]: unknown
 }
 
+function failedReportOverlay(
+  res: { data?: { data?: GenerationStatus } },
+  message: string,
+) {
+  return {
+    ...res,
+    data: {
+      success: true,
+      ...res.data,
+      data: {
+        ...(res.data?.data || { status: 'failed', progress: 0, resultUrls: [] }),
+        status: 'failed',
+        errorMessage: message,
+        errorCode: 'CLIENT_PROGRESS_LOST',
+      },
+    },
+  }
+}
+
+async function advanceAndRefetch(taskId: number | string, data: GenerationStatus) {
+  const { advanceClientTask } = await import('./clientGeneration')
+  await advanceClientTask(data)
+  return http.get(`/generations/${taskId}/status`)
+}
+
 export const generationApi = {
   /** 当前用户的全量待完成任务数，不受任务列表分页和筛选影响 */
   summary(): Promise<{ data: { data: GenerationTaskSummary } }> {
@@ -106,21 +138,61 @@ export const generationApi = {
   /** 单次状态。浏览器直连任务会在本地再查一次上游，Key 不经过本接口。 */
   async getStatus(taskId: number | string): Promise<{ data: { success: boolean; data: GenerationStatus } }> {
     const res = await http.get(`/generations/${taskId}/status`)
-    const data = res.data?.data
-    if (data?.clientDirect && data.status !== 'completed' && data.status !== 'failed') {
-      const { advanceClientTask } = await import('./clientGeneration')
-      await advanceClientTask(data)
-      return http.get(`/generations/${taskId}/status`)
+    const data = res.data?.data as GenerationStatus | undefined
+    if (!data?.clientDirect || data.status === 'completed') return res
+
+    const taskKey = Number(data.taskId || taskId)
+    const pending = readPendingReport(taskKey)
+    if (data.providerTaskId) clearPendingReport(taskKey)
+
+    if (pending?.providerTaskId && !data.providerTaskId) {
+      if ((pending.attemptsLeft ?? 0) > 0) {
+        rememberPendingReport(taskKey, { ...pending, attemptsLeft: pending.attemptsLeft - 1 })
+        try {
+          await generationApi.clientProgress(taskKey, {
+            providerTaskId: pending.providerTaskId,
+            progress: Math.max(5, data.progress || 0),
+          }, { retry: false })
+          clearPendingReport(taskKey)
+          const revived = await http.get(`/generations/${taskId}/status`)
+          const next = revived.data?.data as GenerationStatus | undefined
+          if (next?.clientDirect && next.providerTaskId && next.status !== 'completed' && next.status !== 'failed') {
+            return advanceAndRefetch(taskId, next)
+          }
+          return revived
+        } catch (error) {
+          if (!isRetryableReportError(error)) {
+            rememberPendingReport(taskKey, { ...pending, attemptsLeft: 0 })
+          }
+          if (data.status === 'failed') return res
+          return failedReportOverlay(res, pending.message)
+        }
+      }
+      if (data.status !== 'failed') return failedReportOverlay(res, pending.message)
+    } else if (pending && !data.providerTaskId && data.status !== 'failed') {
+      return failedReportOverlay(res, pending.message)
     }
-    return res
+
+    if (data.status === 'failed') return res
+    return advanceAndRefetch(taskId, data)
   },
 
-  clientProgress(taskId: number | string, body: { providerTaskId?: string; progress?: number }) {
-    return http.post(`/generations/${taskId}/client-progress`, body)
+  clientProgress(
+    taskId: number | string,
+    body: { providerTaskId?: string; progress?: number },
+    options?: { retry?: boolean },
+  ) {
+    const post = () => http.post(`/generations/${taskId}/client-progress`, body)
+    return options?.retry === false ? post() : retryReport(post)
   },
 
   clientFail(taskId: number | string, errorMessage: string, errorCode = 'UPSTREAM_ERROR') {
-    return http.post(`/generations/${taskId}/client-fail`, { errorMessage, errorCode })
+    return retryReport(() => http.post(`/generations/${taskId}/client-fail`, { errorMessage, errorCode }))
+  },
+
+  /** 把已知的上游任务号写回卡住的浏览器直连任务，之后轮询会继续转存。 */
+  clientBind(taskId: number | string, providerTaskId: string) {
+    return retryReport(() => http.post(`/generations/${taskId}/client-bind`, { providerTaskId }))
   },
 
   clientComplete(taskId: number | string, resultUrls: string[]) {

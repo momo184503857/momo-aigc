@@ -23,6 +23,10 @@ export const adminApi = {
   deleteTask(id: number) {
     return http.delete(`/admin/tasks/${id}`)
   },
+  /** 把已知上游任务号写回卡住的浏览器直连任务。用户打开页面后继续转存。 */
+  bindClientTask(id: number, providerTaskId: string) {
+    return http.post(`/admin/tasks/${id}/client-bind`, { providerTaskId })
+  },
 
   // 统一活动日志（任务 + 积分流水）
   listActivity(params?: { page?: number; pageSize?: number; user?: string; task_id?: string; type?: string; status?: string; start_date?: string; end_date?: string }) {

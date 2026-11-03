@@ -38,6 +38,7 @@ import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { buyerShowBatchApi } from '@/services/buyerShowBatchApi'
 import type { BatchItemRow } from '@/services/buyerShowBatchApi'
 import { translateError } from '@/utils/errors'
+import { isClientReportError, readPendingReport } from '@/services/clientReport'
 import { DsComposer, DsComposerSection, DsParameterPanel, DsWorkbench, UiImagePreview, UiEmptyState } from '@/components/design-system'
 import ImageCompareDialog from '@/components/ImageCompareDialog.vue'
 import AddBuyerShowItemsDialog from './AddBuyerShowItemsDialog.vue'
@@ -431,10 +432,16 @@ async function doSubmit(row: TableRow, params: SubmitParams): Promise<{ ok: bool
     startPollingRow(row)
     return { ok: true }
   } catch (e: any) {
+    if (isClientReportError(e)) {
+      row.taskId = e.taskId
+      if (e.taskNo) row.toapisTaskId = e.taskNo
+      window.dispatchEvent(new CustomEvent('canvas:task-created'))
+    }
     const msg = e?.response?.data?.error || translateError(e)
     row.status = 'failed'
     row.errorMsg = msg
     await persistRowStatus(row)
+    if (isClientReportError(e) && row.taskId) startPollingRow(row)
     return { ok: false, err: e }
   }
 }
@@ -486,7 +493,11 @@ async function handleGenerate() {
 async function persistRowStatus(row: TableRow) {
   try {
     await buyerShowBatchApi.updateItem(row.id, {
-      status: row.status, progress: row.progress, errorMessage: row.errorMsg ?? null,
+      status: row.status,
+      progress: row.progress,
+      errorMessage: row.errorMsg ?? null,
+      taskId: row.taskId ?? undefined,
+      toapisTaskId: row.toapisTaskId ?? undefined,
     })
   } catch { /* ignore */ }
 }
@@ -509,6 +520,15 @@ function startPollingRow(row: TableRow) {
         await persistRowStatus(row)
         clearInterval(timer)
       } else if (result.status === 'failed') {
+        // 进度没写回：不要当成瞬时失败再提交一次上游，否则会多扣一次、多生成一张。
+        if (result.errorCode === 'CLIENT_PROGRESS_LOST') {
+          row.status = 'failed'
+          row.errorMsg = result.errorMessage || row.errorMsg || '任务号没能写回服务器'
+          await persistRowStatus(row)
+          if (row.taskId && (readPendingReport(row.taskId)?.attemptsLeft ?? 0) > 0) return
+          clearInterval(timer)
+          return
+        }
         // 提交后 5 秒内失败 → 视为瞬时失败，提示并自动重试（达上限后转终态失败）
         const elapsed = row.submittedAt ? Date.now() - row.submittedAt : Infinity
         if (elapsed < FAST_FAIL_MS && row.autoRetryCount < MAX_AUTO_RETRY) {

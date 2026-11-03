@@ -4,6 +4,11 @@ import { getUserPrompt } from '@/utils/userPrompt'
 import { ref } from 'vue'
 import { CircleAlert, Copy, Download, LoaderCircle } from '@lucide/vue'
 import type { TaskItem } from './TaskList.vue'
+import { Input } from '@/components/design-system'
+import { generationApi } from '@/services/generationApi'
+import { clearPendingReport, readPendingReport } from '@/services/clientReport'
+import { patchLoadedTask } from '@/composables/useTaskManager'
+import { useUiFeedback } from '@/composables/useUiFeedback'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { getFeatureLabel } from '@/configs/featureConfig'
 import { useClipboard } from '@/composables/useClipboard'
@@ -19,6 +24,9 @@ import {
   DialogTitle,
 } from '@/components/design-system/primitives/dialog'
 const { copy } = useClipboard()
+const { success, warning, error } = useUiFeedback()
+const providerTaskDraft = ref('')
+const binding = ref(false)
 
 const modelCatalog = useModelCatalogStore()
 
@@ -36,6 +44,7 @@ async function reload() {
   detailError.value = false
   try {
     displayTask.value = await props.loadTask(props.task)
+    if (!providerTaskDraft.value) providerTaskDraft.value = suggestedProviderTaskId(displayTask.value)
     emit('loaded', displayTask.value)
   } catch {
     detailError.value = true
@@ -44,8 +53,25 @@ async function reload() {
   }
 }
 
+function isClientDirect(task: TaskItem): boolean {
+  return task.client_direct === 1 || task.client_direct === true || task.clientDirect === true
+}
+
+function canBindUpstream(task: TaskItem | null): boolean {
+  if (!task || !isClientDirect(task) || task.status === 'completed') return false
+  return !task.provider_task_id
+}
+
+function suggestedProviderTaskId(task: TaskItem): string {
+  const pending = readPendingReport(task.id)
+  if (pending?.providerTaskId) return pending.providerTaskId
+  const matched = task.error_message?.match(/任务号\s+([^\s，。）)]+)/)
+  return matched?.[1] || ''
+}
+
 function open() {
   displayTask.value = props.task
+  providerTaskDraft.value = props.task ? suggestedProviderTaskId(props.task) : ''
   visible.value = true
   void reload()
 }
@@ -63,6 +89,46 @@ function openImage(url: string) {
 
 async function handleDownload(url: string) {
   await downloadUrl(url, 'result.png')
+}
+
+function applyStatus(task: TaskItem, patch: Partial<TaskItem>) {
+  if (props.task && props.task.id === task.id) Object.assign(props.task, patch)
+  if (displayTask.value && displayTask.value.id === task.id) Object.assign(displayTask.value, patch)
+  patchLoadedTask(task.id, patch)
+  if (displayTask.value) emit('loaded', displayTask.value)
+}
+
+async function bindUpstream() {
+  const task = displayTask.value
+  if (!task || binding.value) return
+  const providerTaskId = providerTaskDraft.value.trim()
+  if (!providerTaskId) {
+    warning('请填写上游任务号')
+    return
+  }
+  binding.value = true
+  try {
+    await generationApi.clientBind(task.id, providerTaskId)
+    clearPendingReport(task.id)
+    const res = await generationApi.getStatus(task.id)
+    const data = res.data.data
+    applyStatus(task, {
+      status: data.status,
+      progress: data.progress ?? task.progress,
+      provider_task_id: data.providerTaskId || providerTaskId,
+      error_message: data.status === 'failed' ? (data.errorMessage || '') : '',
+      error_code: data.errorCode || null,
+      result_image_urls: data.resultUrls?.length ? data.resultUrls : task.result_image_urls,
+      completed_at: data.status === 'completed' ? (data.completedAt || new Date().toISOString()) : task.completed_at,
+    })
+    if (data.status === 'completed') success('已绑定上游任务号，结果已转存')
+    else if (data.status === 'failed') error(data.errorMessage || '上游任务失败')
+    else success('已绑定上游任务号，正在继续查询并转存')
+  } catch (err) {
+    error(err, '绑定失败')
+  } finally {
+    binding.value = false
+  }
 }
 
 const statusMap: Record<string, string> = {
@@ -143,6 +209,19 @@ function statusVariant(status: string): 'success' | 'destructive' | 'secondary' 
           <div v-if="displayTask.error_message" class="detail-cell col-span-2">
             <dt>错误信息</dt>
             <dd class="text-destructive">{{ displayTask.error_message }}</dd>
+          </div>
+          <div v-if="canBindUpstream(displayTask)" class="detail-cell col-span-2">
+            <dt>上游任务号</dt>
+            <dd class="flex flex-1 items-center gap-2">
+              <Input
+                v-model="providerTaskDraft"
+                class="max-w-80"
+                placeholder="ToAPIs 任务号"
+                aria-label="上游任务号"
+                @keyup.enter="bindUpstream"
+              />
+              <Button size="sm" :disabled="binding" @click="bindUpstream">绑定并继续</Button>
+            </dd>
           </div>
         </dl>
 

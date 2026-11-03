@@ -1,5 +1,13 @@
 import http from '@/services/http'
 import { generationApi } from '@/services/generationApi'
+import {
+  ClientReportError,
+  CLIENT_REPORT_RECOVERY_ATTEMPTS,
+  isClientReportError,
+  progressLostMessage,
+  rememberPendingReport,
+  reportLostMessage,
+} from '@/services/clientReport'
 import { ossApi } from '@/services/ossApi'
 import { getLocalKey } from '@/services/localChannelKeys'
 import { pickToapisRoute, readSelectedChannelKey } from '@/services/userFacingChannels'
@@ -105,10 +113,18 @@ async function runUpstream(taskId: number, route: ClientRoute, params: SubmitTas
       resolution: params.resolution,
       refs,
     })
-    await generationApi.clientProgress(taskId, {
-      providerTaskId: submitted.providerTaskId,
-      progress: 5,
-    })
+    try {
+      await generationApi.clientProgress(taskId, {
+        providerTaskId: submitted.providerTaskId,
+        progress: 5,
+      })
+    } catch {
+      throw new ClientReportError(progressLostMessage(submitted.providerTaskId), {
+        taskId,
+        providerTaskId: submitted.providerTaskId,
+        code: 'CLIENT_PROGRESS_LOST',
+      })
+    }
     return
   }
   const images = await submitOpenAiImage({
@@ -153,8 +169,35 @@ export async function orchestrateSubmit(
     try {
       await withLock(task.id, () => runUpstream(task.id, route, params, refs))
     } catch (error) {
-      const message = error instanceof Error ? error.message : '生成失败'
-      await generationApi.clientFail(task.id, message).catch(() => undefined)
+      const report = isClientReportError(error) ? error : null
+      if (report) {
+        report.taskId = task.id
+        report.taskNo = task.taskNo
+      }
+      const message = report?.message || (error instanceof Error ? error.message : '生成失败')
+      const code = report?.code || 'UPSTREAM_ERROR'
+      let reported = false
+      try {
+        await generationApi.clientFail(task.id, message, code)
+        reported = true
+      } catch { /* 失败回报也 502 时，留给超时清扫把任务标失败 */ }
+      if (report) {
+        rememberPendingReport(task.id, {
+          message: report.message,
+          providerTaskId: report.providerTaskId,
+          attemptsLeft: report.providerTaskId ? CLIENT_REPORT_RECOVERY_ATTEMPTS : 0,
+        })
+        throw report
+      }
+      if (!reported) {
+        const lost = new ClientReportError(reportLostMessage(message), {
+          taskId: task.id,
+          taskNo: task.taskNo,
+          code: 'CLIENT_REPORT_LOST',
+        })
+        rememberPendingReport(task.id, { message: lost.message, attemptsLeft: 0 })
+        throw lost
+      }
       throw error instanceof Error ? error : new Error(message)
     }
   }

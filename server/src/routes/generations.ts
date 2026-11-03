@@ -11,6 +11,7 @@ import { saveImage, importResultFromUrl, isStoredUrl } from '../utils/storage.js
 import { findSecretField } from '../utils/noApiKey.js'
 import { resolveClientChannel } from '../utils/clientChannel.js'
 import { CLIENT_DIRECT_GENERATION_INSERT_SQL, clientDirectGenerationInsertArgs } from '../utils/generationTaskInsert.js'
+import { bindClientDirectProviderTask, failStuckClientDirectTasks } from '../utils/clientDirectOrphan.js'
 import { bjDateRangeClause } from '../utils/datetime.js'
 import { roundCredits } from '../utils/credits.js'
 import { userRateLimit } from '../middleware/userRateLimit.js'
@@ -29,6 +30,7 @@ import {
  *
  * POST /api/generations          校验 → 计价预扣 → 落库 → 派发（async 同步提交 / sync 后台执行）
  * GET  /api/generations/:id/status  单次查上游 + 落库 + 转存（importing 抢占式）
+ * POST /api/generations/:id/client-bind  把已知上游任务号写回卡住的浏览器直连任务
  * POST /api/generations/:id/reimport  已完成任务重跑转存
  * GET  /api/generations          任务列表（替代旧 /api/tasks，字段兼容 + taskNo/渠道信息）
  *
@@ -557,19 +559,24 @@ function loadOwnedClientTask(req: AuthRequest, res: any) {
 generationsRouter.post('/:id/client-progress', (req: AuthRequest, res) => {
   const task = loadOwnedClientTask(req, res)
   if (!task) return
-  if (TERMINAL.includes(task.status)) {
+  const progress = Math.max(0, Math.min(99, Number(req.body?.progress) || 0))
+  const rawProviderTaskId = req.body?.providerTaskId ? String(req.body.providerTaskId).trim().slice(0, 255) : ''
+  const providerTaskId = rawProviderTaskId || null
+  // 已完成，或已经失败且带不上新的上游任务号：保持终态。
+  // 失败且还没有 provider_task_id 时允许用本次请求把任务号补上，便于 502 之后恢复转存。
+  if (task.status === 'completed' || (TERMINAL.includes(task.status) && (!providerTaskId || task.provider_task_id))) {
     res.json({ success: true, data: clientStatusData(parseTaskRow(task)) })
     return
   }
-  const progress = Math.max(0, Math.min(99, Number(req.body?.progress) || 0))
-  const providerTaskId = req.body?.providerTaskId ? String(req.body.providerTaskId).slice(0, 255) : null
   db.prepare(`
     UPDATE generation_tasks
     SET status = 'in_progress', progress = ?,
         provider_task_id = COALESCE(?, provider_task_id),
+        error_code = CASE WHEN ? IS NOT NULL THEN NULL ELSE error_code END,
+        error_message = CASE WHEN ? IS NOT NULL THEN NULL ELSE error_message END,
         updated_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-  `).run(progress, providerTaskId, task.id)
+    WHERE id = ? AND status != 'completed'
+  `).run(progress, providerTaskId, providerTaskId, providerTaskId, task.id)
   res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
 })
 
@@ -584,6 +591,17 @@ generationsRouter.post('/:id/client-fail', (req: AuthRequest, res) => {
       SET status = 'failed', error_code = ?, error_message = ?, points_cost = 0, updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND status != 'completed'
     `).run(code, message, task.id)
+  }
+  res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
+})
+
+generationsRouter.post('/:id/client-bind', (req: AuthRequest, res) => {
+  const task = loadOwnedClientTask(req, res)
+  if (!task) return
+  const result = bindClientDirectProviderTask(db, task.id, req.user!.userId, req.body?.providerTaskId)
+  if (!result.ok) {
+    res.status(result.status).json({ success: false, error: result.error })
+    return
   }
   res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
 })
@@ -623,7 +641,9 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
   }
 
   if (task.client_direct) {
-    res.json({ success: true, data: clientStatusData(parseTaskRow(task)) })
+    sweepClientDirectOrphans()
+    const fresh = loadTask(task.id) || task
+    res.json({ success: true, data: clientStatusData(parseTaskRow(fresh)) })
     return
   }
 
@@ -892,7 +912,29 @@ generationsRouter.get('/', userRateLimit('generations-list', 30), (req: AuthRequ
 
 // ── 启动清扫（§4.5）：服务重启不丢任务 ──
 
+/** 直连任务 submitted 且没有上游任务号超过短超时 → 失败，避免一直「生产中」。 */
+export function sweepClientDirectOrphans(): number {
+  const failed = failStuckClientDirectTasks(db)
+  if (failed > 0) console.log(`[generations] 直连任务缺少上游任务号，已自动结束 ${failed} 条`)
+  return failed
+}
+
+const CLIENT_DIRECT_ORPHAN_SWEEP_MS = 60_000
+
+/** 页面关掉后也要清掉卡住的直连任务，不依赖下一次进程重启。 */
+export function startClientDirectOrphanSweep(): () => void {
+  const timer = setInterval(() => {
+    try { sweepClientDirectOrphans() } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.warn(`[generations] 直连孤儿清理失败：${message}`)
+    }
+  }, CLIENT_DIRECT_ORPHAN_SWEEP_MS)
+  timer.unref()
+  return () => clearInterval(timer)
+}
+
 export function sweepOrphanTasks(): void {
+  const stuckDirect = sweepClientDirectOrphans()
   // 1. importing 复位：async 凭 provider_task_id 走轮询重入（重复转存仅浪费存储，objectKey uuid 防脏数据）
   const importing = db.prepare(`
     SELECT t.id, t.provider_task_id, t.channel_model_id FROM generation_tasks t
@@ -941,8 +983,8 @@ export function sweepOrphanTasks(): void {
     }
   }
 
-  if (importing.length > 0 || orphans.length > 0 || staleAsync.length > 0) {
-    console.log(`[generations] 启动清扫：importing 复位 ${importing.length} 条，中断任务标失败 ${orphans.length} 条，超时任务标失败 ${staleAsync.length} 条`)
+  if (importing.length > 0 || orphans.length > 0 || staleAsync.length > 0 || stuckDirect > 0) {
+    console.log(`[generations] 启动清扫：importing 复位 ${importing.length} 条，中断任务标失败 ${orphans.length} 条，超时任务标失败 ${staleAsync.length} 条，直连任务号丢失 ${stuckDirect} 条`)
   }
 }
 

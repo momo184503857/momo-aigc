@@ -40,6 +40,10 @@ export interface TaskItem {
   input_image_urls: string[]
   template_image_ids: number[]
   error_message: string
+  error_code?: string | null
+  /** 浏览器直连（BYOK）任务。详情接口会带上，列表不一定有。 */
+  client_direct?: number | boolean
+  clientDirect?: boolean
   created_at: string
   completed_at: string | null
   is_importing?: boolean

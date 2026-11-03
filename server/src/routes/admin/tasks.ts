@@ -5,6 +5,8 @@ import { authMiddleware, AuthRequest } from '../../middleware/auth.js'
 import { adminMiddleware } from '../../middleware/admin.js'
 import { bjDateRangeClause } from '../../utils/datetime.js'
 import { ADMIN_TASK_PAGE_SIZE_MAX, parseTaskListRow, positiveInt, TASK_PAGE_MAX, taskListSelect } from '../../utils/taskList.js'
+import { findSecretField } from '../../utils/noApiKey.js'
+import { bindClientDirectProviderTask } from '../../utils/clientDirectOrphan.js'
 
 export const adminTasksRouter = Router()
 
@@ -41,7 +43,7 @@ adminTasksRouter.get('/', (req: AuthRequest, res) => {
   ).get(...params) as any
 
   const rows = db.prepare(`
-    SELECT ${taskListSelect('t')}, t.provider_task_id, u.username
+    SELECT ${taskListSelect('t')}, t.provider_task_id, t.client_direct, u.username
     FROM generation_tasks t
     LEFT JOIN users u ON t.user_id = u.id
     ${where}
@@ -67,6 +69,26 @@ adminTasksRouter.get('/', (req: AuthRequest, res) => {
       total: countRow.total, page, pageSize,
     },
   })
+})
+
+// 把已知 ToAPIs 任务号写回卡住的浏览器直连任务。用户下次打开页面会继续查询并转存，Key 仍只留在浏览器。
+adminTasksRouter.post('/:id/client-bind', (req: AuthRequest, res) => {
+  if (findSecretField(req.body)) {
+    res.status(400).json({ success: false, error: 'API Key 不能提交到服务器' })
+    return
+  }
+  const task = db.prepare('SELECT id, user_id FROM generation_tasks WHERE id = ?').get(req.params.id) as { id: number; user_id: number } | undefined
+  if (!task) {
+    res.status(404).json({ success: false, error: '任务不存在' })
+    return
+  }
+  const result = bindClientDirectProviderTask(db, task.id, task.user_id, req.body?.providerTaskId)
+  if (!result.ok) {
+    res.status(result.status).json({ success: false, error: result.error })
+    return
+  }
+  const updated = db.prepare('SELECT id, status, provider_task_id FROM generation_tasks WHERE id = ?').get(task.id)
+  res.json({ success: true, data: updated })
 })
 
 // Delete a task (admin)

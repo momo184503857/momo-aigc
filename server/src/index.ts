@@ -34,7 +34,7 @@ import { adminPhotographyRouter } from './routes/admin/photography.js'
 import { buyerShowRouter, adminBuyerShowRouter } from './routes/buyerShow.js'
 import { buyerShowBatchRouter } from './routes/buyerShowBatch.js'
 import { adminAiConfigRouter } from './routes/admin/aiConfig.js'
-import { generationsRouter, sweepOrphanTasks, waitForSyncTasks } from './routes/generations.js'
+import { generationsRouter, startClientDirectOrphanSweep, sweepOrphanTasks, waitForSyncTasks } from './routes/generations.js'
 import { modelsRouter } from './routes/models.js'
 import { myChannelsRouter } from './routes/myChannels.js'
 import { diagnostics } from './utils/diagnostics.js'
@@ -73,6 +73,7 @@ seed()
 
 // ai-provider：启动清扫（异步渠道凭渠道任务号恢复轮询；同步在途/中断任务标失败退款）
 sweepOrphanTasks()
+const stopClientDirectOrphanSweep = startClientDirectOrphanSweep()
 
 // Routes
 app.use('/api/auth', authRouter)
@@ -117,6 +118,7 @@ const server = app.listen(config.port, () => {
 // 优雅停机：等待同步渠道在途任务落库（最多 10s）
 function shutdown() {
   console.log('[Server] Shutting down…')
+  stopClientDirectOrphanSweep()
   Promise.all([stopImageRetention(), waitForSyncTasks()]).finally(() => server.close(() => {
     void Promise.all([diagnostics.stop(), databaseProbe?.stop()]).finally(() => process.exit(0))
   }))

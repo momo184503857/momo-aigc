@@ -7,6 +7,7 @@ import { useServerStatusStore } from '@/stores/serverStatus'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { generationApi } from '@/services/generationApi'
 import type { GenerationTaskSummary } from '@/services/generationApi'
+import { isClientReportError, readPendingReport } from '@/services/clientReport'
 import { pointsApi } from '@/services/pointsApi'
 import { taskApi } from '@/services/taskApi'
 import { submitTask } from '@/services/imageGeneration'
@@ -42,6 +43,23 @@ function ensureCanvasEventListener(loadHistoryFn: () => void) {
 }
 
 const tasks = ref<TaskItem[]>([])
+const reportEpoch = ref(0)
+
+function taskNeedsPoll(task: TaskItem): boolean {
+  if (!task.id || task.status === 'completed') return false
+  if (['submitted', 'queued', 'in_progress', 'importing'].includes(task.status)) return true
+  if (task.status !== 'failed') return false
+  const pending = readPendingReport(task.id)
+  return !!pending?.providerTaskId && (pending.attemptsLeft ?? 0) > 0
+}
+
+/** 任务详情里绑定上游任务号后，同步列表里的同一条并让轮询重新看见它。 */
+export function patchLoadedTask(id: number, patch: Partial<TaskItem>): void {
+  const task = tasks.value.find((item) => item.id === id)
+  if (task) Object.assign(task, patch)
+  taskDetailCache.delete(id)
+  reportEpoch.value += 1
+}
 const loading = ref(false)
 const loadingMore = ref(false)
 const historyError = ref(false)
@@ -94,9 +112,10 @@ const copyParamsEvent = ref<{ task: TaskItem; ts: number } | null>(null)
 // importing 为服务端内部过渡态（转存抢占），对前端视作进行中
 const ACTIVE_STATUSES = ['submitted', 'queued', 'in_progress', 'importing']
 
-const hasActiveJobs = computed(() =>
-  tasks.value.some((t) => ACTIVE_STATUSES.includes(t.status))
-)
+const hasActiveJobs = computed(() => {
+  void reportEpoch.value
+  return tasks.value.some((task) => taskNeedsPoll(task))
+})
 
 const activeTaskCount = computed(() =>
   tasks.value.filter((t) => ACTIVE_STATUSES.includes(t.status)).length
@@ -442,6 +461,19 @@ export function useTaskManager() {
           await loadUserPoints()
           return
         }
+        // 上游已受理但进度/失败没写回：留下失败卡片，并继续尝试把任务号写回去。
+        if (isClientReportError(e)) {
+          newTask.id = e.taskId
+          if (e.taskNo) newTask.task_no = e.taskNo
+          if (e.providerTaskId) newTask.provider_task_id = e.providerTaskId
+          newTask.status = 'failed'
+          newTask.error_message = e.message
+          scheduleHistoryCachePersist()
+          error(e)
+          startPolling()
+          void pollTask(newTask)
+          continue
+        }
         // 验证错误（如缺少提示词）直接提示，不创建失败任务
         if (e?.message && !e?.response) {
           warning(e.message)
@@ -465,8 +497,7 @@ export function useTaskManager() {
   async function pollAllTasks() {
     if (document.hidden) return
     for (const task of tasks.value) {
-      if (task.status === 'completed' || task.status === 'failed') continue
-      if (!task.id) continue
+      if (!taskNeedsPoll(task)) continue
       try {
         await pollTask(task)
       } catch { /* ignore */ }
@@ -495,7 +526,9 @@ export function useTaskManager() {
           task.error_message = ''
         }
       } else if (result.status === 'failed') {
-        task.error_message = result.errorMessage || ''
+        task.error_message = result.errorMessage || task.error_message || ''
+        const pending = readPendingReport(task.id)
+        if (!pending?.providerTaskId || (pending.attemptsLeft ?? 0) <= 0) reportEpoch.value += 1
       }
     } catch (e: any) {
       task.status = 'unknown'
