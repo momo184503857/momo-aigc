@@ -841,8 +841,11 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
     return
   }
 
-  // 尚未绑定渠道：后台派发可能仍在排队，轮询时补派发。
-  if (!task.channel_model_id) {
+  // 尚未绑定渠道，或服务器中转已写好渠道但提交没发出去：轮询时补派发。
+  // 中转任务落库就带 channel_model_id。每人同时只跑 SYNC_PER_USER_LIMIT 个提交，
+  // 超出的任务以前直接丢掉，之后每次轮询看到「有渠道、没上游任务号」也不再派发，
+  // 界面会一直停在生产中。正在提交的任务已在 routeInFlight 里，这里不会重复打上游。
+  if (!task.channel_model_id || (task.user_relay && !task.provider_task_id)) {
     dispatchRoutedTask(task.id, task.user_id)
     snapshot()
     return
@@ -1133,25 +1136,41 @@ export function sweepOrphanTasks(): void {
     failTaskAndRefund(t.id, 'TASK_TIMEOUT', '任务超时未返回结果，已自动退款')
   }
 
-  // 3. 无渠道任务号的自动路由任务重新派发；旧任务维持失败退款。
+  // 3. 无上游任务号的服务端任务：调用已经开始的维持失败，避免重启后重复扣上游；
+  //    服务器中转若还没有 started 尝试，说明只是槽满没发出去，重启后补派发。
   const orphans = db.prepare(`
     SELECT t.id, t.channel_model_id FROM generation_tasks t
     WHERE t.status IN ('submitted','queued','in_progress')
       AND COALESCE(t.client_direct, 0) = 0
       AND (t.provider_task_id IS NULL OR t.provider_task_id = '')
   `).all() as any[]
+  let orphanFailed = 0
+  let orphanResumed = 0
   for (const t of orphans) {
     const task = loadTask(t.id)
     if (task?.logical_model_id) {
-      if (task.channel_model_id) failCurrentRouteAndContinue(task, 'RESTART_LOST', '服务重启导致当前渠道调用中断')
-      else dispatchRoutedTask(task.id, task.user_id)
+      const started = db.prepare(`
+        SELECT id FROM generation_route_attempts
+        WHERE task_id = ? AND status = 'started' LIMIT 1
+      `).get(task.id)
+      if (task.user_relay && !started) {
+        dispatchRoutedTask(task.id, task.user_id)
+        orphanResumed++
+      } else if (task.channel_model_id) {
+        failCurrentRouteAndContinue(task, 'RESTART_LOST', '服务重启导致当前渠道调用中断')
+        orphanFailed++
+      } else {
+        dispatchRoutedTask(task.id, task.user_id)
+        orphanResumed++
+      }
     } else {
       failTaskAndRefund(t.id, 'RESTART_LOST', '服务重启导致任务中断，已自动退款')
+      orphanFailed++
     }
   }
 
-  if (importing.length > 0 || orphans.length > 0 || staleAsync.length > 0 || stuckDirect > 0) {
-    console.log(`[generations] 启动清扫：importing 复位 ${importing.length} 条，中断任务标失败 ${orphans.length} 条，超时任务标失败 ${staleAsync.length} 条，直连任务号丢失 ${stuckDirect} 条`)
+  if (importing.length > 0 || orphanFailed > 0 || orphanResumed > 0 || staleAsync.length > 0 || stuckDirect > 0) {
+    console.log(`[generations] 启动清扫：importing 复位 ${importing.length} 条，中断任务标失败 ${orphanFailed} 条，未发出的任务补派发 ${orphanResumed} 条，超时任务标失败 ${staleAsync.length} 条，直连任务号丢失 ${stuckDirect} 条`)
   }
 }
 

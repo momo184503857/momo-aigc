@@ -16,7 +16,8 @@ const { hashPassword } = await import('../server/src/utils/password.js')
 const { signToken } = await import('../server/src/utils/jwt.js')
 const { authRouter } = await import('../server/src/routes/auth.js')
 const { meRouter } = await import('../server/src/routes/me.js')
-const { generationsRouter } = await import('../server/src/routes/generations.js')
+const { generationsRouter, sweepOrphanTasks } = await import('../server/src/routes/generations.js')
+const { SERVER_RELAY_GENERATION_INSERT_SQL, serverRelayGenerationInsertArgs } = await import('../server/src/utils/generationTaskInsert.js')
 
 initSchema()
 const password = 'call-mode-test-password'
@@ -159,6 +160,72 @@ try {
   assert.equal(row.channel_model_id, channel.channel_model_id)
   assert.equal(JSON.stringify(row).includes(secret), false)
 
+  function insertRelay(taskNo: string) {
+    const inserted = db.prepare(SERVER_RELAY_GENERATION_INSERT_SQL).run(...serverRelayGenerationInsertArgs({
+      taskNo,
+      userId: firstId,
+      clientBusinessId: null,
+      model: 'relay-stall',
+      prompt: '一只红杯子',
+      size: aspectRatio,
+      resolution,
+      aspectRatio,
+      templateImageIdsJson: null,
+      inputImageUrlsJson: '[]',
+      featureId: null,
+      userPrompt: '一只红杯子',
+      supplementaryImagesJson: '[]',
+      promptSegmentsJson: '{}',
+      negativePrompt: '',
+      suiteId: null,
+      pointIndex: null,
+      logicalModelId: channel.logical_id,
+      channelModelId: channel.channel_model_id,
+      channelProviderId: channel.provider_id,
+    }))
+    return Number(inserted.lastInsertRowid)
+  }
+
+  async function waitRow(id: number) {
+    const until = Date.now() + 4000
+    let current = db.prepare(`SELECT status, error_code, provider_task_id FROM generation_tasks WHERE id = ?`).get(id) as { status: string; error_code: string | null; provider_task_id: string | null }
+    while (Date.now() < until && current.status !== 'failed' && !current.provider_task_id) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      current = db.prepare(`SELECT status, error_code, provider_task_id FROM generation_tasks WHERE id = ?`).get(id) as typeof current
+    }
+    return current
+  }
+
+  // 槽满时中转任务会带着 channel_model_id 留下、没有上游任务号。轮询必须补派发。
+  const stalledId = insertRelay('gen-relay-stalled')
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM generation_route_attempts WHERE task_id = ?`).get(stalledId) as { c: number }).c, 0)
+  const stalledStatus = await realFetch(`${base}/generations/${stalledId}/status`, { headers: headers(firstToken) })
+  assert.equal(stalledStatus.status, 200)
+  const stalled = await waitRow(stalledId)
+  assert.equal(stalled.status, 'failed')
+  assert.notEqual(stalled.error_code, 'RESTART_LOST')
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM generation_route_attempts WHERE task_id = ?`).get(stalledId) as { c: number }).c, 1)
+
+  // 已经向上游发出去但没写回任务号的，重启不能再派一次。
+  const interruptedId = insertRelay('gen-relay-interrupted')
+  db.prepare(`
+    INSERT INTO generation_route_attempts (task_id, attempt_no, channel_model_id, provider_id, status)
+    VALUES (?, 1, ?, ?, 'started')
+  `).run(interruptedId, channel.channel_model_id, channel.provider_id)
+  sweepOrphanTasks()
+  const interrupted = db.prepare(`SELECT status, error_code, provider_task_id FROM generation_tasks WHERE id = ?`).get(interruptedId) as { status: string; error_code: string | null; provider_task_id: string | null }
+  assert.equal(interrupted.status, 'failed')
+  assert.equal(interrupted.error_code, 'RESTART_LOST')
+  assert.equal(interrupted.provider_task_id, null)
+
+  // 从没发出去的中转任务，重启后要补派发，不能标成调用中断。
+  const queuedId = insertRelay('gen-relay-queued')
+  sweepOrphanTasks()
+  const queued = await waitRow(queuedId)
+  assert.equal(queued.status, 'failed')
+  assert.notEqual(queued.error_code, 'RESTART_LOST')
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM generation_route_attempts WHERE task_id = ?`).get(queuedId) as { c: number }).c, 1)
+
   const back = await json(await realFetch(`${base}/me/generation-mode`, {
     method: 'PUT', headers: headers(firstToken), body: JSON.stringify({ mode: 'client_direct' }),
   }))
@@ -178,7 +245,7 @@ try {
   assert.equal(directRow.client_direct, 1)
   assert.equal(directRow.user_relay, 0)
 
-  console.log('生图调用方式通过：默认本地直连、服务器 Key 加密且不回传、中转任务走服务端、切回直连会删 Key。')
+  console.log('生图调用方式通过：默认本地直连、服务器 Key 加密且不回传、中转任务走服务端、槽满任务会在轮询和重启后续跑、切回直连会删 Key。')
 } finally {
   globalThis.fetch = realFetch
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
