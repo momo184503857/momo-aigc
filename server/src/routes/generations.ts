@@ -11,7 +11,7 @@ import { saveImage, importResultFromUrl, isStoredUrl } from '../utils/storage.js
 import { findSecretField } from '../utils/noApiKey.js'
 import { resolveClientChannel } from '../utils/clientChannel.js'
 import { CLIENT_DIRECT_GENERATION_INSERT_SQL, SERVER_RELAY_GENERATION_INSERT_SQL, clientDirectGenerationInsertArgs, serverRelayGenerationInsertArgs } from '../utils/generationTaskInsert.js'
-import { CALL_MODE_SERVER, MISSING_SERVER_KEY, providerIdFromKeyRef, readCallMode, redactSecretText, resolveUserRelayContext, userHasRelayKey } from '../utils/generationCallMode.js'
+import { CALL_MODE_SERVER, MISSING_SERVER_KEY, providerIdFromKeyRef, readCallMode, redactSecretText, releaseIdleRelayKeys, resolveUserRelayContext, userHasRelayKey } from '../utils/generationCallMode.js'
 import { bindClientDirectProviderTask, failStuckClientDirectTasks } from '../utils/clientDirectOrphan.js'
 import { bjDateRangeClause } from '../utils/datetime.js'
 import { roundCredits } from '../utils/credits.js'
@@ -142,6 +142,7 @@ function failTaskAndRefund(taskId: number | string, errorCode: string, errorMess
     `).run(errorCode, errorMessage, task.id)
   })
   tx()
+  if (task.user_relay) releaseIdleRelayKeys(task.user_id)
   console.log(`[generations] 任务 ${task.task_no || task.id} 失败${refund > 0 ? `，退款 ${refund} 积分` : ''}：${errorMessage}`)
 }
 
@@ -208,6 +209,7 @@ function commitImportResult(task: any, imported: string[], rawUrls: string[]): v
       WHERE id = ?
     `).run(JSON.stringify(rawUrls), now, task.id)
   }
+  if (task.user_relay) releaseIdleRelayKeys(task.user_id)
 }
 
 // ── 自动路由执行 ──
@@ -827,8 +829,9 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
     })
   }
 
-  // 终态 / 转存中：直接返回快照
+  // 终态 / 转存中：直接返回快照。本地直连下，中转任务到终态后可以丢掉不再使用的 Key。
   if (TERMINAL.includes(task.status) || task.status === 'importing') {
+    if (TERMINAL.includes(task.status) && task.user_relay) releaseIdleRelayKeys(task.user_id)
     if (task.status === 'importing') {
       // 他端正在转存：返回进行中快照（前端下次轮询会拿到终态）
       res.json({

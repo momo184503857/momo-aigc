@@ -9,6 +9,7 @@ import {
   CLIENT_MODE_HINT,
   SERVER_MODE_HINT,
   generationCallMode,
+  relayTasksHoldingKey,
   serverKeyRefs,
   type GenerationCallMode,
 } from '@/services/generationCallModeState'
@@ -18,6 +19,7 @@ const auth = useAuthStore()
 const { success, error, confirmDanger } = useUiFeedback()
 const saving = ref(false)
 const mode = computed(() => generationCallMode.value)
+const holding = computed(() => relayTasksHoldingKey.value)
 
 async function selectMode(value: unknown) {
   const next = value === 'server_relay' || value === 'client_direct' ? value as GenerationCallMode : null
@@ -26,7 +28,7 @@ async function selectMode(value: unknown) {
     try {
       await confirmDanger({
         title: '切回本地直连',
-        message: '服务器上的 Key 会被删除。',
+        message: '没有未结束的中转任务时，服务器上的 Key 会马上删除。如果还有任务在进行，Key 会留到它们完成后再删，这些任务可以继续查询。',
         confirmText: '切换',
       })
     } catch {
@@ -37,7 +39,12 @@ async function selectMode(value: unknown) {
   try {
     const res = await authApi.updateGenerationMode(next)
     auth.applyGenerationPrefs(res.data.data)
-    success(next === 'server_relay' ? '已改为服务器中转' : '已改为本地直连')
+    const held = Number(res.data.data.relay_tasks_holding_key) || 0
+    success(next === 'server_relay'
+      ? '已改为服务器中转'
+      : held > 0
+        ? `已改为本地直连。还有 ${held} 个中转任务未结束，服务器 Key 会等它们完成后再删除。`
+        : '已改为本地直连')
   } catch (e: any) {
     error(e?.response?.data?.error || '保存失败')
   } finally {
@@ -74,5 +81,8 @@ async function selectMode(value: unknown) {
         <FieldHint label="服务器中转">{{ SERVER_MODE_HINT }}</FieldHint>
       </span>
     </div>
+    <p v-if="mode === 'client_direct' && holding > 0" class="text-muted-foreground mt-3 text-sm">
+      还有 {{ holding }} 个服务器中转任务未结束。新的任务走本地直连；这些任务继续用服务器 Key 查询，全部结束后再删除 Key。
+    </p>
   </section>
 </template>

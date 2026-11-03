@@ -66,7 +66,11 @@ meRouter.put('/relay-keys/:providerId', authMiddleware, (req: AuthRequest, res) 
 meRouter.delete('/relay-keys/:providerId', authMiddleware, (req: AuthRequest, res) => {
   const providerId = providerIdParam(req.params.providerId)
   if (!providerId) { res.status(400).json({ success: false, error: '渠道不存在' }); return }
-  res.json({ success: true, data: deleteRelayKey(req.user!.userId, providerId) })
+  try {
+    res.json({ success: true, data: deleteRelayKey(req.user!.userId, providerId) })
+  } catch (error) {
+    sendCallModeError(res, error)
+  }
 })
 
 meRouter.post('/relay-keys/:providerId/test', authMiddleware, async (req: AuthRequest, res) => {

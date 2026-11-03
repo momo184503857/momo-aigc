@@ -13,6 +13,8 @@ export interface GenerationPrefs {
   generation_call_mode: GenerationCallMode
   server_key_refs: string[]
   server_key_hints: Record<string, string>
+  /** 已切回本地直连，但这把 Key 还要给未结束的中转任务轮询用。 */
+  relay_tasks_holding_key?: number
 }
 
 export function normalizeCallMode(value: unknown): GenerationCallMode | null {
@@ -30,14 +32,26 @@ export function keyRefForProvider(providerId: number): string {
   return `platform:${providerId}`
 }
 
-/** 本地直连绝不保留服务器 Key。读偏好时顺手清掉残留。 */
-export function readGenerationPrefs(userId: number): GenerationPrefs {
-  const row = db.prepare(`SELECT generation_call_mode FROM users WHERE id = ?`).get(userId) as { generation_call_mode?: string } | undefined
-  const mode = normalizeCallMode(row?.generation_call_mode) || CALL_MODE_CLIENT
-  if (mode === CALL_MODE_CLIENT) {
-    db.prepare(`DELETE FROM user_relay_keys WHERE user_id = ?`).run(userId)
-    return { generation_call_mode: CALL_MODE_CLIENT, server_key_refs: [], server_key_hints: {} }
-  }
+/** 未结束的服务器中转任务。终态只有 completed / failed，转存中的 importing 也算还在用 Key。 */
+function countActiveUserRelayTasks(userId: number, providerId?: number): number {
+  const row = (providerId
+    ? db.prepare(`
+        SELECT COUNT(*) AS c FROM generation_tasks
+        WHERE user_id = ?
+          AND COALESCE(user_relay, 0) = 1
+          AND status NOT IN ('completed', 'failed')
+          AND (channel_provider_id = ? OR channel_provider_id IS NULL)
+      `).get(userId, providerId)
+    : db.prepare(`
+        SELECT COUNT(*) AS c FROM generation_tasks
+        WHERE user_id = ?
+          AND COALESCE(user_relay, 0) = 1
+          AND status NOT IN ('completed', 'failed')
+      `).get(userId)) as { c: number } | undefined
+  return Number(row?.c) || 0
+}
+
+function listRelayKeyRefs(userId: number): Pick<GenerationPrefs, 'server_key_refs' | 'server_key_hints'> {
   const keys = db.prepare(`SELECT provider_id, key_hint FROM user_relay_keys WHERE user_id = ? ORDER BY provider_id ASC`).all(userId) as Array<{ provider_id: number; key_hint: string }>
   const server_key_hints: Record<string, string> = {}
   const server_key_refs = keys.map((key) => {
@@ -45,7 +59,37 @@ export function readGenerationPrefs(userId: number): GenerationPrefs {
     if (key.key_hint) server_key_hints[ref] = key.key_hint
     return ref
   })
-  return { generation_call_mode: CALL_MODE_SERVER, server_key_refs, server_key_hints }
+  return { server_key_refs, server_key_hints }
+}
+
+/**
+ * 本地直连不保留空闲的服务器 Key。
+ * 账号上还有未结束的 user_relay 任务时留下，下一轮轮询和补派发仍要解密这把 Key。
+ * 返回仍被这些任务占住的数量；为 0 且当前是本地直连时会删掉 Key。
+ */
+export function releaseIdleRelayKeys(userId: number): number {
+  const active = countActiveUserRelayTasks(userId)
+  if (active === 0 && readCallMode(userId) === CALL_MODE_CLIENT) {
+    db.prepare(`DELETE FROM user_relay_keys WHERE user_id = ?`).run(userId)
+  }
+  return active
+}
+
+/** 本地直连在没有未结束中转任务时清掉残留 Key。有任务则保留，并告诉调用方还占着几条。 */
+export function readGenerationPrefs(userId: number): GenerationPrefs {
+  const mode = readCallMode(userId)
+  if (mode === CALL_MODE_CLIENT) {
+    const holding = releaseIdleRelayKeys(userId)
+    if (holding > 0) {
+      return {
+        generation_call_mode: CALL_MODE_CLIENT,
+        ...listRelayKeyRefs(userId),
+        relay_tasks_holding_key: holding,
+      }
+    }
+    return { generation_call_mode: CALL_MODE_CLIENT, server_key_refs: [], server_key_hints: {} }
+  }
+  return { generation_call_mode: CALL_MODE_SERVER, ...listRelayKeyRefs(userId) }
 }
 
 export function readCallMode(userId: number): GenerationCallMode {
@@ -56,7 +100,8 @@ export function readCallMode(userId: number): GenerationCallMode {
 export function setCallMode(userId: number, mode: GenerationCallMode): GenerationPrefs {
   db.transaction(() => {
     db.prepare(`UPDATE users SET generation_call_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(mode, userId)
-    if (mode === CALL_MODE_CLIENT) db.prepare(`DELETE FROM user_relay_keys WHERE user_id = ?`).run(userId)
+    // 新任务立刻走本地直连；未结束的中转任务还要 Key，空闲时才删。
+    if (mode === CALL_MODE_CLIENT) releaseIdleRelayKeys(userId)
   })()
   return readGenerationPrefs(userId)
 }
@@ -142,6 +187,13 @@ export function saveRelayKey(userId: number, providerId: number, apiKey: string)
 }
 
 export function deleteRelayKey(userId: number, providerId: number): GenerationPrefs {
+  const active = countActiveUserRelayTasks(userId, providerId)
+  if (active > 0) {
+    throw Object.assign(
+      new Error(`还有 ${active} 个服务器中转任务未结束，Key 会等它们完成后再删除`),
+      { status: 409 },
+    )
+  }
   db.prepare(`DELETE FROM user_relay_keys WHERE user_id = ? AND provider_id = ?`).run(userId, providerId)
   return readGenerationPrefs(userId)
 }

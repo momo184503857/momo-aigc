@@ -10,11 +10,14 @@ export const MISSING_SERVER_KEY = '请先在个人设置保存服务器 Key'
 export const generationCallMode = ref<GenerationCallMode>('client_direct')
 export const serverKeyRefs = ref<string[]>([])
 export const serverKeyHints = ref<Record<string, string>>({})
+/** 已切到本地直连，但仍有这么多个中转任务占着服务器 Key。 */
+export const relayTasksHoldingKey = ref(0)
 
 export interface GenerationPrefs {
   generation_call_mode?: string | null
   server_key_refs?: string[] | null
   server_key_hints?: Record<string, string> | null
+  relay_tasks_holding_key?: number | null
 }
 
 export function isServerRelayMode(mode: string | null | undefined = generationCallMode.value): boolean {
@@ -25,6 +28,8 @@ export function setGenerationPrefs(prefs: GenerationPrefs | null | undefined) {
   generationCallMode.value = prefs?.generation_call_mode === 'server_relay' ? 'server_relay' : 'client_direct'
   serverKeyRefs.value = Array.isArray(prefs?.server_key_refs) ? [...prefs.server_key_refs] : []
   serverKeyHints.value = prefs?.server_key_hints && typeof prefs.server_key_hints === 'object' ? { ...prefs.server_key_hints } : {}
+  const holding = Number(prefs?.relay_tasks_holding_key)
+  relayTasksHoldingKey.value = Number.isFinite(holding) && holding > 0 ? holding : 0
 }
 
 export function clearGenerationPrefs() {

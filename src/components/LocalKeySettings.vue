@@ -314,6 +314,15 @@ async function clearEditingKey() {
     const providerId = providerIdFromKeyRef(keyRef)
     if (!providerId) return
     try {
+      await confirmDanger({
+        title: '删除服务器 Key',
+        message: '确定从服务器删除这把 API Key 吗？平台渠道会保留。其它页面如果还有未结束的中转任务，服务器会拒绝删除，避免那些任务丢掉 Key。',
+        confirmText: '删除',
+      })
+    } catch {
+      return
+    }
+    try {
       const res = await authApi.deleteRelayKey(providerId)
       auth.applyGenerationPrefs(res.data.data)
       channelForm.value.keyDraft = ''
@@ -349,7 +358,7 @@ async function deleteRow(row: KeyRow) {
       await confirmDanger({
         title: serverRelay.value ? '删除服务器 Key' : '删除本机 Key',
         message: serverRelay.value
-          ? `确定从服务器删除「${row.name}」的 API Key 吗？平台渠道会保留。`
+          ? `确定从服务器删除「${row.name}」的 API Key 吗？平台渠道会保留。如果还有未结束的中转任务，会拒绝删除。`
           : `确定从这台浏览器删除「${row.name}」的 API Key 吗？平台渠道会保留。`,
         confirmText: '删除',
       })

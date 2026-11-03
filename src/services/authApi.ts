@@ -13,6 +13,7 @@ export interface UserInfo {
   generation_call_mode?: GenerationCallMode
   server_key_refs?: string[]
   server_key_hints?: Record<string, string>
+  relay_tasks_holding_key?: number
 }
 
 export interface LoginResponse {

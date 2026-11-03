@@ -245,7 +245,80 @@ try {
   assert.equal(directRow.client_direct, 1)
   assert.equal(directRow.user_relay, 0)
 
-  console.log('生图调用方式通过：默认本地直连、服务器 Key 加密且不回传、中转任务走服务端、槽满任务会在轮询和重启后续跑、切回直连会删 Key。')
+  // 切回本地时如果还有未结束的中转任务，Key 要留着。下一轮轮询不能因为缺 Key 把任务判失败。
+  await json(await realFetch(`${base}/me/generation-mode`, {
+    method: 'PUT', headers: headers(firstToken), body: JSON.stringify({ mode: 'server_relay' }),
+  }))
+  await json(await realFetch(`${base}/me/relay-keys/${channel.provider_id}`, {
+    method: 'PUT', headers: headers(firstToken), body: JSON.stringify({ apiKey: secret }),
+  }))
+  const inflightId = insertRelay('gen-relay-inflight')
+  db.prepare(`UPDATE generation_tasks SET status = 'in_progress', provider_task_id = ? WHERE id = ?`).run('upstream-still-running', inflightId)
+  const queuedIdHolding = insertRelay('gen-relay-holding-queued')
+  db.prepare(`UPDATE generation_tasks SET status = 'queued' WHERE id = ?`).run(queuedIdHolding)
+  const submittedIdHolding = insertRelay('gen-relay-holding-submitted')
+
+  const held = await json(await realFetch(`${base}/me/generation-mode`, {
+    method: 'PUT', headers: headers(firstToken), body: JSON.stringify({ mode: 'client_direct' }),
+  }))
+  assert.equal(held.data.generation_call_mode, 'client_direct')
+  assert.equal(held.data.relay_tasks_holding_key, 3)
+  assert.deepEqual(held.data.server_key_refs, [`platform:${channel.provider_id}`])
+  assert.equal(JSON.stringify(held).includes(secret), false)
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM user_relay_keys WHERE user_id = ?`).get(firstId) as { c: number }).c, 1)
+
+  const profileWhileHeld = await json(await realFetch(`${base}/me`, { headers: headers(firstToken) }))
+  assert.equal(profileWhileHeld.data.relay_tasks_holding_key, 3)
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM user_relay_keys WHERE user_id = ?`).get(firstId) as { c: number }).c, 1)
+
+  const polled = await json(await realFetch(`${base}/generations/${inflightId}/status`, { headers: headers(firstToken) }))
+  assert.equal(polled.success, true)
+  assert.equal(polled.data.status, 'in_progress')
+  assert.equal(polled.data.errorCode, undefined)
+  const afterPoll = db.prepare(`SELECT status, error_code, error_message FROM generation_tasks WHERE id = ?`).get(inflightId) as { status: string; error_code: string | null; error_message: string | null }
+  assert.equal(afterPoll.status, 'in_progress')
+  assert.equal(afterPoll.error_code, null)
+  assert.equal(String(afterPoll.error_message || '').includes('保存服务器 Key'), false)
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM user_relay_keys WHERE user_id = ?`).get(firstId) as { c: number }).c, 1)
+
+  const blockedDelete = await realFetch(`${base}/me/relay-keys/${channel.provider_id}`, {
+    method: 'DELETE', headers: headers(firstToken),
+  })
+  assert.equal(blockedDelete.status, 409)
+  assert.match((await json(blockedDelete)).error, /3 个服务器中转任务未结束/)
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM user_relay_keys WHERE user_id = ?`).get(firstId) as { c: number }).c, 1)
+
+  const whileHeld = await json(await realFetch(`${base}/generations`, {
+    method: 'POST', headers: headers(firstToken),
+    body: JSON.stringify({
+      logicalModelId: channel.logical_id, prompt: '一只绿杯子', resolution, aspectRatio,
+      channelRef: `platform-model:${channel.channel_model_id}`,
+    }),
+  }))
+  assert.equal(whileHeld.data.callMode, 'client_direct')
+  const whileHeldRow = db.prepare(`SELECT client_direct, user_relay FROM generation_tasks WHERE id = ?`).get(whileHeld.data.tasks[0].id) as { client_direct: number; user_relay: number }
+  assert.equal(whileHeldRow.client_direct, 1)
+  assert.equal(whileHeldRow.user_relay, 0)
+
+  db.prepare(`UPDATE generation_tasks SET status = 'completed' WHERE id = ?`).run(inflightId)
+  const oneDone = await json(await realFetch(`${base}/generations/${inflightId}/status`, { headers: headers(firstToken) }))
+  assert.equal(oneDone.data.status, 'completed')
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM user_relay_keys WHERE user_id = ?`).get(firstId) as { c: number }).c, 1)
+
+  db.prepare(`UPDATE generation_tasks SET status = 'completed' WHERE id IN (?, ?)`).run(queuedIdHolding, submittedIdHolding)
+  const released = await json(await realFetch(`${base}/generations/${queuedIdHolding}/status`, { headers: headers(firstToken) }))
+  assert.equal(released.data.status, 'completed')
+  assert.equal((db.prepare(`SELECT COUNT(*) AS c FROM user_relay_keys WHERE user_id = ?`).get(firstId) as { c: number }).c, 0)
+  const idleProfile = await json(await realFetch(`${base}/me`, { headers: headers(firstToken) }))
+  assert.equal(idleProfile.data.relay_tasks_holding_key, undefined)
+  assert.deepEqual(idleProfile.data.server_key_refs, [])
+
+  const removed = await realFetch(`${base}/me/relay-keys/${channel.provider_id}`, {
+    method: 'DELETE', headers: headers(firstToken),
+  })
+  assert.equal(removed.status, 200)
+
+  console.log('生图调用方式通过：默认本地直连、服务器 Key 加密且不回传、中转任务走服务端、槽满任务会在轮询和重启后续跑、空闲时切回直连会删 Key、进行中的中转任务会留着 Key 直到结束。')
 } finally {
   globalThis.fetch = realFetch
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
