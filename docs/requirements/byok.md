@@ -24,7 +24,7 @@
 
 ## 渠道 × 模型价格（管理端）
 
-管理员在「模型配置 → 渠道价格」为每个目录渠道 × 每个生图逻辑模型填写各分辨率的 **ToAPIs 积分**。存在 `channel_model_prices`。留空表示未设置，不是 0。人民币不入库，界面按 1000 积分 = 35 元换算到分（3 积分显示 ¥0.11，5 积分显示 ¥0.18）。启动时一次性标记 `seed_toapis_credit_prices_v2` 把平台 ToAPIs 的六个生图逻辑模型覆盖为：image2 `gpt-image-2` 3/4/5，image2.5 `gpt-image-2.5` 4.5/6/7.5，banana pro `gemini-3-pro-image-preview` 8/10/12，banana 2 `gemini-3.1-flash-image-preview` 5/6/8，banana 2.1 `gemini-nano-banana-2.1` 3/4/6，banana 2.1 vip `gemini-nano-banana-2.1-vip` 4/6/10（顺序均为 1K/2K/4K）。不写 `gpt_web`，不改其他渠道。标记完成后管理员再改不会被启动覆盖。用户选模型和清晰度时，有单元格才显示「积分 · 人民币」。`GET /v1/pricing` 需要用户 Key，且返回的是该 Key 的美元价，不在服务端代查。
+管理员在「模型配置 → 渠道价格」为每个目录渠道 × 每个生图逻辑模型填写各分辨率的 **ToAPIs 积分**。存在 `channel_model_prices`。留空表示未设置，不是 0。人民币不入库，界面按 1000 积分 = 35 元换算到分（3 积分显示 ¥0.11，5 积分显示 ¥0.18）。启动时一次性标记 `seed_toapis_credit_prices_v2` 把平台 ToAPIs 的六个生图逻辑模型覆盖为：image2 `gpt-image-2` 3/4/5，image2.5 `gpt-image-2.5` 4.5/6/7.5，banana pro `gemini-3-pro-image-preview` 8/10/12，banana 2 `gemini-3.1-flash-image-preview` 5/6/8，banana 2.1 `gemini-nano-banana-2.1` 3/4/6，banana 2.1 vip `gemini-nano-banana-2.1-vip` 4/6/10（顺序均为 1K/2K/4K）。不写 `gpt_web`，不改其他渠道。标记完成后管理员再改不会被启动覆盖。用户选模型和清晰度时，有单元格才显示人民币（如 `标准 1K · ¥0.11`），不显示积分。`GET /v1/pricing` 需要用户 Key，且返回的是该 Key 的美元价，不在服务端代查。
 
 ## 已落地
 

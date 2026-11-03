@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { toapisModelPriceDescription, toapisPriceLabels } from '@/services/userFacingChannels'
-/** 业务目录适配层：公共 UI 只接收选项，不访问接口。有 ToAPIs 积分时带上各分辨率价格。 */
+/** 业务目录适配层：公共 UI 只接收选项，不访问接口。有标价时带上各分辨率的人民币。 */
 export function useGenerationModelOptions() {
   const catalog = useModelCatalogStore()
   return computed(() => catalog.flatImageModels.map(model => {

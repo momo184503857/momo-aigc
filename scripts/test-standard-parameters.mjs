@@ -10,6 +10,8 @@ assert(panel.indexOf("emit('update:resolution', value)") < panel.indexOf("emit('
 assert.match(panel, /taskCount !== undefined/, '批量任务数量必须支持零并保持只读')
 assert.match(panel, /resolutionPrice/, '清晰度要能显示当前分辨率价格')
 assert.match(panel, /prices\?\.\[resolution\]/, '价格文案由页面传入，公共组件不换算')
+assert.match(panel, /\$\{label\} · \$\{price\}/, '清晰度胶囊把分辨率名和价格用间隔号连起来')
+assert.equal(panel.includes('积分'), false, '清晰度价格不得再写积分')
 const pages = ['src/components/FeatureForm.vue', 'src/components/PhotographyForm.vue', 'src/components/GenerationForm.vue', 'src/views/buyer-show/MakeBuyerShowPanel.vue', ...['BatchClothesSwapPage', 'BatchPoseSwapPage', 'BatchFaceSwapPage', 'BatchSpreadsheetPage'].map(n => `src/views/tools/${n}.vue`)]
 for (const page of pages) {
   const source = read(page)

@@ -5,7 +5,6 @@ import path from 'node:path'
 import { allowsApiKeyBody } from '../src/services/generationCallModeState.ts'
 import {
   creditsToRmb,
-  formatCreditsRmb,
   formatRmbFromCredits,
   isUserFacingToapisRoute,
   listKeyedToapisChannels,
@@ -21,26 +20,41 @@ assert.equal(allowsApiKeyBody('/me/relay-keys/3', 'get'), false)
 assert.equal(allowsApiKeyBody('/me/relay-keys/nope', 'put'), false)
 assert.equal(creditsToRmb(1000), 35)
 assert.equal(creditsToRmb(6), 0.21)
-assert.equal(formatCreditsRmb(3), '3 积分 · ¥0.11')
-assert.equal(formatCreditsRmb(4), '4 积分 · ¥0.14')
-assert.equal(formatCreditsRmb(4.5), '4.50 积分 · ¥0.16')
-assert.equal(formatCreditsRmb(5), '5 积分 · ¥0.18')
-assert.equal(formatCreditsRmb(6), '6 积分 · ¥0.21')
-assert.equal(formatCreditsRmb(7.5), '7.50 积分 · ¥0.26')
-assert.equal(formatCreditsRmb(8), '8 积分 · ¥0.28')
-assert.equal(formatCreditsRmb(10), '10 积分 · ¥0.35')
-assert.equal(formatCreditsRmb(12), '12 积分 · ¥0.42')
 assert.equal(formatRmbFromCredits(1000), '¥35.00')
 assert.equal(formatRmbFromCredits(3), '¥0.11')
+assert.equal(formatRmbFromCredits(4), '¥0.14')
+assert.equal(formatRmbFromCredits(4.5), '¥0.16')
 assert.equal(formatRmbFromCredits(5), '¥0.18')
-assert.equal(formatRmbFromCredits(8), '¥0.28')
 assert.equal(formatRmbFromCredits(6), '¥0.21')
+assert.equal(formatRmbFromCredits(7.5), '¥0.26')
+assert.equal(formatRmbFromCredits(8), '¥0.28')
+assert.equal(formatRmbFromCredits(10), '¥0.35')
+assert.equal(formatRmbFromCredits(12), '¥0.42')
 assert.equal(formatRmbFromCredits(Number.NaN), '—')
-assert.equal(formatCreditsRmb(Number.NaN), '—')
 const samplePrices = toapisPriceLabels(['1K', '2K', '4K'], { '1K': 3, '2K': 4, '4K': 5 })
-assert.equal(toapisModelPriceDescription(['1K', '2K', '4K'], samplePrices), '1K 3 积分 · ¥0.11 / 2K 4 积分 · ¥0.14 / 4K 5 积分 · ¥0.18')
+assert.equal(toapisModelPriceDescription(['1K', '2K', '4K'], samplePrices), '1K ¥0.11 / 2K ¥0.14 / 4K ¥0.18')
 assert.deepEqual(toapisPriceLabels(['1K', '2K'], null), {})
-assert.deepEqual(toapisPriceLabels(['1K', '2K'], { '1K': 3 }), { '1K': '3 积分 · ¥0.11' })
+assert.deepEqual(toapisPriceLabels(['1K', '2K'], { '1K': 3 }), { '1K': '¥0.11' })
+assert.deepEqual(toapisPriceLabels(['1K', '2K'], {}), {})
+for (const label of [formatRmbFromCredits(3), ...Object.values(samplePrices), toapisModelPriceDescription(['1K', '2K', '4K'], samplePrices)]) {
+  assert.equal(label.includes('积分'), false)
+}
+const priceSurfaces = [
+  'src/composables/useGenerationModelOptions.ts',
+  'src/components/design-system/composites/DsParameterPanel.vue',
+  'src/modules/design-canvas/components/EditBar.vue',
+  'src/modules/design-canvas/components/ModelParamsBar.vue',
+  'src/modules/design-canvas/components/PromptComposer.vue',
+  'src/components/GenerationForm.vue',
+]
+for (const file of priceSurfaces) {
+  const source = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+  assert.equal(source.includes('积分'), false, `${file} 的用户侧价格不得出现积分`)
+  assert.equal(source.includes('formatCreditsRmb'), false, `${file} 不得再用积分加人民币双显`)
+}
+const channels = fs.readFileSync(new URL('../src/services/userFacingChannels.ts', import.meta.url), 'utf8')
+assert.equal(channels.includes('formatCreditsRmb'), false)
+assert.match(channels, /prices\[resolution\] = formatRmbFromCredits\(credits\)/)
 assert.equal(isUserFacingToapisRoute({ adapter: 'toapis', keyRef: 'platform:1' }), true)
 assert.equal(isUserFacingToapisRoute({ adapter: 'toapis', keyRef: 'mine:2' }), false)
 assert.equal(isUserFacingToapisRoute({ adapter: 'openai_image', keyRef: 'platform:3' }), false)
