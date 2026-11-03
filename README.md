@@ -59,12 +59,18 @@ npm run dev             # 前端：Vite，端口 5273，/api 代理到 3000
 | `npm run build` | 前端类型检查 + 生产构建 |
 | `npm run build:server` | 编译后端 TypeScript |
 | `npm run check` | 前后端全量类型检查 |
+| `npm run electron:install` | 只安装 Windows 壳的 Electron 依赖（见下文） |
+| `npm run electron:dev` | 用 Electron 打开正在跑的 Vite |
+| `npm run electron:start` | 用 Electron 打开已构建的 `dist` |
+| `npm run electron:pack:win` | 构建前端并打 Windows 安装包 / 便携版 |
+| `npm run test:electron-shell` | 壳的本地静态服务与 `/api` 代理测试（不需要 Electron） |
 
 ## 目录结构
 
 ```
 src/             前端源码（views / components / stores / services / composables）
 server/src/      后端源码（routes / providers / db / middleware / utils）
+electron/        Windows 壳（只加载现有网页，不含桌面产品功能）
 docs/            文档（产品需求 / 技术方案 / API 参考 / 数据库结构）
 scripts/         运维与校验脚本
 ```
@@ -72,6 +78,37 @@ scripts/         运维与校验脚本
 ## 文档
 
 主要文档位于 `docs/`：现行生图与 Key 模型（`requirements/byok.md`）、产品需求（`requirements/prd.md`）、UI 设计规范（`ui/ui-design-guidelines.md`）、API 参考（`reference/api-spec.md`）、数据库结构（`reference/database-schema.md`）。平台 Key 池与积分预扣（`requirements/fixed-channels.md`、`requirements/billing.md`）已标为历史。
+
+## Windows 桌面壳
+
+Windows 版只是现有网页的 Electron 壳。界面、路由、接口、BYOK（Key 只在渲染进程的 `localStorage`）都与网站相同，没有另一套桌面设置或 Key 存储，也不包含已删除的旧 Windows 客户端（本地订阅、桌面更新等）。
+
+选择打进安装包的是 `npm run build` 产出的 `dist`，而不是直接打开 https://example.com 。这样断网时仍能打开界面，Key 留在本应用自己的本地存储里。壳在固定地址 `http://127.0.0.1:47273` 提供这些静态文件，并把页面原来的相对路径 `/api`、`/docs` 反向代理到 `https://example.com`。代理只改主机名，不改路径、方法或正文。渲染进程关闭 Node 集成（`nodeIntegration: false`，`contextIsolation` 与 `sandbox` 打开）；`electron/preload.cjs` 不暴露任何 API。请求头里的 `Electron/` 和壳名称会被去掉，让浏览器直连上游时更接近普通 Chrome。本地服务只接受本机页面自己的 `Origin`，其它网站不能拿这个端口当代理。
+
+开发模式不走这层代理，直接打开 Vite（默认 `http://127.0.0.1:5273`，由 Vite 把 `/api` 转到本机后端）。因此 `electron:dev` 与浏览器开发页共用一份本地存储；安装包 / `electron:start` 的存储在 `127.0.0.1:47273`，和网站、和 Vite 都不是同一份，需要在壳里单独填写 Key。
+
+### 仅壳需要的安装
+
+日常网页开发仍是仓库根目录的 `npm install`，不会下载 Electron。要跑壳或打 Windows 包时再执行：
+
+```bash
+npm run electron:install
+```
+
+这会在 `electron/` 安装 `electron` 和 `electron-builder`，并下载 Electron 运行时。打包命令本身会先跑 `npm run build`。请在 Windows 上执行 `npm run electron:pack:win`，产物是 NSIS 安装包和 portable，都在 `electron/release/`。安装包未签名，图标是 Electron 默认图标，没有自动更新。在 Linux 上交叉打包时，NSIS 需要 wine，缺 wine 的话整条脚本会在安装包那一步失败；portable 目标本身可以单独打（在 `electron/` 里执行 `npx electron-builder --win portable --x64`）。
+
+| 命令 | 说明 |
+|------|------|
+| `npm run electron:dev` | 另开终端先跑 `npm run dev`（要接口再加 `npm run dev:server`） |
+| `npm run electron:start` | 先有 `dist`（`npm run build`）。API 默认 `https://example.com` |
+| `npm run electron:pack:win` | 根目录构建前端，再打 Windows x64 安装包和便携版 |
+| `npm run test:electron-shell` | 不启动 Electron，检查静态文件与 API 代理 |
+
+可选环境变量（没有设置界面）：
+
+- `ELECTRON_RENDERER_URL`：开发模式要打开的地址，默认 `http://127.0.0.1:5273`
+- `EASYAI_API_ORIGIN`：壳代理的上游源，默认 `https://example.com`。指到本机后端时可设 `http://127.0.0.1:3000`
+- `EASYAI_SHELL_PORT`：默认 `47273`。改端口会换成另一份 `localStorage`（已保存的 Key 不会跟着走）
 
 ## 许可
 

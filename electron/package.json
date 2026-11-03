@@ -1,0 +1,61 @@
+{
+  "name": "easyai-windows-shell",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Windows Electron shell that loads the existing EasyAI web build. No desktop product features.",
+  "author": "EasyAI",
+  "homepage": "https://example.com",
+  "main": "main.cjs",
+  "scripts": {
+    "postinstall": "node ./node_modules/electron/install.js",
+    "dev": "electron . --dev",
+    "start": "electron .",
+    "pack:win": "node ./sync-dist.cjs && electron-builder --win nsis portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.2.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "center.easyai.shell",
+    "productName": "EasyAI",
+    "executableName": "EasyAI",
+    "asar": true,
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "shell-server.cjs",
+      "dist/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "简单ai",
+      "artifactName": "EasyAI-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "EasyAI-Portable-${version}.${ext}"
+    }
+  }
+}
