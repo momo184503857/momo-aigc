@@ -3,7 +3,7 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason } = useGenerationChannel()
 import { DsFileInput } from '@/components/design-system'
 /**
  * 表格批量生图 —— Excel 驱动的批量生图
@@ -482,7 +482,7 @@ function goBack() {
     step.value = 'upload'
     return
   }
-  router.push('/toolbox')
+  router.push('/home?category=batch')
 }
 
 // ─── Lifecycle ───
@@ -504,12 +504,12 @@ onUnmounted(() => {
         <template #crumb>
           <Button
             variant="ghost"
-            :aria-label="step === 'preview' ? '返回上传' : '返回批量工具'"
+            :aria-label="step === 'preview' ? '返回上传' : '返回首页'"
             :title="step === 'generating' ? '生成过程中不可返回' : undefined"
             :disabled="step === 'generating'"
             @click="goBack"
           >
-            <ArrowLeft class="size-3.5" />{{ step === 'preview' ? '返回上传' : '批量工具' }}
+            <ArrowLeft class="size-3.5" />{{ step === 'preview' ? '返回上传' : '首页' }}
           </Button>
         </template>
 
@@ -555,7 +555,6 @@ onUnmounted(() => {
             v-model:model-id="selectedModelId"
             :models="generationModels"
             :channels="generationChannels"
-            :key-hint="keyHint"
             :missing-key-reason="missingKeyReason"
             v-model:channel-key="channelKey"
             :models-loading="!modelCatalog.loaded"

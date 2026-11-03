@@ -11,6 +11,7 @@ const {
   SHELL_PORT,
   createShellServer,
   normalizeApiOrigin,
+  resolveApiOrigin,
   realOrSelf,
 } = require('./shell-server.cjs')
 
@@ -60,6 +61,14 @@ test('api origin is scheme and host only', () => {
   assert.equal(normalizeApiOrigin('http://127.0.0.1:3000'), 'http://127.0.0.1:3000')
   assert.throws(() => normalizeApiOrigin('https://example.com/api'), /路径/)
   assert.throws(() => normalizeApiOrigin('file:///tmp/app'), /http/)
+})
+
+test('packaged API origin works without an environment variable and runtime overrides it', () => {
+  assert.equal(resolveApiOrigin({ packagedOrigin: 'http://production.test/' }), 'http://production.test')
+  assert.equal(resolveApiOrigin({ runtimeOrigin: 'http://127.0.0.1:3000', packagedOrigin: 'https://production.test' }), 'http://127.0.0.1:3000')
+  assert.equal(resolveApiOrigin(), 'https://example.com')
+  assert.throws(() => resolveApiOrigin({ packagedOrigin: 'https://production.test/api' }), /路径/)
+  assert.throws(() => resolveApiOrigin({ runtimeOrigin: 'file:///tmp', packagedOrigin: 'https://production.test' }), /http/)
 })
 
 test('serves dist, blocks traversal, and proxies /api, /docs, and /releases', async () => {
@@ -190,6 +199,48 @@ test('upstream failure is a 502', async () => {
   try {
     const res = await request(`${shell.url}api/health`)
     assert.equal(res.status, 502)
+    assert.match(res.headers['content-type'], /application\/json/)
+    assert.equal(res.headers['cache-control'], 'no-store')
+    assert.deepEqual(JSON.parse(res.body), {
+      success: false,
+      error: '暂时无法连接服务器，请检查网络后重试',
+    })
+  } finally {
+    await shell.close()
+    fs.rmSync(dist, { recursive: true, force: true })
+  }
+})
+
+test('DNS failure returns a readable login error without echoing request secrets', async (t) => {
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'easyai-shell-dns-'))
+  fs.writeFileSync(path.join(dist, 'index.html'), 'ok')
+  const originalRequest = http.request
+  t.mock.method(http, 'request', function (options, ...args) {
+    if (options.hostname === 'unavailable.test') {
+      options = {
+        ...options,
+        lookup(_hostname, _options, callback) {
+          callback(Object.assign(new Error('getaddrinfo ENOTFOUND unavailable.test'), { code: 'ENOTFOUND' }))
+        },
+      }
+    }
+    return originalRequest.call(this, options, ...args)
+  })
+  const shell = await createShellServer({ distDir: dist, apiOrigin: 'http://unavailable.test', port: 0 })
+  try {
+    const res = await request(`${shell.url}api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: new URL(shell.url).origin },
+      body: JSON.stringify({ account: 'test-account', password: 'never-echo-this-password' }),
+    })
+    assert.equal(res.status, 502)
+    assert.match(res.headers['content-type'], /application\/json/)
+    assert.deepEqual(JSON.parse(res.body), {
+      success: false,
+      error: '无法解析服务器地址，请检查网络或联系管理员',
+    })
+    assert.equal(res.body.includes('test-account'), false)
+    assert.equal(res.body.includes('never-echo-this-password'), false)
   } finally {
     await shell.close()
     fs.rmSync(dist, { recursive: true, force: true })

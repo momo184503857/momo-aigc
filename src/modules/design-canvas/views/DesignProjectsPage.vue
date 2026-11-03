@@ -100,7 +100,7 @@ onActivated(loadProjects)
   <PageLayout>
     <template #actions>
       <Button :disabled="creating" @click="createProject">
-        <LoaderCircle v-if="creating" class="animate-spin" /><Plus v-else />新建设计
+        <LoaderCircle v-if="creating" class="animate-spin" /><Plus v-else />新建项目
       </Button>
     </template>
 
@@ -111,12 +111,12 @@ onActivated(loadProjects)
       </div>
     </div>
 
-    <UiEmptyState v-else-if="projects.length === 0" title="还没有设计项目，点击「新建设计」，用一句话开始你的第一张设计。" />
+    <UiEmptyState v-else-if="projects.length === 0" title="还没有生图项目，点击「新建项目」，用一句话开始你的第一张图片。" />
 
     <div v-else class="design-projects">
       <Button variant="outline" class="design-project design-project--new" :disabled="creating" @click="createProject">
         <span class="design-project__cover"><Plus class="size-6" /></span>
-        <span class="design-project__name">新建设计</span>
+        <span class="design-project__name">新建项目</span>
       </Button>
       <div v-for="project in projects" :key="project.id" class="design-project">
         <RouterLink class="design-project__open" :to="`/design/${project.id}`" :aria-label="`打开 ${project.name}`">

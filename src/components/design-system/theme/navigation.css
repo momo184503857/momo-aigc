@@ -19,6 +19,11 @@
 .ds-dock-content { display: flex; flex: 1; min-height: 0; align-items: flex-start; justify-content: center; overflow-y: auto; padding-block: var(--ds-space-3); }
 .ds-dock-stack { display: flex; flex-direction: column; gap: var(--ds-space-2); width: 64px; flex-shrink: 0; }
 .ds-navigation-dock { display: flex; flex-direction: column; gap: var(--ds-space-1); width: 64px; flex-shrink: 0; }
+.ds-category-menu { display:flex; flex-direction:column; gap:var(--ds-space-1); min-width:0; }
+.ds-theme [data-slot='button'].ds-category-menu-item { justify-content:flex-start; gap:var(--ds-space-2); width:100%; min-height:var(--ds-control-height); padding-inline:var(--ds-space-3); color:var(--muted-foreground); font-weight:400; }
+.ds-theme .ds-category-menu-item[aria-current='page'] { color:var(--foreground); font-weight:var(--ds-weight-medium); }
+.ds-category-menu-item[aria-current='page'] > svg { color:var(--ds-brand); }
+@media (max-width:767px) { .ds-category-menu { flex-direction:row; overflow-x:auto; max-width:100%; padding-block:var(--ds-space-1); } .ds-theme [data-slot='button'].ds-category-menu-item { width:auto; } }
 .ds-theme [data-slot='button'][data-variant='dock'] { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; width: 100%; padding: var(--ds-space-2) 0; border: 0; border-radius: 14px; background: transparent; color: var(--muted-foreground); font-size: 11.5px; font-weight: 500; letter-spacing: 0; cursor: pointer; }
 .ds-theme [data-slot='button'][data-variant='dock'] > svg { width: 21px; height: 21px; stroke-width: 1.7; }
 .ds-theme [data-slot='button'][data-variant='dock']:hover { background: var(--ds-field); color: var(--foreground); }

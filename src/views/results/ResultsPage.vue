@@ -222,7 +222,7 @@ onMounted(() => {
 <template>
   <PageLayout show-heading>
     <template #header>
-      <h1>我的作品</h1>
+      <h1>我的资产</h1>
       <p>生成成功的图片都在这里，可预览、下载，或批量选择后打包</p>
     </template>
     <template #filters>

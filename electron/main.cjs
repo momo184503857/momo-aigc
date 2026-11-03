@@ -7,11 +7,11 @@
 const { app, BrowserWindow, dialog, session, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
-const { createShellServer, SHELL_HOST, SHELL_PORT } = require('./shell-server.cjs')
+const { createShellServer, resolveApiOrigin, SHELL_HOST, SHELL_PORT } = require('./shell-server.cjs')
+const { apiOrigin: packagedApiOrigin } = require('./package.json')
 const { runWindowsDesktopUpdateReminder } = require('./desktop-update.cjs')
 const { DESKTOP_WINDOWS_MANIFEST_URL } = require('./desktop-release.cjs')
 
-const DEFAULT_API_ORIGIN = 'https://example.com'
 const isDev = process.argv.includes('--dev')
 
 app.setName('EasyAI')
@@ -172,7 +172,7 @@ app.whenReady().then(async () => {
         return
       }
       const port = shellPort()
-      const apiOrigin = process.env.EASYAI_API_ORIGIN || DEFAULT_API_ORIGIN
+      const apiOrigin = resolveApiOrigin({ runtimeOrigin: process.env.EASYAI_API_ORIGIN, packagedOrigin: packagedApiOrigin })
       shellServer = await createShellServer({ distDir, apiOrigin, host: SHELL_HOST, port })
       startUrl = shellServer.url
       console.log(`[easyai-shell] ${startUrl}  →  ${apiOrigin}`)

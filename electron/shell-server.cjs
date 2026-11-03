@@ -62,6 +62,10 @@ function normalizeApiOrigin(value) {
   return `${url.protocol}//${url.host}`
 }
 
+function resolveApiOrigin({ runtimeOrigin, packagedOrigin } = {}) {
+  return normalizeApiOrigin(runtimeOrigin || packagedOrigin || 'https://example.com')
+}
+
 function isProxyPath(pathname) {
   return pathname === '/api'
     || pathname.startsWith('/api/')
@@ -245,7 +249,15 @@ function createShellServer({ distDir, apiOrigin, host = SHELL_HOST, port = SHELL
     upstream.on('error', (error) => {
       console.error('[easyai-shell] proxy', error && error.message)
       if (!res.headersSent) {
-        res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+        const dnsFailure = error && ['ENOTFOUND', 'EAI_AGAIN'].includes(error.code)
+        res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({
+          success: false,
+          error: dnsFailure
+            ? '无法解析服务器地址，请检查网络或联系管理员'
+            : '暂时无法连接服务器，请检查网络后重试',
+        }))
+        return
       }
       res.end()
     })
@@ -303,6 +315,7 @@ module.exports = {
   SHELL_PORT,
   createShellServer,
   normalizeApiOrigin,
+  resolveApiOrigin,
   isProxyPath,
   resolveDistFile,
   realOrSelf,

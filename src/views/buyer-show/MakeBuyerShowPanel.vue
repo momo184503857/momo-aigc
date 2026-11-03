@@ -3,7 +3,7 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason } = useGenerationChannel()
 import { DsFileInput } from '@/components/design-system'
 /**
  * MakeBuyerShowPanel — 制作买家秀（AI买家秀 · Tab 1）
@@ -771,7 +771,6 @@ onUnmounted(() => {
             v-model:model-id="selectedModelId"
             :models="generationModels"
             :channels="generationChannels"
-            :key-hint="keyHint"
             :missing-key-reason="missingKeyReason"
             v-model:channel-key="channelKey"
             :models-loading="!modelCatalog.loaded"

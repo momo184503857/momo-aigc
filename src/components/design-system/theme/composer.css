@@ -25,7 +25,6 @@
 .ds-theme .ds-parameter [data-slot='select-trigger'][data-state='open'] {background:var(--card);border-color:var(--ds-border-strong)}
 .ds-parameter-key {flex-shrink:0;font-weight:400;color:var(--muted-foreground)}
 .ds-parameter-text {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ds-key-row {display:flex;align-items:center;gap:var(--ds-space-1);margin-bottom:var(--ds-space-2)}
 .ds-parameter-after {margin-top:var(--ds-space-3)}
 .ds-action-full {display:flex;flex-direction:column;align-items:stretch;border-top:0;padding-top:0}
 .ds-action-full > [data-slot='button'] {width:100%;min-height:var(--ds-control-lg);border-radius:calc(var(--ds-radius) + 4px);font-size:15px}

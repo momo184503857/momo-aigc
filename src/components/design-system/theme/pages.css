@@ -172,10 +172,13 @@
 .ds-tool-card-actions { display:flex; flex-wrap:wrap; gap:var(--ds-space-2); margin-top:var(--ds-space-3); }
 .ds-tool-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:var(--ds-space-6) var(--ds-space-4); }
 @media (max-width:767px) { .ds-tool-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--ds-space-4) var(--ds-space-3); } }
-/* 首页：大标题 + 图片场景卡 + 最近生成。 */
-.ds-home { display: flex; flex-direction: column; gap: var(--ds-space-8); padding: var(--ds-space-8) var(--ds-space-8) var(--ds-space-16); }
+/* 首页：左侧分类菜单 + 全部场景和批量工具；最近生成仅在全部工具中展示。 */
+.ds-home { display:flex; flex-direction:column; gap:var(--ds-space-8); padding:var(--ds-space-8) var(--ds-space-6) var(--ds-space-16); }
+.ds-home-layout { display:grid; grid-template-columns:128px minmax(0, 1fr); gap:var(--ds-space-6); align-items:start; }
+.ds-home-categories { position:sticky; top:var(--ds-space-6); min-width:0; }
+.ds-home-main { display:flex; flex-direction:column; gap:var(--ds-space-8); min-width:0; }
+.ds-home-main .ds-tool-grid { grid-template-columns:repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
 .ds-home-hero h1 { font-size: 30px; font-weight: var(--ds-weight-heading); letter-spacing: -.03em; line-height: 1.2; }
-.ds-home-hero p { margin-top: var(--ds-space-2); font-size: var(--ds-font-body); color: var(--muted-foreground); }
 .ds-home-group-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--ds-space-3); }
 .ds-home-group-head .ds-home-group-title { margin-bottom: 0; }
 .ds-home-group-title { margin-bottom: var(--ds-space-3); font-size: 13px; font-weight: var(--ds-weight-medium); color: var(--muted-foreground); }
@@ -183,7 +186,7 @@
 .ds-theme .ds-home-recent-item[data-slot='button'] { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; border-radius: var(--ds-image-radius); background: var(--muted); }
 .ds-home-recent-item img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
 .ds-home-recent-item:hover img { transform: scale(1.04); }
-@media (max-width: 767px) { .ds-home { padding: var(--ds-space-5) var(--ds-space-4) var(--ds-space-8); gap: var(--ds-space-6); } .ds-home-hero h1 { font-size: 24px; } }
+@media (max-width: 767px) { .ds-home { padding:var(--ds-space-5) var(--ds-space-4) var(--ds-space-8); gap:var(--ds-space-6); } .ds-home-hero h1 { font-size:24px; } .ds-home-layout { grid-template-columns:minmax(0, 1fr); gap:var(--ds-space-4); } .ds-home-categories { position:static; } .ds-home-main .ds-tool-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 /* 文字卡网格（提示词等纯文本条目）：白底细描边，悬停浮起；点击编辑，收藏与删除为轻量图标。 */
 .ds-text-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--ds-space-4); }
 .ds-text-card { display: flex; flex-direction: column; gap: var(--ds-space-2); min-width: 0; padding: var(--ds-space-4) var(--ds-space-4) var(--ds-space-3); border: 1px solid var(--border); border-radius: var(--ds-card-radius); background: var(--card); transition: box-shadow var(--ds-motion-fast), border-color var(--ds-motion-fast); }

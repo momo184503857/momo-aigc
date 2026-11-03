@@ -11,6 +11,7 @@ const keyword = ref('')
 const imageSelected = ref(false)
 const prompt = ref('柔和自然光，保留商品细节')
 const model = ref('standard')
+const categoryPath = ref('all')
 const parameterModel = ref(1)
 const ratio = ref('1:1')
 const resolution = ref('1K')
@@ -44,6 +45,7 @@ const status = computed(() => props.state === 'error' ? 'failed' : props.state =
   </div>
   <U.DsNavigationDock v-if="family === 'navigation-dock'" :items="[{path:'/create',title:'创作工作台',icon:PenLine,active:true,children:[{path:'/create/quick',title:'快速生图',icon:PenLine,active:true},{path:'/create/free',title:'自由生图',icon:Image}]},{path:'/results',title:'生图记录',icon:Image},{path:'/prompts',title:'提示词库',icon:BookOpen}]" @navigate="message = '导航事件：' + $event" />
   <U.DsNavigationDock v-if="family === 'navigation-dock'" orientation="horizontal" label="资产分类示例" :items="[{path:'/results',title:'生图记录',icon:Image,active:true},{path:'/templates',title:'模板图库',icon:Image},{path:'/prompts',title:'提示词库',icon:BookOpen}]" @navigate="message = '分类切换：' + $event" />
+  <U.DsNavigationDock v-if="family === 'navigation-dock'" variant="category" label="工具分类示例" :items="[{path:'all',title:'全部工具',icon:BookOpen,active:categoryPath==='all'},{path:'images',title:'商品图片',icon:Image,active:categoryPath==='images'},{path:'batch',title:'批量处理',icon:PenLine,active:categoryPath==='batch'}]" @navigate="categoryPath = $event; message = '分类切换：' + $event" />
   <U.DsPage v-if="family === 'page'" title="页面外壳" description="标题、筛选、主体与动作栏"><template #filters><U.DsSearchInput v-model="keyword" aria-label="筛选示例" /></template><p class="ds-caption">内容区</p><template #footer><U.DsActionBar label="保存配置" /></template></U.DsPage>
   <div v-else-if="family === 'linked-panel'" class="ds-stack">
     <div class="w-40"><U.DsUpload variant="tile" label="来源图片" :disabled="state === 'disabled'" @select="message = '已选择来源图片（仅示例）'" /></div>

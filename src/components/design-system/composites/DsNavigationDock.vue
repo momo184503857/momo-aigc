@@ -9,6 +9,8 @@ defineProps<{
   items: (DockItem & { children?: DockItem[]; menuOnly?: boolean })[]
   label?: string
   orientation?: 'vertical' | 'horizontal'
+  /** category：文字和图标同行的分类菜单，复用选中态与 navigate 事件。 */
+  variant?: 'dock' | 'category'
 }>()
 const emit = defineEmits<{ navigate: [path: string] }>()
 const openPath = ref<string | null>(null)
@@ -23,9 +25,9 @@ function go(path: string) {
 </script>
 
 <template>
-  <nav :class="orientation === 'horizontal' ? 'ds-segmented-nav' : 'ds-navigation-dock'" :aria-label="label || '主导航'">
+  <nav :class="variant === 'category' ? 'ds-category-menu' : orientation === 'horizontal' ? 'ds-segmented-nav' : 'ds-navigation-dock'" :aria-label="label || '主导航'">
     <template v-for="item in items" :key="item.path">
-      <HoverCard v-if="orientation !== 'horizontal' && item.children?.length" :open="openPath === item.path" :open-delay="150" :close-delay="200" @update:open="setOpen(item.path, $event)">
+      <HoverCard v-if="variant !== 'category' && orientation !== 'horizontal' && item.children?.length" :open="openPath === item.path" :open-delay="150" :close-delay="200" @update:open="setOpen(item.path, $event)">
         <HoverCardTrigger as-child data-slot="button">
           <Button type="button" variant="dock" size="dock" :aria-current="item.active ? 'true' : undefined"
             :aria-haspopup="item.menuOnly ? 'menu' : undefined" :aria-expanded="item.menuOnly ? openPath === item.path : undefined"
@@ -46,9 +48,10 @@ function go(path: string) {
         </HoverCardContent>
       </HoverCard>
       <Button v-else type="button"
-        :variant="orientation === 'horizontal' ? 'segment' : 'dock'" :size="orientation === 'horizontal' ? 'default' : 'dock'"
+        :variant="variant === 'category' ? (item.active ? 'secondary' : 'ghost') : orientation === 'horizontal' ? 'segment' : 'dock'" :size="variant === 'category' || orientation === 'horizontal' ? 'default' : 'dock'"
+        :class="{ 'ds-category-menu-item': variant === 'category' }"
         :aria-current="item.active ? 'page' : undefined" @click="go(item.path)">
-        <component :is="item.icon" :class="orientation === 'horizontal' ? 'size-4' : 'size-7'" aria-hidden="true" />
+        <component :is="item.icon" :class="variant === 'category' || orientation === 'horizontal' ? 'size-4' : 'size-7'" aria-hidden="true" />
         <span>{{ item.title }}</span>
       </Button>
     </template>

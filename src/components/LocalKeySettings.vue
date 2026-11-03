@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Eye, EyeOff, LoaderCircle, Pencil, Trash2 } from '@lucide/vue'
+import { Eye, EyeOff, LoaderCircle, Pencil, RefreshCw, Trash2 } from '@lucide/vue'
 import FieldHint from '@/components/FieldHint.vue'
 import { DsField } from '@/components/design-system'
 import { Badge } from '@/components/design-system/primitives/badge'
@@ -34,6 +34,8 @@ import { clearLocalKey, getLocalKey, hasLocalKey, maskLocalKey, setLocalKey } fr
 import { useAuthStore } from '@/stores/auth'
 import { testUpstreamKey } from '@/services/directUpstream'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
+import { useToapisKeyBalances } from '@/composables/useToapisKeyBalances'
+import { formatRmbFromCredits } from '@/services/userFacingChannels'
 
 interface RouteCard {
   keyRef: string
@@ -124,6 +126,18 @@ const rows = computed<KeyRow[]>(() => {
   }))
   return platform
 })
+
+const { balances: keyBalances, refresh: refreshKeyBalance } = useToapisKeyBalances(rows)
+
+function balanceLabel(keyRef: string): string {
+  const state = keyBalances.value[keyRef]
+  if (!state || state.status === 'empty') return '—'
+  if (state.status === 'loading') return '查询中…'
+  if (state.status === 'error') return '查询失败'
+  if (state.balance?.unlimited) return '无限额度'
+  const credits = state.balance?.remainCredits
+  return credits === null || credits === undefined ? '未返回' : formatRmbFromCredits(credits)
+}
 
 const dialogTitle = computed(() => {
   if (dialogMode.value === 'create') return '添加渠道'
@@ -408,13 +422,19 @@ async function deleteRow(row: KeyRow) {
           <TableRow>
             <TableHead>渠道</TableHead>
             <TableHead class="w-28">Key</TableHead>
+            <TableHead class="whitespace-nowrap">
+              <div class="flex items-center gap-1">
+                余额
+                <FieldHint label="Key 余额">每行显示对应 Key 的余额，金额为人民币。点击刷新图标重新查询。</FieldHint>
+              </div>
+            </TableHead>
             <TableHead class="whitespace-nowrap text-right">操作</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <template v-if="loading">
             <TableRow v-for="i in 3" :key="`sk-${i}`">
-              <TableCell :colspan="3"><Skeleton class="h-5 w-full" /></TableCell>
+              <TableCell :colspan="4"><Skeleton class="h-5 w-full" /></TableCell>
             </TableRow>
           </template>
           <template v-else>
@@ -427,14 +447,20 @@ async function deleteRow(row: KeyRow) {
                   </Badge>
                   <Badge variant="secondary">{{ adapterLabel(row.adapter) }}</Badge>
                 </div>
-                <p class="text-muted-foreground mt-0.5 truncate text-sm" :title="`${row.baseUrl}${row.detail ? ' · ' + row.detail : ''}`">
-                  {{ row.baseUrl }}<template v-if="row.detail"> · {{ row.detail }}</template>
-                </p>
               </TableCell>
               <TableCell>
                 <Badge :variant="keySaved(row.keyRef) ? 'success' : 'warning'">
                   {{ savedLabel(row.keyRef) }}
                 </Badge>
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <div class="flex items-center gap-2">
+                  <span role="status" class="shrink-0 whitespace-nowrap tabular-nums" :class="keyBalances[row.keyRef]?.status === 'error' ? 'text-muted-foreground' : 'font-medium'" :title="keyBalances[row.keyRef]?.status === 'error' ? '查询失败，请点击刷新重试' : undefined">{{ balanceLabel(row.keyRef) }}</span>
+                  <Button type="button" variant="ghost" size="icon-sm" :aria-label="`刷新${row.name}余额`" :disabled="!keySaved(row.keyRef) || keyBalances[row.keyRef]?.status === 'loading'" :aria-busy="keyBalances[row.keyRef]?.status === 'loading'" @click="refreshKeyBalance(row.keyRef)">
+                    <LoaderCircle v-if="keyBalances[row.keyRef]?.status === 'loading'" class="animate-spin" />
+                    <RefreshCw v-else />
+                  </Button>
+                </div>
               </TableCell>
               <TableCell class="whitespace-nowrap text-right">
                 <div class="flex items-center justify-end gap-1">
@@ -457,7 +483,7 @@ async function deleteRow(row: KeyRow) {
                 </div>
               </TableCell>
             </TableRow>
-            <TableEmpty v-if="!rows.length" :colspan="3">
+            <TableEmpty v-if="!rows.length" :colspan="4">
               <UiEmptyState title="还没有 ToAPIs 渠道" />
             </TableEmpty>
           </template>

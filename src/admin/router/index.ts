@@ -1,5 +1,5 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
-import { routeMetaMap, canonicalAdminPath } from '@/configs/navigation'
+import { routeMetaMap, canonicalAdminPath, retiredAdminPaths } from '@/configs/navigation'
 import { useAuthStore } from '@/stores/auth'
 
 /**
@@ -22,7 +22,6 @@ const routes: RouteRecordRaw[] = [
     path: '/admin',
     redirect: '/admin/users',
   },
-  { path: '/toolbox', alias: '/admin/toolbox', name: 'AdminToolbox', component: () => import('@/views/admin/AdminToolbox.vue'), meta: { title: '工具介绍图' } },
   {
     path: '/ui-components',
     alias: '/admin/ui-components',
@@ -37,41 +36,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/admin/AdminUsers.vue'),
     meta: { title: '用户管理' },
   },
-  {
-    path: '/consumption',
-    alias: '/admin/consumption',
-    name: 'AdminConsumption',
-    component: () => import('@/views/admin/AdminConsumption.vue'),
-    meta: { title: '用户消耗' },
-  },
-  {
-    path: '/dashboard',
-    alias: '/admin/dashboard',
-    name: 'AdminDashboard',
-    component: () => import('@/views/admin/AdminDashboard.vue'),
-    meta: { title: '生图日志' },
-  },
-  {
-    path: '/templates',
-    alias: '/admin/templates',
-    name: 'AdminTemplates',
-    component: () => import('@/views/admin/AdminTemplates.vue'),
-    meta: { title: '模板管理' },
-  },
-  {
-    path: '/feature-prompts',
-    alias: '/admin/feature-prompts',
-    name: 'AdminFeaturePrompts',
-    component: () => import('@/views/admin/AdminFeaturePrompts.vue'),
-    meta: { title: '功能提示词' },
-  },
-  {
-    path: '/photography',
-    alias: '/admin/photography',
-    name: 'AdminPhotography',
-    component: () => import('@/views/admin/AdminPhotography.vue'),
-    meta: { title: 'AI摄影配置' },
-  },
+  ...retiredAdminPaths.map(path => ({ path: `/${path}`, alias: `/admin/${path}`, redirect: '/admin/users' })),
   {
     path: '/ai-config',
     alias: '/admin/ai-config',

@@ -7,6 +7,7 @@ const { success, error, confirmDanger } = useUiFeedback()
 import { promptLibraryApi } from '@/services/promptLibraryApi'
 import type { PromptLibraryItem } from '@/services/promptLibraryApi'
 import { usePromptLibrary } from '@/composables/usePromptLibrary'
+import CreationModeNav from '@/components/CreationModeNav.vue'
 import {
   Button, Input, Textarea, Badge, UiEmptyState, UiPagination,
   DsScrollPage as PageLayout, DsSearchInput, DsField, Skeleton,
@@ -114,11 +115,12 @@ onMounted(loadList)
 <template>
   <PageLayout show-heading>
     <template #header>
-      <h1>提示词库</h1>
+      <h1>我的资产</h1>
       <p>把常用的画面描述存在这里；自由生图时点「从提示词库选择」即可一键带入</p>
     </template>
     <template #extra><Button @click="openCreate"><Plus />新建提示词</Button></template>
     <template #filters>
+      <CreationModeNav />
       <div class="w-72 max-w-full"><DsSearchInput v-model="keyword" aria-label="搜索提示词" placeholder="搜索标题和正文" /></div>
       <Button size="sm" :variant="onlyFavorites ? 'secondary' : 'ghost'" :aria-pressed="onlyFavorites" @click="onlyFavorites = !onlyFavorites">
         <Star :class="{ 'fill-current': onlyFavorites }" />只看收藏

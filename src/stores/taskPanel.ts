@@ -26,8 +26,9 @@ export const useTaskPanelStore = defineStore('taskPanel', () => {
     if (auth.user?.id) localStorage.setItem(`${STORAGE_LIST_VIEW}:${auth.user.id}`, view)
   }
 
+  const savedMode = localStorage.getItem(STORAGE_MODE)
   const panelMode = ref<PanelMode>(
-    (localStorage.getItem(STORAGE_MODE) as PanelMode) || 'collapsed'
+    savedMode === 'collapsed' || savedMode === 'overlay' ? savedMode : 'side-by-side'
   )
   const panelWidth = ref(
     Math.max(TASK_PANEL_MIN_WIDTH, Number(localStorage.getItem(STORAGE_WIDTH)) || 480)
@@ -50,7 +51,7 @@ export const useTaskPanelStore = defineStore('taskPanel', () => {
   const savedExpandedMode = localStorage.getItem(STORAGE_LAST_EXPANDED_MODE)
   let lastExpandedMode: ExpandedMode = panelMode.value === 'side-by-side' || panelMode.value === 'overlay'
     ? panelMode.value
-    : savedExpandedMode === 'side-by-side' ? 'side-by-side' : 'overlay'
+    : savedExpandedMode === 'overlay' ? 'overlay' : 'side-by-side'
 
   function togglePanel() {
     if (panelMode.value === 'collapsed') {

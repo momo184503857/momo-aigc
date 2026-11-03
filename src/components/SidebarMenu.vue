@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { BRAND_NAME, BRAND_DOMAIN } from '@/configs/branding'
 import { useRoute, useRouter } from 'vue-router'
 import { Settings, LogOut, CircleHelp, Moon, Sun, Palette } from '@lucide/vue'
-import { homeItem, creationModes, sceneItems, assetTabs, assetItem, moreItem, advancedItems, accountItems, isAssetPath, isAdvancedPath } from '@/configs/navigation'
+import { homeItem, creationModes, assetTabs, assetItem, designItems, accountItems, isHomePath, isAssetPath } from '@/configs/navigation'
 import { DsBrandLogo, DsNavigationDock, Button } from '@/components/design-system'
 import { Sidebar } from '@/components/design-system/primitives/sidebar'
 import SidebarToapisBalance from './SidebarToapisBalance.vue'
@@ -20,16 +20,12 @@ const router = useRouter()
 const route = useRoute()
 const { open: openHelp, available: helpAvailable } = useHelp()
 const isActive = (path: string) => route.path === path || route.path.startsWith(path + '/')
-// AI摄影、买家秀及其他工具统一收纳到「更多」，点击展开菜单。
+// 自由生图在前；AI画布和生图智能体独立排列在我的资产上方。
 const menuItems = computed(() => [
-  { ...homeItem, active: isActive(homeItem.path) },
+  { ...homeItem, active: isHomePath(route.path) },
   ...creationModes.map(item => ({ ...item, active: isActive(item.path) })),
-  ...sceneItems.map(item => ({ ...item, active: isActive(item.path) })),
+  ...designItems.map(item => ({ ...item, active: isActive(item.path) || (item.path === '/canvas-projects' && route.path.startsWith('/ai-canvas/')) })),
   { ...assetItem, path: assetTabs[0]!.path, active: isAssetPath(route.path) },
-  {
-    ...moreItem, active: isAdvancedPath(route.path), menuOnly: true,
-    children: advancedItems.map(item => ({ ...item, active: isActive(item.path) || (item.path === '/canvas-projects' && route.path.startsWith('/ai-canvas/')) })),
-  },
 ])
 function navigate(path: string) { router.push(path) }
 function handleLogout() { auth.logout(); router.push('/login') }

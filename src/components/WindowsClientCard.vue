@@ -19,18 +19,18 @@ const hint = computed(() => view.value.notes || '安装包只是现有网页的�
     target="_blank"
     rel="noopener noreferrer"
     :title="`版本 ${view.version}`"
-  >Windows 客户端 {{ view.version }}</a>
+  >Windows 桌面版 {{ view.version }}</a>
 
   <section
     v-else-if="variant === 'card'"
     class="border bg-card p-4"
     :style="{ borderRadius: 'var(--ds-card-radius)' }"
-    aria-label="Windows 客户端"
+    aria-label="Windows 桌面版"
   >
     <div class="flex items-center justify-between gap-3">
       <div class="flex min-w-0 items-center gap-1">
-        <h3 class="text-sm font-semibold">Windows 客户端</h3>
-        <FieldHint label="Windows 客户端">{{ hint }}</FieldHint>
+        <h3 class="text-sm font-semibold">Windows 桌面版</h3>
+        <FieldHint label="Windows 桌面版">{{ hint }}</FieldHint>
       </div>
       <Skeleton v-if="loading" class="h-8 w-16" />
       <Button

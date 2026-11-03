@@ -3,7 +3,7 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason } = useGenerationChannel()
 /**
  * 批量换脸（衣服图 × N  +  模特脸图 × 1）
  *
@@ -316,7 +316,7 @@ onMounted(() => {
 <template>
   <DsComposer :title="tool.title" :description="tool.description">
     <template #crumb>
-      <Button variant="ghost" aria-label="返回批量工具" @click="router.push('/toolbox')"><ArrowLeft class="size-3.5" />批量工具</Button>
+      <Button variant="ghost" aria-label="返回首页" @click="router.push('/home?category=batch')"><ArrowLeft class="size-3.5" />首页</Button>
     </template>
 
     <!-- API Key warning -->
@@ -433,7 +433,6 @@ onMounted(() => {
         v-model:model-id="selectedModelId"
         :models="generationModels"
         :channels="generationChannels"
-        :key-hint="keyHint"
         :missing-key-reason="missingKeyReason"
         v-model:channel-key="channelKey"
         :models-loading="!modelCatalog.loaded"

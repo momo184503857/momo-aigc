@@ -3,23 +3,24 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason } = useGenerationChannel()
 /**
  * PhotographyForm — AI摄影表单
  *
  * 点击元素格直接上传或从已上传图片中选；图片池 → 元素区拖拽保留为补充方式，一图可多用（复制语义）。
- * 管理员在后台配置元素及每元素的系统提示词。
+ * 元素与每模型提示词固定在代码中，前端直接读取生产环境快照。
  */
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
 import { useServerStatusStore } from '@/stores/serverStatus'
-import { photographyApi } from '@/services/photographyApi'
+import { PHOTOGRAPHY_ELEMENTS } from '@/configs/generationPrompts'
+import type { PhotographyElementConfig as ElementDef } from '@/configs/generationPrompts'
 import { useUiFeedback } from '@/composables/useUiFeedback'
-import { Plus, Trash2, X, LoaderCircle, Upload } from '@lucide/vue'
+import { Plus, Trash2, X, Upload } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Textarea } from '@/components/design-system/primitives/textarea'
-import { DsComposer, DsComposerSection, DsParameterPanel, UiEmptyState } from '@/components/design-system'
+import { DsComposer, DsComposerSection, DsParameterPanel } from '@/components/design-system'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/design-system/primitives/popover'
 
 const { warning } = useUiFeedback()
@@ -42,30 +43,8 @@ const emit = defineEmits<{
   }): void
 }>()
 
-// ─── Photo elements from server ───
-interface ElementDef {
-  id: number
-  name: string
-  label: string
-  max_images: number
-  sort_order: number
-  prompts: Record<string, string>
-}
-
-const photoElements = ref<ElementDef[]>([])
-const elementsLoading = ref(false)
-
-async function loadElements() {
-  elementsLoading.value = true
-  try {
-    const res = await photographyApi.getElements()
-    photoElements.value = (res.data.data || []) as ElementDef[]
-  } catch {
-    photoElements.value = []
-  } finally {
-    elementsLoading.value = false
-  }
-}
+// ─── 固定摄影元素，与兼容旧客户端的只读接口共用同一份生产配置 ───
+const photoElements = PHOTOGRAPHY_ELEMENTS
 
 function getElementPrompt(el: ElementDef, modelId: string): string {
   return el.prompts[modelId] ?? ''
@@ -260,7 +239,7 @@ function handleElemDragLeave(elementId: number, e: DragEvent) {
 
 /** 分配一张池内图片到元素（上限 / 去重校验），成功返回 true */
 function assignToElement(elementId: number, poolImageId: string): boolean {
-  const el = photoElements.value.find(e => e.id === elementId)
+  const el = photoElements.find(e => e.id === elementId)
   if (!el) return false
   if (!poolImages.value.some(p => p.id === poolImageId)) return false
   const currentIds = elementAssignments.value[elementId] || []
@@ -285,7 +264,7 @@ async function addFilesToElement(elementId: number, files: File[]) {
 const openPickerFor = ref<number | null>(null)
 
 function remainingFor(elementId: number): number {
-  const el = photoElements.value.find(e => e.id === elementId)
+  const el = photoElements.find(e => e.id === elementId)
   return el ? Math.max(0, el.max_images - getAssignedCount(elementId)) : 0
 }
 
@@ -340,7 +319,7 @@ function buildPrompt(): { systemPrompt: string; finalPrompt: string } {
   const modelId = promptKey.value
 
   // Collect elements that have assigned images, ordered by sort_order
-  const activeElements = photoElements.value
+  const activeElements = photoElements
     .filter(el => getAssignedCount(el.id) > 0)
     .sort((a, b) => a.sort_order - b.sort_order)
 
@@ -405,7 +384,7 @@ function handleGenerate() {
   const refImages: Array<{ url?: string; file?: File }> = []
   const supplementaryImages: Array<{ name: string; url?: string; file?: File }> = []
 
-  const activeElements = photoElements.value
+  const activeElements = photoElements
     .filter(el => getAssignedCount(el.id) > 0)
     .sort((a, b) => a.sort_order - b.sort_order)
 
@@ -445,7 +424,6 @@ function handleGenerate() {
 }
 
 // ─── External setParams (for re-edit from task list) ───
-const pendingRestore = ref<{ name: string; url: string }[] | null>(null)
 
 function setParams(params: {
   modelId: string
@@ -473,11 +451,6 @@ function setParams(params: {
 
   if (!params.supplementaryImages || params.supplementaryImages.length === 0) return
 
-  // If elements not yet loaded, defer restoration
-  if (photoElements.value.length === 0) {
-    pendingRestore.value = params.supplementaryImages
-    return
-  }
   restoreFromSupplementary(params.supplementaryImages)
 }
 
@@ -498,7 +471,7 @@ function restoreFromSupplementary(images: { name: string; url: string }[]) {
   // 2. Match element labels → element IDs → restore assignments
   const newAssignments: Record<number, string[]> = {}
   for (const img of images) {
-    const el = photoElements.value.find(e => e.label === img.name)
+    const el = photoElements.find(e => e.label === img.name)
     if (!el) continue
     const poolId = urlToPoolId.get(img.url)
     if (!poolId) continue
@@ -509,31 +482,14 @@ function restoreFromSupplementary(images: { name: string; url: string }[]) {
   elementAssignments.value = newAssignments
 }
 
-// After elements load, apply any pending restore
-watch(photoElements, (els) => {
-  if (els.length > 0 && pendingRestore.value) {
-    restoreFromSupplementary(pendingRestore.value)
-    pendingRestore.value = null
-  }
-})
-
 defineExpose({ setParams })
-
-onMounted(() => loadElements())
 </script>
 
 <template>
   <DsComposer title="AI摄影" description="把模特、服装、场景等素材放到对应位置，组合成一张摄影大片">
       <!-- ─── Element zones：主操作，点击格子即可上传或从已上传图片中选 ─── -->
       <DsComposerSection title="把图片放到对应位置" hint="点击格子上传，或从已上传图片中选；也可以直接把图片拖进格子">
-        <div v-if="elementsLoading" class="text-muted-foreground flex items-center gap-2 p-6">
-          <LoaderCircle class="size-5 animate-spin" />
-          <span>加载元素配置...</span>
-        </div>
-        <div v-else-if="photoElements.length === 0" class="py-5">
-          <UiEmptyState title="暂无元素配置，请联系管理员" />
-        </div>
-        <div v-else class="flex flex-wrap gap-3">
+        <div class="flex flex-wrap gap-3">
           <div
             v-for="el in photoElements"
             :key="el.id"
@@ -674,7 +630,6 @@ onMounted(() => loadElements())
       v-model:model-id="selectedModelId"
       :models="generationModels"
       :channels="generationChannels"
-      :key-hint="keyHint"
       :missing-key-reason="missingKeyReason"
       v-model:channel-key="channelKey"
       :models-loading="!modelCatalog.loaded"

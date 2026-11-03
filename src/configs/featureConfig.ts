@@ -103,10 +103,10 @@ export const FEATURE_CONFIGS: Record<string, FeatureConfig> = {
     hasUserPrompt: true,
     hasSupplementaryImages: false,
   },
-  // ── AI设计（Lovart 式自由画布 + Agent）：画布内生图与图片编辑统一 featureId='design-canvas' ──
+  // ── 生图智能体（自由画布 + Agent）：画布内生图与图片编辑统一 featureId='design-canvas' ──
   'design-canvas': {
     id: 'design-canvas',
-    label: 'AI设计',
+    label: '生图智能体',
     imageSlots: [],
     hasUserPrompt: true,
     hasSupplementaryImages: false,
@@ -145,7 +145,7 @@ const OTHER_FEATURE_LABELS: Record<string, string> = {
   'ai-photography': 'AI摄影',
   'buyer-show': '买家秀',
   canvas: 'AI画布',
-  'design-canvas': 'AI设计',
+  'design-canvas': '生图智能体',
 }
 
 /** 功能名：空值视为自由生图（历史任务未记录 feature_id）；未知值显示「生图」而不是内部 id。 */

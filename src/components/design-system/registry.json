@@ -655,9 +655,9 @@
     "source": "composites/DsNavigationDock.vue",
     "example": "composite",
     "family": "navigation-dock",
-    "contract": "items 图标与标签；active 当前页面；label 导航名称；orientation 横向分段导航或纵向悬浮导航",
+    "contract": "items 图标与标签；active 当前页面；label 导航名称；orientation 横向分段导航或纵向悬浮导航；variant=category 为图标文字同行的分类菜单，窄屏横向滚动",
     "events": "navigate(path)",
-    "usage": "悬浮式大图标导航；键盘可访问；不访问业务接口"
+    "usage": "主导航、分段导航及分类菜单；键盘可访问；不访问业务接口"
   },
   {
     "id": "text-picker",

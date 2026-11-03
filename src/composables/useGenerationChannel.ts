@@ -15,9 +15,6 @@ export function useGenerationChannel() {
   const tick = ref(0)
   const channelKey = ref(readSelectedChannelKey())
   const keyReason = computed(() => missingKeyReason(generationCallMode.value))
-  const keyHint = computed(() => generationCallMode.value === 'server_relay'
-    ? '打开个人设置保存服务器 Key。浏览器只访问本站。'
-    : '打开个人设置的 API Key。Key 只保存在这台浏览器。')
 
   const channels = computed(() => {
     void tick.value
@@ -51,5 +48,5 @@ export function useGenerationChannel() {
   })
   onUnmounted(() => window.removeEventListener(BYOK_KEYS_EVENT, refresh))
 
-  return { channels, channelKey, refresh, missingKeyReason: keyReason, keyHint }
+  return { channels, channelKey, refresh, missingKeyReason: keyReason }
 }

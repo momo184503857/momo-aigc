@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleCheck, Eye, EyeOff, Key, LoaderCircle, Lock, Monitor, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
 import WindowsClientCard from '@/components/WindowsClientCard.vue'
@@ -12,7 +12,6 @@ import FieldHint from '@/components/FieldHint.vue'
 import GenerationCallModeSettings from '@/components/GenerationCallModeSettings.vue'
 import LocalKeySettings from '@/components/LocalKeySettings.vue'
 import { generationCallMode } from '@/services/generationCallModeState'
-import ToapisBalanceCard from '@/components/ToapisBalanceCard.vue'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Button } from '@/components/design-system/primitives/button'
 import { Input } from '@/components/design-system/primitives/input'
@@ -28,17 +27,16 @@ const router = useRouter()
 const { success, warning, error } = useUiFeedback()
 
 const settingsSections = [
-  { id: 'keys', title: 'API Key', icon: Key },
   { id: 'profile', title: '账号资料', icon: User },
-  { id: 'client', title: '客户端', icon: Monitor },
-  { id: 'email', title: '邮箱', icon: ShieldCheck },
-  { id: 'password', title: '密码', icon: Lock },
+  { id: 'keys', title: 'API Key', icon: Key },
+  { id: 'client', title: '桌面版', icon: Monitor },
 ] as const
 
 type SectionId = (typeof settingsSections)[number]['id']
 
 function parseSection(value: unknown): SectionId {
   const raw = Array.isArray(value) ? value[0] : value
+  if (raw === 'email' || raw === 'password') return 'profile'
   return settingsSections.some((item) => item.id === raw) ? raw as SectionId : 'keys'
 }
 
@@ -52,6 +50,19 @@ const section = computed<SectionId>({
     router.replace({ query })
   },
 })
+
+const emailSection = ref<HTMLElement | null>(null)
+const passwordSection = ref<HTMLElement | null>(null)
+
+// 历史链接定位到账号资料中的邮箱或密码分区。
+watch([() => route.path, () => route.query.section], async ([path, value]) => {
+  const target = Array.isArray(value) ? value[0] : value
+  if (path !== '/settings' || (target !== 'email' && target !== 'password')) return
+  await nextTick()
+  if (route.path !== '/settings') return
+  const element = target === 'email' ? emailSection.value : passwordSection.value
+  element?.scrollIntoView({ block: 'start' })
+}, { immediate: true, flush: 'post' })
 
 // ── 修改昵称 ──
 const nickname = ref(auth.user?.nickname || '')
@@ -214,12 +225,6 @@ function togglePasswordReveal(field: PasswordFieldType) {
         </TabsTrigger>
       </TabsList>
 
-      <TabsContent value="keys" class="min-w-0">
-        <GenerationCallModeSettings />
-        <ToapisBalanceCard />
-        <LocalKeySettings />
-      </TabsContent>
-
       <TabsContent value="profile" class="min-w-0">
         <section class="pt-0.5 pb-6">
           <div class="mb-3.5 flex items-center gap-2">
@@ -302,14 +307,9 @@ function togglePasswordReveal(field: PasswordFieldType) {
             </div>
           </div>
         </section>
-      </TabsContent>
+        <Separator class="my-6" />
 
-      <TabsContent value="client" class="min-w-0">
-        <WindowsClientCard />
-      </TabsContent>
-
-      <TabsContent value="email" class="min-w-0">
-        <section v-if="emailBound" class="pt-0.5 pb-2">
+        <section v-if="emailBound" ref="emailSection" aria-label="邮箱设置" class="scroll-mt-6 pt-0.5 pb-2">
           <div class="mb-3.5 flex items-center gap-2">
             <ShieldCheck class="text-muted-foreground size-3.5 shrink-0" />
             <h3 class="text-sm font-semibold">邮箱</h3>
@@ -320,7 +320,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
           <p class="text-sm font-medium">{{ auth.user?.email }}</p>
         </section>
 
-        <section v-else class="pt-0.5 pb-2">
+        <section v-else ref="emailSection" aria-label="邮箱设置" class="scroll-mt-6 pt-0.5 pb-2">
           <div class="mb-3.5 flex items-center gap-2">
             <ShieldCheck class="text-muted-foreground size-3.5 shrink-0" />
             <h3 class="text-sm font-semibold">绑定邮箱</h3>
@@ -370,10 +370,9 @@ function togglePasswordReveal(field: PasswordFieldType) {
             </div>
           </div>
         </section>
-      </TabsContent>
+        <Separator class="my-6" />
 
-      <TabsContent value="password" class="min-w-0">
-        <section class="pt-0.5 pb-2">
+        <section ref="passwordSection" aria-label="密码设置" class="scroll-mt-6 pt-0.5 pb-2">
           <div class="mb-3.5 flex items-center gap-2">
             <Lock class="text-muted-foreground size-3.5 shrink-0" />
             <h3 class="text-sm font-semibold">修改密码</h3>
@@ -474,6 +473,15 @@ function togglePasswordReveal(field: PasswordFieldType) {
             </span>
           </div>
         </section>
+      </TabsContent>
+
+      <TabsContent value="keys" class="min-w-0">
+        <GenerationCallModeSettings />
+        <LocalKeySettings />
+      </TabsContent>
+
+      <TabsContent value="client" class="min-w-0">
+        <WindowsClientCard />
       </TabsContent>
     </Tabs>
   </PageLayout>

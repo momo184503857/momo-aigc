@@ -55,11 +55,11 @@ watch(() => canvas.projectId, (id) => { if (id) void agent.loadHistory(id).then(
 </script>
 
 <template>
-  <section class="agent-panel" aria-label="AI 设计助手">
+  <section class="agent-panel" aria-label="生图智能体">
     <header class="agent-panel__header">
       <Tabs v-model="mode">
         <TabsList>
-          <TabsTrigger value="agent"><Bot />设计助手</TabsTrigger>
+          <TabsTrigger value="agent"><Bot />智能体</TabsTrigger>
           <TabsTrigger value="generate"><Sparkles />直接生图</TabsTrigger>
         </TabsList>
       </Tabs>
@@ -95,7 +95,7 @@ watch(() => canvas.projectId, (id) => { if (id) void agent.loadHistory(id).then(
           @suggest="suggest"
         />
         <div v-if="agent.running" class="agent-panel__thinking ds-caption">
-          <LoaderCircle class="size-3.5 animate-spin" />设计助手工作中…
+          <LoaderCircle class="size-3.5 animate-spin" />智能体工作中…
         </div>
         <p v-if="agent.error" class="agent-panel__error">{{ agent.error }}</p>
       </template>

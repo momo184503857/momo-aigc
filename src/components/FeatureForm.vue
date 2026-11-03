@@ -3,13 +3,12 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason } = useGenerationChannel()
 import { ref, computed, watch, onMounted } from 'vue'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
-import { featurePromptApi } from '@/services/featurePromptApi'
-import type { FeaturePromptItem } from '@/services/featurePromptApi'
+import { getFeaturePrompt } from '@/configs/generationPrompts'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import type { FeatureConfig } from '@/configs/featureConfig'
 import { useUiFeedback } from '@/composables/useUiFeedback'
@@ -19,7 +18,7 @@ import TemplateSelector from './TemplateSelector.vue'
 import SupplementaryImageUpload from './SupplementaryImageUpload.vue'
 import type { SupplementaryImage } from './SupplementaryImageUpload.vue'
 import { templateApi } from '@/services/templateApi'
-import { TriangleAlert, Info, LoaderCircle, Wand2, ChevronDown, ChevronUp } from '@lucide/vue'
+import { TriangleAlert, Wand2, ChevronDown, ChevronUp } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Textarea } from '@/components/design-system/primitives/textarea'
 import { Alert, AlertTitle } from '@/components/design-system/primitives/alert'
@@ -100,10 +99,8 @@ async function fetchStarredTemplates() {
   }
 }
 
-// Prompts from server（每功能一条，不再按模型区分）
-const promptLoading = ref(false)
-const promptError = ref(false)
-const featurePrompt = ref<FeaturePromptItem | null>(null)
+// 固定生产提示词随功能切换同步更新，不依赖服务端配置请求。
+const featurePrompt = computed(() => getFeaturePrompt(props.featureId))
 
 // Model computed（必须在依赖它的下方 computed 之前声明，否则 setup 阶段
 // 立即求值 getter 时会命中 TDZ 报错导致整页白屏）
@@ -119,24 +116,7 @@ const systemPrompt = computed(() => featurePrompt.value?.system_prompt ?? '')
 const userPromptLabel = computed(() => featurePrompt.value?.user_prompt_label || '补充提示词')
 const userPromptPlaceholder = computed(() => featurePrompt.value?.user_prompt_placeholder || '')
 
-async function fetchPrompts() {
-  promptLoading.value = true
-  promptError.value = false
-  try {
-    const res = await featurePromptApi.get(props.featureId)
-    featurePrompt.value = res.data.data || null
-  } catch {
-    promptError.value = true
-    featurePrompt.value = null
-  } finally {
-    promptLoading.value = false
-  }
-}
-
-onMounted(() => {
-  fetchPrompts()
-  fetchStarredTemplates()
-})
+onMounted(fetchStarredTemplates)
 
 // 目录加载后应用默认模型/分辨率/宽高比（配置的默认模型名在目录中不存在时退回首项）
 // 注意：必须在下方 immediate watch 之前声明，否则回调同步执行时会命中 TDZ 报错、整页白屏
@@ -385,20 +365,10 @@ defineExpose({ setParams })
   >
     <template v-if="$slots.title" #title><slot name="title" /></template>
 
-    <div v-if="promptLoading" class="bg-background/60 absolute inset-0 z-10 flex items-center justify-center">
-      <LoaderCircle class="text-muted-foreground size-6 animate-spin" />
-    </div>
-
     <!-- API Key warning -->
     <Alert v-if="serverStatus.loaded && !serverStatus.canGenerate" variant="warning">
       <TriangleAlert />
       <AlertTitle>暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型</AlertTitle>
-    </Alert>
-
-    <!-- Prompt load error -->
-    <Alert v-if="promptError">
-      <Info />
-      <AlertTitle>提示词加载失败，将使用默认配置</AlertTitle>
     </Alert>
 
     <!-- ① 参考图（含收藏模板） -->
@@ -484,7 +454,6 @@ defineExpose({ setParams })
         v-model:model-id="selectedModelId"
         :models="generationModels"
         :channels="generationChannels"
-        :key-hint="keyHint"
         :missing-key-reason="missingKeyReason"
         v-model:channel-key="channelKey"
         :models-loading="!modelCatalog.loaded"

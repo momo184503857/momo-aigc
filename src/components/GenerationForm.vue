@@ -2,7 +2,7 @@
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason } = useGenerationChannel()
 /**
  * GenerationForm - 生图参数表单
  * 生图参数表单，接入 Web API
@@ -387,7 +387,6 @@ defineExpose({ setParams })
       v-model:model-id="selectedModelId"
       :models="generationModels"
       :channels="generationChannels"
-      :key-hint="keyHint"
       :missing-key-reason="missingKeyReason"
       v-model:channel-key="channelKey"
       :models-loading="!modelCatalog.loaded"

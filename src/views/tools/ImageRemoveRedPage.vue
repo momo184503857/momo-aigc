@@ -42,7 +42,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
       <p class="mt-1 text-sm text-muted-foreground">调整色偏，对比原图并下载结果</p>
     </template>
     <template #extra>
-      <Button variant="outline" size="sm" @click="router.push('/toolbox')"><ArrowLeft class="size-4" />返回批量工具</Button>
+      <Button variant="outline" size="sm" @click="router.push('/home?category=image')"><ArrowLeft class="size-4" />返回首页</Button>
     </template>
     <iframe ref="frame" :src="toolUrl" title="图片去红工具" class="image-tool-frame" :style="{ height: `${frameHeight}px` }" @load="observeFrame" />
   </DsScrollPage>

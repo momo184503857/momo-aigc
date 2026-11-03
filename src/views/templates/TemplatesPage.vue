@@ -421,7 +421,7 @@ async function removeFromStarred(tmpl: TemplateItem) {
 <template>
   <PageLayout show-heading>
     <template #header>
-      <h1>我的作品</h1>
+      <h1>我的资产</h1>
       <p>上传、打标签并检索参考图；收藏的图片会按你排定的顺序出现在换衣服页面的「收藏模板」里</p>
     </template>
     <template #filters>

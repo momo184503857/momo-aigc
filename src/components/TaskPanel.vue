@@ -139,7 +139,7 @@ const featureGroups = computed(() => {
     { value: '__quick__', label: '快速生图', children: quick },
     { value: 'ai-photography', label: 'AI摄影' },
     { value: 'canvas', label: 'AI画布' },
-    { value: 'design-canvas', label: 'AI设计' },
+    { value: 'design-canvas', label: '生图智能体' },
   ]
 })
 function onFeatureFilterChange(v: unknown) {

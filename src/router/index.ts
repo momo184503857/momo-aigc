@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { BRAND_NAME } from '@/configs/branding'
-import { routeMetaMap } from '@/configs/navigation'
+import { routeMetaMap, retiredAdminPaths } from '@/configs/navigation'
 import { useAuthStore } from '@/stores/auth'
 
 const router = createRouter({
@@ -49,7 +49,7 @@ const router = createRouter({
       meta: { title: '快速生图', requiresAuth: true },
     },
     { path: '/assets', redirect: '/assets/results' },
-    { path: '/image-tools', redirect: '/toolbox' },
+    { path: '/image-tools', redirect: '/home' },
     { path: '/image-tools/remove-red', redirect: '/toolbox/remove-red' },
     {
       path: '/toolbox/remove-red',
@@ -89,14 +89,14 @@ const router = createRouter({
       path: '/design',
       name: 'DesignProjects',
       component: () => import('@/modules/design-canvas/views/DesignProjectsPage.vue'),
-      meta: { title: 'AI设计', requiresAuth: true },
+      meta: { title: '生图智能体', requiresAuth: true },
     },
     {
       path: '/design/:projectId(\\d+)',
       name: 'DesignEditor',
       component: () => import('@/modules/design-canvas/views/DesignEditorPage.vue'),
       // immersive：全屏编辑器，不渲染主框架侧栏
-      meta: { title: 'AI设计', requiresAuth: true, hideInMenu: true, immersive: true },
+      meta: { title: '生图智能体', requiresAuth: true, hideInMenu: true, immersive: true },
     },
     {
       path: '/photography',
@@ -107,9 +107,7 @@ const router = createRouter({
 
     {
       path: '/toolbox',
-      name: 'Toolbox',
-      component: () => import('@/views/tools/ToolboxPage.vue'),
-      meta: { title: 'AI工具箱', requiresAuth: true },
+      redirect: '/home',
     },
     {
       path: '/buyer-show',
@@ -158,7 +156,6 @@ const router = createRouter({
       redirect: '/admin/users',
       meta: { requiresAuth: true, requiresAdmin: true },
     },
-    { path: '/admin/toolbox', name: 'AdminToolbox', component: () => import('@/views/admin/AdminToolbox.vue'), meta: { title: '工具介绍图', requiresAuth: true, requiresAdmin: true } },
     {
       path: '/admin/ui-components',
       name: 'AdminUiComponents',
@@ -171,51 +168,11 @@ const router = createRouter({
       component: () => import('@/views/admin/AdminUsers.vue'),
       meta: { title: '用户管理', requiresAuth: true, requiresAdmin: true },
     },
-    {
-      path: '/admin/consumption',
-      name: 'AdminConsumption',
-      component: () => import('@/views/admin/AdminConsumption.vue'),
-      meta: { title: '用户消耗', requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: '/admin/dashboard',
-      name: 'AdminDashboard',
-      component: () => import('@/views/admin/AdminDashboard.vue'),
-      meta: { title: '生图日志', requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: '/admin/tasks',
-      redirect: '/admin/dashboard',
+    ...retiredAdminPaths.map(path => ({
+      path: `/admin/${path}`,
+      redirect: '/admin/users',
       meta: { requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: '/admin/stats',
-      redirect: '/admin/dashboard',
-      meta: { requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: '/admin/points/transactions',
-      redirect: '/admin/dashboard',
-      meta: { requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: '/admin/templates',
-      name: 'AdminTemplates',
-      component: () => import('@/views/admin/AdminTemplates.vue'),
-      meta: { title: '模板管理', requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: '/admin/feature-prompts',
-      name: 'AdminFeaturePrompts',
-      component: () => import('@/views/admin/AdminFeaturePrompts.vue'),
-      meta: { title: '功能提示词', requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: '/admin/photography',
-      name: 'AdminPhotography',
-      component: () => import('@/views/admin/AdminPhotography.vue'),
-      meta: { title: 'AI摄影配置', requiresAuth: true, requiresAdmin: true },
-    },
+    })),
     {
       path: '/admin/ai-config',
       name: 'AdminAiConfig',
