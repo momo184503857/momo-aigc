@@ -27,6 +27,7 @@
     "test:retention:integration": "tsx scripts/test-image-retention-integration.ts",
     "test:retention": "tsx scripts/test-image-retention.ts",
     "test:traffic": "tsx scripts/test-generation-traffic.ts",
+    "test:generation-insert": "tsx scripts/test-generation-task-insert.ts",
     "test:traffic:browser": "node scripts/test-traffic-browser.cjs"
   },
   "dependencies": {

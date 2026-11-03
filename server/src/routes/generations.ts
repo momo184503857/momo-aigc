@@ -10,6 +10,7 @@ import type { ImageGenRequest, GeneratedImage } from '../providers/types.js'
 import { saveImage, importResultFromUrl, isStoredUrl } from '../utils/storage.js'
 import { findSecretField } from '../utils/noApiKey.js'
 import { resolveClientChannel } from '../utils/clientChannel.js'
+import { CLIENT_DIRECT_GENERATION_INSERT_SQL, clientDirectGenerationInsertArgs } from '../utils/generationTaskInsert.js'
 import { bjDateRangeClause } from '../utils/datetime.js'
 import { roundCredits } from '../utils/credits.js'
 import { userRateLimit } from '../middleware/userRateLimit.js'
@@ -459,29 +460,37 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
       imageRetention().assertAvailable([...refUrls, ...safeSupplementaryImages.map(image => image.url)])
       const user = db.prepare(`SELECT id FROM users WHERE id = ?`).get(userId) as any
       if (!user) throw { status: 404, error: '用户不存在' }
-      const insert = db.prepare(`
-        INSERT INTO generation_tasks (
-          task_no, user_id, toapis_task_id, client_business_id, model, prompt, size, resolution, aspect_ratio, n,
-          template_image_ids, input_image_urls, status, progress, feature_id, user_prompt, user_prompt_source,
-          points_cost, points_balance_after, supplementary_images, prompt_segments, negative_prompt,
-          suite_id, point_index, logical_model_id, client_direct, client_channel_ref, client_key_ref,
-          client_base_url, client_adapter, client_upstream_model, client_logical_code, channel_model_id
-        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, 1, ?, ?, 'submitted', 0, ?, ?, 'user', 0, NULL, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-      `)
+      const insert = db.prepare(CLIENT_DIRECT_GENERATION_INSERT_SQL)
       const rows: Array<{ id: number; taskNo: string }> = []
       for (let i = 0; i < count; i++) {
         const no = generateTaskNo()
-        const result = insert.run(
-          no, userId, clientBusinessId || null, clientChannel.logicalCode || logical.code, finalPrompt, effRatio, effResolution, effRatio,
-          templateImageIds ? JSON.stringify(templateImageIds) : null, JSON.stringify(refUrls),
-          featureId || null, userPrompt ?? ((!featureId || featureId === 'free-gen') ? finalPrompt : ''),
-          JSON.stringify(safeSupplementaryImages), JSON.stringify(promptSegments || {}), negativePrompt || '',
-          suiteId ? Number(suiteId) : null,
-          pointIndex !== undefined && pointIndex !== null ? Number(pointIndex) : null,
-          resolvedLogicalId,
-          clientChannel.channelRef, clientChannel.keyRef, clientChannel.baseUrl, clientChannel.adapter,
-          clientChannel.upstreamModel, clientChannel.logicalCode, clientChannel.channelModelId,
-        )
+        const result = insert.run(...clientDirectGenerationInsertArgs({
+          taskNo: no,
+          userId,
+          clientBusinessId: clientBusinessId || null,
+          model: clientChannel.logicalCode || logical.code,
+          prompt: finalPrompt,
+          size: effRatio,
+          resolution: effResolution,
+          aspectRatio: effRatio,
+          templateImageIdsJson: templateImageIds ? JSON.stringify(templateImageIds) : null,
+          inputImageUrlsJson: JSON.stringify(refUrls),
+          featureId: featureId || null,
+          userPrompt: userPrompt ?? ((!featureId || featureId === 'free-gen') ? finalPrompt : ''),
+          supplementaryImagesJson: JSON.stringify(safeSupplementaryImages),
+          promptSegmentsJson: JSON.stringify(promptSegments || {}),
+          negativePrompt: negativePrompt || '',
+          suiteId: suiteId ? Number(suiteId) : null,
+          pointIndex: pointIndex !== undefined && pointIndex !== null ? Number(pointIndex) : null,
+          logicalModelId: resolvedLogicalId,
+          channelRef: clientChannel.channelRef,
+          keyRef: clientChannel.keyRef,
+          baseUrl: clientChannel.baseUrl,
+          adapter: clientChannel.adapter,
+          upstreamModel: clientChannel.upstreamModel,
+          logicalCode: clientChannel.logicalCode,
+          channelModelId: clientChannel.channelModelId,
+        }))
         rows.push({ id: Number(result.lastInsertRowid), taskNo: no })
       }
       imageRetention().touch([...refUrls, ...safeSupplementaryImages.map(image => image.url)])
