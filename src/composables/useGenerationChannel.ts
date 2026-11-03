@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { hasLocalKey } from '@/services/localChannelKeys'
+import { generationCallMode, hasServerKey, missingKeyReason } from '@/services/generationCallModeState'
 import {
   BYOK_KEYS_EVENT,
   listKeyedToapisChannels,
@@ -8,16 +9,21 @@ import {
 } from '@/services/userFacingChannels'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 
-/** 生图表单共用的渠道选择：只列出已填写本地 Key 的平台 ToAPIs。 */
+/** 生图表单共用的渠道选择。本地直连看本机 Key，服务器中转看已保存的服务器 Key。 */
 export function useGenerationChannel() {
   const catalog = useModelCatalogStore()
   const tick = ref(0)
   const channelKey = ref(readSelectedChannelKey())
+  const keyReason = computed(() => missingKeyReason(generationCallMode.value))
+  const keyHint = computed(() => generationCallMode.value === 'server_relay'
+    ? '打开个人设置保存服务器 Key。浏览器只访问本站。'
+    : '打开个人设置的 API Key。Key 只保存在这台浏览器。')
 
   const channels = computed(() => {
     void tick.value
     const routes = catalog.flatImageModels.flatMap((model) => model.routes || [])
-    return listKeyedToapisChannels(routes, hasLocalKey).map((channel) => ({
+    const ready = generationCallMode.value === 'server_relay' ? hasServerKey : hasLocalKey
+    return listKeyedToapisChannels(routes, ready).map((channel) => ({
       value: channel.keyRef,
       label: channel.label,
       baseUrl: channel.baseUrl,
@@ -45,5 +51,5 @@ export function useGenerationChannel() {
   })
   onUnmounted(() => window.removeEventListener(BYOK_KEYS_EVENT, refresh))
 
-  return { channels, channelKey, refresh }
+  return { channels, channelKey, refresh, missingKeyReason: keyReason, keyHint }
 }

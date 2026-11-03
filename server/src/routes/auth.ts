@@ -4,6 +4,7 @@ import { comparePassword, hashPassword } from '../utils/password.js'
 import { signToken } from '../utils/jwt.js'
 import { sendCode, verifyCode, isEmail, type CodePurpose } from '../utils/email-code.js'
 import { normalizeThemeColor } from '../utils/appearance.js'
+import { readGenerationPrefs } from '../utils/generationCallMode.js'
 
 export const authRouter = Router()
 
@@ -17,6 +18,7 @@ function publicUser(user: any) {
     role: user.role,
     points: user.points || 0,
     theme_color: normalizeThemeColor(user.theme_color),
+    ...readGenerationPrefs(user.id),
   }
 }
 

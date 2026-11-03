@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { authApi, type UserInfo, type CodePurpose } from '@/services/authApi'
 import { useAppearanceStore } from '@/stores/appearance'
 import type { ThemeAccent } from '@/types/appearance'
+import { clearGenerationPrefs, setGenerationPrefs, type GenerationPrefs } from '@/services/generationCallModeState'
 import { clearTaskListCaches } from '@/services/taskListCache'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -20,6 +21,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = u
     localStorage.setItem('auth_token', t)
     useAppearanceStore().hydrateAccent(u.theme_color)
+    setGenerationPrefs(u)
   }
 
   async function login(account: string, password: string) {
@@ -61,6 +63,7 @@ export const useAuthStore = defineStore('auth', () => {
       const res = await authApi.me()
       user.value = res.data.data
       useAppearanceStore().hydrateAccent(res.data.data.theme_color)
+      setGenerationPrefs(res.data.data)
       return true
     } catch {
       clear()
@@ -79,6 +82,19 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('auth_token')
     clearTaskListCaches()
     useAppearanceStore().resetAccent()
+    clearGenerationPrefs()
+  }
+
+  function applyGenerationPrefs(prefs: GenerationPrefs) {
+    setGenerationPrefs(prefs)
+    if (user.value) {
+      user.value = {
+        ...user.value,
+        generation_call_mode: prefs.generation_call_mode === 'server_relay' ? 'server_relay' : 'client_direct',
+        server_key_refs: prefs.server_key_refs || [],
+        server_key_hints: prefs.server_key_hints || {},
+      }
+    }
   }
 
   async function updateThemeColor(themeColor: ThemeAccent) {
@@ -87,5 +103,5 @@ export const useAuthStore = defineStore('auth', () => {
     return res.data.data.theme_color
   }
 
-  return { token, user, loading, isLoggedIn, isAdmin, displayName, login, register, loginWithCode, fetchUser, logout, clear, updateThemeColor }
+  return { token, user, loading, isLoggedIn, isAdmin, displayName, login, register, loginWithCode, fetchUser, logout, clear, updateThemeColor, applyGenerationPrefs }
 })

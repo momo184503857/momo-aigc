@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { useAuthStore } from '@/stores/auth'
+import { allowsApiKeyBody } from '@/services/generationCallModeState'
 
 const http = axios.create({
   baseURL: '/api',
@@ -14,7 +15,8 @@ http.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`
   }
   const data = config.data
-  if (data && typeof data === 'object' && !(data instanceof FormData)) {
+  const allowKey = allowsApiKeyBody(String(config.url || ''), String(config.method || 'get'))
+  if (!allowKey && data && typeof data === 'object' && !(data instanceof FormData)) {
     for (const name of Object.keys(data)) {
       if (SECRET_FIELDS.has(name.toLowerCase().replace(/-/g, '_'))) delete data[name]
     }

@@ -13,7 +13,8 @@
 import { generationApi } from '@/services/generationApi'
 import { ossApi } from '@/services/ossApi'
 import { createStoredImageResolver } from '@/services/storedImageResolver'
-import { orchestrateSubmit } from '@/services/clientGeneration'
+import { orchestrateServerSubmit, orchestrateSubmit } from '@/services/clientGeneration'
+import { isServerRelayMode } from '@/services/generationCallModeState'
 
 // ─── Types ───
 
@@ -167,8 +168,12 @@ export async function submitTask(params: SubmitTaskParams): Promise<SubmitTaskRe
     }
   }
 
+  const submitted = { ...params, prompt: finalPrompt }
+  if (isServerRelayMode()) {
+    return orchestrateServerSubmit(submitted, allImageUrls, safeSupplementaryImages)
+  }
   return orchestrateSubmit(
-    { ...params, prompt: finalPrompt },
+    submitted,
     refImages || [],
     allImageUrls,
     safeSupplementaryImages,

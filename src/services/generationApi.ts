@@ -41,6 +41,7 @@ export interface GenerationSubmitParams {
 export interface GenerationSubmitResult {
   tasks: Array<{ id: number; taskNo: string; status: string }>
   inputImageUrls: string[]
+  callMode?: 'client_direct' | 'server_relay'
 }
 
 export interface GenerationStatus {

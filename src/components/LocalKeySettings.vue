@@ -28,7 +28,10 @@ import {
 } from '@/components/design-system/primitives/table'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import http from '@/services/http'
+import { authApi } from '@/services/authApi'
+import { generationCallMode, hasServerKey, providerIdFromKeyRef, serverKeyHints } from '@/services/generationCallModeState'
 import { clearLocalKey, getLocalKey, hasLocalKey, maskLocalKey, setLocalKey } from '@/services/localChannelKeys'
+import { useAuthStore } from '@/stores/auth'
 import { testUpstreamKey } from '@/services/directUpstream'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 
@@ -62,7 +65,9 @@ interface KeyRow {
 }
 
 const catalog = useModelCatalogStore()
+const auth = useAuthStore()
 const { success, warning, error, confirmDanger } = useUiFeedback()
+const serverRelay = computed(() => generationCallMode.value === 'server_relay')
 const testing = ref<string | null>(null)
 const mine = ref<MineChannel[]>([])
 const loading = ref(true)
@@ -127,10 +132,13 @@ const dialogTitle = computed(() => {
 })
 
 const keyHelp = computed(() => {
+  if (serverRelay.value && editing.value?.source === 'platform') return '粘贴后保存到服务器。测试由服务器请求上游。'
   if (dialogMode.value === 'create') return '可选。渠道创建成功后才写入这台浏览器，不会随渠道配置提交。'
   if (editing.value?.source === 'platform') return '粘贴后保存。测试由浏览器直接请求上游。'
   return '留空则不更改已保存的 Key。测试由浏览器直接请求上游。'
 })
+
+const clearKeyLabel = computed(() => serverRelay.value ? '删除服务器 Key' : '清除本机 Key')
 
 function adapterLabel(adapter: string) {
   return adapter === 'toapis' ? 'ToAPIs' : 'OpenAI 兼容'
@@ -138,11 +146,14 @@ function adapterLabel(adapter: string) {
 
 function keySaved(keyRef: string) {
   void keysVersion.value
-  return hasLocalKey(keyRef)
+  void serverKeyHints.value
+  return serverRelay.value ? hasServerKey(keyRef) : hasLocalKey(keyRef)
 }
 
 function savedLabel(keyRef: string) {
   void keysVersion.value
+  void serverKeyHints.value
+  if (serverRelay.value) return hasServerKey(keyRef) ? (serverKeyHints.value[keyRef] || '已保存') : '未填写'
   return hasLocalKey(keyRef) ? maskLocalKey(keyRef) : '未填写'
 }
 
@@ -214,6 +225,23 @@ async function submitDialog() {
   const draft = channelForm.value.keyDraft.trim()
   if (dialogMode.value === 'edit' && editing.value?.source === 'platform') {
     if (!draft) { warning('请先粘贴 API Key'); return }
+    if (serverRelay.value) {
+      const providerId = providerIdFromKeyRef(editing.value.keyRef)
+      if (!providerId) { warning('当前只开放平台 ToAPIs'); return }
+      saving.value = true
+      try {
+        const res = await authApi.saveRelayKey(providerId, draft)
+        auth.applyGenerationPrefs(res.data.data)
+        keysVersion.value++
+        success('Key 已保存在服务器')
+        dialogOpen.value = false
+      } catch (e: any) {
+        error(e?.response?.data?.error || '保存失败')
+      } finally {
+        saving.value = false
+      }
+      return
+    }
     setLocalKey(editing.value.keyRef, draft)
     keysVersion.value++
     success('Key 已保存在这台浏览器')
@@ -255,22 +283,47 @@ async function testCurrent() {
   const draft = channelForm.value.keyDraft.trim()
   const keyRef = editing.value?.keyRef || ''
   const baseUrl = channelForm.value.baseUrl.trim()
-  const apiKey = draft || (keyRef ? getLocalKey(keyRef) : '')
-  if (!apiKey) { warning('请先填写或保存 Key'); return }
-  if (!baseUrl) { warning('请先填写 Base URL'); return }
   testing.value = keyRef || 'draft'
   try {
+    if (serverRelay.value && editing.value?.source === 'platform') {
+      const providerId = providerIdFromKeyRef(keyRef)
+      if (!providerId) { warning('当前只开放平台 ToAPIs'); return }
+      if (!draft && !hasServerKey(keyRef)) { warning('请先填写或保存 Key'); return }
+      const res = await authApi.testRelayKey(providerId, draft || undefined)
+      if (res.data.data.ok) success(res.data.data.message)
+      else warning(res.data.data.message)
+      return
+    }
+    const apiKey = draft || (keyRef ? getLocalKey(keyRef) : '')
+    if (!apiKey) { warning('请先填写或保存 Key'); return }
+    if (!baseUrl) { warning('请先填写 Base URL'); return }
     const result = await testUpstreamKey(baseUrl, apiKey)
     if (result.ok) success(result.message)
     else warning(result.message)
+  } catch (e: any) {
+    warning(e?.response?.data?.error || '连接失败')
   } finally {
     testing.value = null
   }
 }
 
-function clearEditingKey() {
+async function clearEditingKey() {
   const keyRef = editing.value?.keyRef
-  if (!keyRef || !hasLocalKey(keyRef)) return
+  if (!keyRef || !keySaved(keyRef)) return
+  if (serverRelay.value) {
+    const providerId = providerIdFromKeyRef(keyRef)
+    if (!providerId) return
+    try {
+      const res = await authApi.deleteRelayKey(providerId)
+      auth.applyGenerationPrefs(res.data.data)
+      channelForm.value.keyDraft = ''
+      keysVersion.value++
+      success('已删除服务器 Key')
+    } catch (e: any) {
+      error(e?.response?.data?.error || '删除失败')
+    }
+    return
+  }
   clearLocalKey(keyRef)
   channelForm.value.keyDraft = ''
   keysVersion.value++
@@ -294,8 +347,10 @@ async function deleteRow(row: KeyRow) {
   try {
     if (row.source === 'platform') {
       await confirmDanger({
-        title: '删除本机 Key',
-        message: `确定从这台浏览器删除「${row.name}」的 API Key 吗？平台渠道会保留。`,
+        title: serverRelay.value ? '删除服务器 Key' : '删除本机 Key',
+        message: serverRelay.value
+          ? `确定从服务器删除「${row.name}」的 API Key 吗？平台渠道会保留。`
+          : `确定从这台浏览器删除「${row.name}」的 API Key 吗？平台渠道会保留。`,
         confirmText: '删除',
       })
     } else {
@@ -309,6 +364,19 @@ async function deleteRow(row: KeyRow) {
     return
   }
   if (row.source === 'platform') {
+    if (serverRelay.value) {
+      const providerId = providerIdFromKeyRef(row.keyRef)
+      if (!providerId) return
+      try {
+        const res = await authApi.deleteRelayKey(providerId)
+        auth.applyGenerationPrefs(res.data.data)
+        keysVersion.value++
+        success('已删除服务器 Key')
+      } catch (e: any) {
+        error(e?.response?.data?.error || '删除失败')
+      }
+      return
+    }
     clearLocalKey(row.keyRef)
     keysVersion.value++
     success('已从这台浏览器删除 Key')
@@ -322,7 +390,7 @@ async function deleteRow(row: KeyRow) {
   <div>
     <div class="mb-3 flex items-center gap-1">
       <h3 class="text-sm font-semibold">API Key</h3>
-      <FieldHint label="API Key">当前只开放平台 ToAPIs。Key 只保存在这台浏览器，不会写入服务器。生图费用由你的 ToAPIs 账号承担。</FieldHint>
+      <FieldHint label="API Key">{{ serverRelay ? '当前只开放平台 ToAPIs。Key 保存在服务器，浏览器只访问本站。' : '当前只开放平台 ToAPIs。Key 只保存在这台浏览器，不会写入服务器。生图费用由你的 ToAPIs 账号承担。' }}</FieldHint>
     </div>
 
     <div class="overflow-hidden border bg-card" :style="{ borderRadius: 'var(--ds-card-radius)' }">
@@ -371,7 +439,7 @@ async function deleteRow(row: KeyRow) {
                     size="sm"
                     class="text-destructive hover:text-destructive"
                     :disabled="row.source === 'platform' && !keySaved(row.keyRef)"
-                    :title="row.source === 'platform' && !keySaved(row.keyRef) ? '还没有保存在本机的 Key' : row.source === 'platform' ? '删除本机 Key' : '删除自建渠道'"
+                    :title="row.source === 'platform' && !keySaved(row.keyRef) ? (serverRelay ? '还没有保存在服务器的 Key' : '还没有保存在本机的 Key') : row.source === 'platform' ? (serverRelay ? '删除服务器 Key' : '删除本机 Key') : '删除自建渠道'"
                     @click="deleteRow(row)"
                   >
                     <Trash2 />
@@ -393,7 +461,7 @@ async function deleteRow(row: KeyRow) {
         <DialogHeader>
           <DialogTitle class="flex items-center gap-1">
             {{ dialogTitle }}
-            <FieldHint label="API Key">渠道名称和地址可以保存到账号。API Key 只写入这台浏览器，不会提交到服务器。</FieldHint>
+            <FieldHint label="API Key">{{ serverRelay ? 'Key 会加密保存在服务器，只用于服务器中转。' : '渠道名称和地址可以保存到账号。API Key 只写入这台浏览器，不会提交到服务器。' }}</FieldHint>
           </DialogTitle>
         </DialogHeader>
 
@@ -466,7 +534,7 @@ async function deleteRow(row: KeyRow) {
                   :type="revealDraft ? 'text' : 'password'"
                   autocomplete="off"
                   spellcheck="false"
-                  :placeholder="dialogMode === 'create' ? '可选，只存在本机' : '只存在本机'"
+                  :placeholder="serverRelay ? '只保存在服务器' : (dialogMode === 'create' ? '可选，只存在本机' : '只存在本机')"
                 />
                 <Button
                   variant="ghost"
@@ -486,7 +554,7 @@ async function deleteRow(row: KeyRow) {
                 class="justify-self-start text-destructive hover:text-destructive"
                 @click="clearEditingKey"
               >
-                清除本机 Key
+                {{ clearKeyLabel }}
               </Button>
           </div>
         </div>

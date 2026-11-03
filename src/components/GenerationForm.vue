@@ -2,7 +2,7 @@
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
 /**
  * GenerationForm - 生图参数表单
  * 生图参数表单，接入 Web API
@@ -279,7 +279,7 @@ const blockingHint = computed(() => {
   if (generateLocked.value) return '请稍候再提交'
   if (!serverStatus.loaded) return '正在检查服务状态…'
   if (!serverStatus.canGenerate) return '暂无可用模型，请联系管理员配置渠道与模型'
-  if (!generationChannels.value.length) return '请先在个人设置填写 ToAPIs Key'
+  if (!generationChannels.value.length) return missingKeyReason.value
   if (!selectedModelId.value) return '请选择生成模型'
   if (!prompt.value.trim()) return '请输入画面描述'
   if (prompt.value.length > maxPromptChars.value) return `画面描述不能超过 ${maxPromptChars.value} 字`
@@ -387,6 +387,8 @@ defineExpose({ setParams })
       v-model:model-id="selectedModelId"
       :models="generationModels"
       :channels="generationChannels"
+      :key-hint="keyHint"
+      :missing-key-reason="missingKeyReason"
       v-model:channel-key="channelKey"
       :models-loading="!modelCatalog.loaded"
       v-model:aspect-ratio="aspectRatio"

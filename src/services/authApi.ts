@@ -1,5 +1,6 @@
 import http from './http'
 import type { ThemeAccent } from '@/types/appearance'
+import type { GenerationCallMode, GenerationPrefs } from '@/services/generationCallModeState'
 
 export interface UserInfo {
   id: number
@@ -9,6 +10,9 @@ export interface UserInfo {
   role: string
   points: number
   theme_color?: ThemeAccent
+  generation_call_mode?: GenerationCallMode
+  server_key_refs?: string[]
+  server_key_hints?: Record<string, string>
 }
 
 export interface LoginResponse {
@@ -54,5 +58,20 @@ export const authApi = {
   },
   updateAppearance(themeColor: ThemeAccent) {
     return http.put<{ success: boolean; data: { theme_color: ThemeAccent } }>('/me/appearance', { theme_color: themeColor })
+  },
+  updateGenerationMode(mode: GenerationCallMode) {
+    return http.put<{ success: boolean; data: GenerationPrefs }>('/me/generation-mode', { mode })
+  },
+  saveRelayKey(providerId: number, apiKey: string) {
+    return http.put<{ success: boolean; data: GenerationPrefs }>(`/me/relay-keys/${providerId}`, { apiKey })
+  },
+  deleteRelayKey(providerId: number) {
+    return http.delete<{ success: boolean; data: GenerationPrefs }>(`/me/relay-keys/${providerId}`)
+  },
+  testRelayKey(providerId: number, apiKey?: string) {
+    return http.post<{ success: boolean; data: { ok: boolean; message: string } }>(`/me/relay-keys/${providerId}/test`, apiKey ? { apiKey } : {})
+  },
+  relayBalance(providerId: number) {
+    return http.get<{ success: boolean; data: { unlimited: boolean; remainCredits: number | null; usedCredits: number | null; creditsPerUsd: number | null } }>(`/me/relay-keys/${providerId}/balance`)
   },
 }

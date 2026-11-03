@@ -8,7 +8,9 @@ import { useUiFeedback } from '@/composables/useUiFeedback'
 import { useCodeCountdown } from '@/composables/useCodeCountdown'
 import { DsScrollPage as PageLayout } from '@/components/design-system'
 import FieldHint from '@/components/FieldHint.vue'
+import GenerationCallModeSettings from '@/components/GenerationCallModeSettings.vue'
 import LocalKeySettings from '@/components/LocalKeySettings.vue'
+import { generationCallMode } from '@/services/generationCallModeState'
 import ToapisBalanceCard from '@/components/ToapisBalanceCard.vue'
 import { Badge } from '@/components/design-system/primitives/badge'
 import { Button } from '@/components/design-system/primitives/button'
@@ -181,7 +183,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
     <template #header>
       <div class="flex items-center gap-1">
         <h2>个人设置</h2>
-        <FieldHint label="个人设置">管理本机 API Key、显示名称、邮箱和密码。Key 不会上传到服务器。</FieldHint>
+        <FieldHint label="个人设置">{{ generationCallMode === 'server_relay' ? '管理调用方式、服务器 Key、显示名称、邮箱和密码。' : '管理调用方式、本机 API Key、显示名称、邮箱和密码。本地直连时 Key 不会上传到服务器。' }}</FieldHint>
       </div>
     </template>
 
@@ -211,6 +213,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
       </TabsList>
 
       <TabsContent value="keys" class="min-w-0">
+        <GenerationCallModeSettings />
         <ToapisBalanceCard />
         <LocalKeySettings />
       </TabsContent>

@@ -3,7 +3,7 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
 /**
  * PhotographyForm — AI摄影表单
  *
@@ -669,11 +669,13 @@ onMounted(() => loadElements())
     <DsParameterPanel
       :label="generateButtonLabel"
       :disabled="!canGenerate"
-      :reason="!canGenerate && serverStatus.loaded ? (!generationChannels.length ? '请先在个人设置填写 ToAPIs Key' : serverStatus.canGenerate ? '请至少分配一张图片到元素' : '暂无可用模型，请联系管理员配置渠道与模型') : undefined"
+      :reason="!canGenerate && serverStatus.loaded ? (!generationChannels.length ? missingKeyReason : serverStatus.canGenerate ? '请至少分配一张图片到元素' : '暂无可用模型，请联系管理员配置渠道与模型') : undefined"
       @submit="handleGenerate"
       v-model:model-id="selectedModelId"
       :models="generationModels"
       :channels="generationChannels"
+      :key-hint="keyHint"
+      :missing-key-reason="missingKeyReason"
       v-model:channel-key="channelKey"
       :models-loading="!modelCatalog.loaded"
       v-model:aspect-ratio="aspectRatio"

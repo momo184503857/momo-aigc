@@ -10,6 +10,7 @@ import {
 } from '@/services/clientReport'
 import { ossApi } from '@/services/ossApi'
 import { getLocalKey } from '@/services/localChannelKeys'
+import { hasServerKey } from '@/services/generationCallModeState'
 import { pickToapisRoute, readSelectedChannelKey } from '@/services/userFacingChannels'
 import {
   pollToapis,
@@ -57,7 +58,7 @@ function withLock(taskId: number, fn: () => Promise<void>): Promise<void> {
   return pending
 }
 
-async function loadRoute(logicalModelId: number, channelKeyRef?: string | null): Promise<ClientRoute> {
+async function loadRoute(logicalModelId: number, channelKeyRef?: string | null, mode: 'client' | 'server' = 'client'): Promise<ClientRoute> {
   const res = await http.get('/models/catalog', { params: { kind: 'image' } })
   const models = (res.data?.data?.models || []) as Array<{ id: number; routes?: ClientRoute[] }>
   const model = models.find((item) => item.id === logicalModelId)
@@ -66,7 +67,23 @@ async function loadRoute(logicalModelId: number, channelKeyRef?: string | null):
   if (!routes.some((route) => route.adapter === 'toapis' && route.keyRef.startsWith('platform:'))) {
     throw new Error('当前模型还没有可直连的 ToAPIs 渠道。请联系管理员配置平台 ToAPIs。')
   }
-  return pickToapisRoute(routes, (keyRef) => !!getLocalKey(keyRef), channelKeyRef)
+  const hasKey = mode === 'server' ? hasServerKey : (keyRef: string) => !!getLocalKey(keyRef)
+  return pickToapisRoute(routes, hasKey, channelKeyRef, mode)
+}
+
+function submitResult(
+  tasks: Array<{ id: number; taskNo: string; status: string }>,
+  inputImageUrls: string[],
+  supplementaryImages: Array<{ name: string; url: string }>,
+): SubmitTaskResult {
+  const first = tasks[0]
+  return {
+    taskNo: first?.taskNo ?? '',
+    dbTaskId: first?.id ?? 0,
+    tasks,
+    inputImageUrls,
+    supplementaryImages,
+  }
 }
 
 async function storeResultBlob(blob: Blob, filename: string): Promise<string> {
@@ -145,7 +162,7 @@ export async function orchestrateSubmit(
   inputImageUrls: string[],
   supplementaryImages: Array<{ name: string; url: string }>,
 ): Promise<SubmitTaskResult> {
-  const route = await loadRoute(params.logicalModelId, params.channelKeyRef || readSelectedChannelKey())
+  const route = await loadRoute(params.logicalModelId, params.channelKeyRef || readSelectedChannelKey(), 'client')
   const res = await generationApi.submit({
     logicalModelId: params.logicalModelId,
     prompt: params.prompt.trim(),
@@ -165,6 +182,7 @@ export async function orchestrateSubmit(
     channelRef: route.channelRef,
   })
   const tasks = res.data.data.tasks
+  if (res.data.data.callMode === 'server_relay') return submitResult(tasks, inputImageUrls, supplementaryImages)
   for (const task of tasks) {
     try {
       await withLock(task.id, () => runUpstream(task.id, route, params, refs))
@@ -201,14 +219,42 @@ export async function orchestrateSubmit(
       throw error instanceof Error ? error : new Error(message)
     }
   }
-  const first = tasks[0]
-  return {
-    taskNo: first?.taskNo ?? '',
-    dbTaskId: first?.id ?? 0,
-    tasks,
-    inputImageUrls,
+  return submitResult(tasks, inputImageUrls, supplementaryImages)
+}
+
+export async function orchestrateServerSubmit(
+  params: SubmitTaskParams,
+  inputImageUrls: string[],
+  supplementaryImages: Array<{ name: string; url: string }>,
+): Promise<SubmitTaskResult> {
+  const route = await loadRoute(params.logicalModelId, params.channelKeyRef || readSelectedChannelKey(), 'server')
+  const res = await generationApi.submit({
+    logicalModelId: params.logicalModelId,
+    prompt: params.prompt.trim(),
+    userPrompt: params.userPrompt,
+    systemPrompt: params.systemPrompt,
+    aspectRatio: params.size,
+    resolution: params.resolution,
+    n: params.n,
+    refImageUrls: inputImageUrls,
+    featureId: params.featureId,
     supplementaryImages,
+    promptSegments: params.promptSegments,
+    negativePrompt: params.negativePrompt,
+    suiteId: params.suiteId,
+    pointIndex: params.pointIndex,
+    clientBusinessId: params.clientBusinessId,
+    channelRef: route.channelRef,
+  })
+  const tasks = res.data.data.tasks
+  if (res.data.data.callMode === 'client_direct') {
+    const message = '调用方式已改为本地直连，请刷新后再试'
+    for (const task of tasks) {
+      try { await generationApi.clientFail(task.id, message, 'CALL_MODE_CHANGED') } catch { /* 任务可能尚未落成直连 */ }
+    }
+    throw new Error(message)
   }
+  return submitResult(tasks, inputImageUrls, supplementaryImages)
 }
 
 export function advanceClientTask(snapshot: ClientTaskSnapshot): Promise<void> {

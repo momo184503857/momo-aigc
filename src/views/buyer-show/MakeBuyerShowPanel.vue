@@ -3,7 +3,7 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
 import { DsFileInput } from '@/components/design-system'
 /**
  * MakeBuyerShowPanel — 制作买家秀（AI买家秀 · Tab 1）
@@ -766,11 +766,13 @@ onUnmounted(() => {
             :label="`一键生图 · ${submittableCount} 个`"
             :busy="isGenerating"
             :disabled="submittableCount === 0 || !channelKey"
-            :reason="!generationChannels.length ? '请先在个人设置填写 ToAPIs Key' : isGenerating ? '正在提交任务，请稍候' : tableData.length === 0 ? '请先添加商品' : submittableCount === 0 ? '请勾选待生成或失败的任务' : undefined"
+            :reason="!generationChannels.length ? missingKeyReason : isGenerating ? '正在提交任务，请稍候' : tableData.length === 0 ? '请先添加商品' : submittableCount === 0 ? '请勾选待生成或失败的任务' : undefined"
             @submit="handleGenerate"
             v-model:model-id="selectedModelId"
             :models="generationModels"
             :channels="generationChannels"
+            :key-hint="keyHint"
+            :missing-key-reason="missingKeyReason"
             v-model:channel-key="channelKey"
             :models-loading="!modelCatalog.loaded"
             v-model:aspect-ratio="aspectRatio"

@@ -3,7 +3,7 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
 import { DsFileInput } from '@/components/design-system'
 /**
  * 表格批量生图 —— Excel 驱动的批量生图
@@ -549,12 +549,14 @@ onUnmounted(() => {
             v-if="step !== 'generating'"
             :label="`开始生成 · ${selectedCount} 个任务`"
             :disabled="step !== 'preview' || selectedCount === 0 || !channelKey"
-            :reason="!generationChannels.length ? '请先在个人设置填写 ToAPIs Key' : step === 'upload' ? '请先上传并校对表格' : selectedCount === 0 ? '请至少勾选一条任务' : undefined"
+            :reason="!generationChannels.length ? missingKeyReason : step === 'upload' ? '请先上传并校对表格' : selectedCount === 0 ? '请至少勾选一条任务' : undefined"
             :reason-tone="step === 'preview' && selectedCount === 0 ? 'error' : 'default'"
             @submit="handleGenerate"
             v-model:model-id="selectedModelId"
             :models="generationModels"
             :channels="generationChannels"
+            :key-hint="keyHint"
+            :missing-key-reason="missingKeyReason"
             v-model:channel-key="channelKey"
             :models-loading="!modelCatalog.loaded"
             v-model:aspect-ratio="aspectRatio"

@@ -14,6 +14,8 @@ const props = withDefaults(defineProps<{
   channels?: { value: string; label: string }[]; channelKey?: string
   aspectRatio?: string; aspectRatios?: string[]; count?: number; countOptions?: number[]
   taskCount?: number; resolution?: string; resolutions?: string[]
+  keyHint?: string
+  missingKeyReason?: string
 }>(), {
   reasonDisplay: 'tooltip', models: () => [], aspectRatios: () => [], resolutions: () => [],
   countOptions: () => [1, 2, 3, 4, 5], count: 1,
@@ -26,6 +28,8 @@ const emit = defineEmits<{
   'update:resolution': [value: string]; 'resolution-change': [value: string]
 }>()
 const missingChannel = computed(() => !!props.channels && props.channels.length === 0)
+const keyHintText = computed(() => props.keyHint || '打开个人设置的 API Key。Key 只保存在这台浏览器。')
+const missingKeyText = computed(() => props.missingKeyReason || '请先在个人设置填写 ToAPIs Key')
 const channelLabel = computed(() => props.channels?.find((channel) => channel.value === props.channelKey)?.label || (props.channels?.length ? '选择渠道' : '未填写 Key'))
 function selectModel(value: string) {
   const id = Number(value)
@@ -90,9 +94,9 @@ function selectResolution(value: string) {
         <Button type="button" variant="outline" size="sm" @click="router.push('/settings')">
           <Key />配置 Key
         </Button>
-        <FieldHint label="配置 Key">打开个人设置的 API Key。Key 只保存在这台浏览器。</FieldHint>
+        <FieldHint label="配置 Key">{{ keyHintText }}</FieldHint>
       </div>
-      <DsActionBar full-width :label="label" :busy-label="busyLabel" :busy="busy" :disabled="disabled || missingChannel" :reason="reason || (missingChannel ? '请先在个人设置填写 ToAPIs Key' : undefined)" :reason-tone="reasonTone" :reason-display="reasonDisplay" @submit="emit('submit')" />
+      <DsActionBar full-width :label="label" :busy-label="busyLabel" :busy="busy" :disabled="disabled || missingChannel" :reason="reason || (missingChannel ? missingKeyText : undefined)" :reason-tone="reasonTone" :reason-display="reasonDisplay" @submit="emit('submit')" />
       <div v-if="$slots.after" class="ds-parameter-after"><slot name="after" /></div>
     </section>
   </div>

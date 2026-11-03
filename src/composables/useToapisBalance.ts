@@ -1,6 +1,8 @@
 import { computed, effectScope, ref, watch, type ComputedRef } from 'vue'
 import { fetchToapisBalance, type ToapisBalance } from '@/services/directUpstream'
+import { authApi } from '@/services/authApi'
 import { getLocalKey } from '@/services/localChannelKeys'
+import { generationCallMode, hasServerKey, serverKeyRefs } from '@/services/generationCallModeState'
 import { BYOK_KEYS_EVENT, listKeyedToapisChannels, readSelectedChannelKey, type UserChannelOption } from '@/services/userFacingChannels'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 
@@ -22,8 +24,11 @@ function ensure() {
     loadedRef = computed(() => catalog.loaded)
     targetRef = computed(() => {
       void tick.value
+      void generationCallMode.value
+      void serverKeyRefs.value
       const routes = catalog.flatImageModels.flatMap((model) => model.routes || [])
-      const keyed = listKeyedToapisChannels(routes, (keyRef) => !!getLocalKey(keyRef))
+      const ready = generationCallMode.value === 'server_relay' ? hasServerKey : (keyRef: string) => !!getLocalKey(keyRef)
+      const keyed = listKeyedToapisChannels(routes, ready)
       const selected = readSelectedChannelKey()
       return keyed.find((channel) => channel.keyRef === selected) || keyed[0] || null
     })
@@ -36,23 +41,19 @@ function ensure() {
         loading.value = false
         return
       }
-      const apiKey = getLocalKey(current.keyRef)
-      if (!apiKey) {
-        balance.value = null
-        errorText.value = ''
-        loading.value = false
-        return
-      }
       loading.value = true
       errorText.value = ''
       try {
-        const next = await fetchToapisBalance(current.baseUrl, apiKey)
+        const next = generationCallMode.value === 'server_relay'
+          ? (await authApi.relayBalance(Number(current.keyRef.slice('platform:'.length)))).data.data
+          : await fetchToapisBalance(current.baseUrl, getLocalKey(current.keyRef) || '')
         if (id !== requestId) return
         balance.value = next
       } catch (error) {
         if (id !== requestId) return
         balance.value = null
-        errorText.value = error instanceof Error ? error.message : '查询余额失败'
+        const remote = (error as { response?: { data?: { error?: string } } })?.response?.data?.error
+        errorText.value = remote || (error instanceof Error ? error.message : '查询余额失败')
       } finally {
         if (id === requestId) loading.value = false
       }

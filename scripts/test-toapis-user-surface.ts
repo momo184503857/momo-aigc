@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { allowsApiKeyBody } from '../src/services/generationCallModeState.ts'
 import {
   creditsToRmb,
   formatCreditsRmb,
@@ -11,6 +12,11 @@ import {
   pickToapisRoute,
 } from '../src/services/userFacingChannels.ts'
 
+assert.equal(allowsApiKeyBody('/me/relay-keys/3', 'put'), true)
+assert.equal(allowsApiKeyBody('/api/me/relay-keys/12/test', 'POST'), true)
+assert.equal(allowsApiKeyBody('/generations', 'post'), false)
+assert.equal(allowsApiKeyBody('/me/relay-keys/3', 'get'), false)
+assert.equal(allowsApiKeyBody('/me/relay-keys/nope', 'put'), false)
 assert.equal(creditsToRmb(1000), 35)
 assert.equal(creditsToRmb(6), 0.21)
 assert.equal(formatCreditsRmb(8), '8 积分 · ¥0.28')
@@ -35,6 +41,7 @@ assert.deepEqual(listKeyedToapisChannels(routes, (key) => keys.has(key)), [
 assert.equal(pickToapisRoute(routes, (key) => keys.has(key), 'platform:1').channelRef, 'platform-model:10')
 assert.throws(() => pickToapisRoute(routes, (key) => keys.has(key), 'platform:2'), /ToAPIs Key/)
 assert.throws(() => pickToapisRoute(routes, () => false), /个人设置/)
+assert.throws(() => pickToapisRoute(routes, () => false, null, 'server'), /服务器 Key/)
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'momo-credit-prices-'))
 const databasePath = path.join(directory, 'test.db')

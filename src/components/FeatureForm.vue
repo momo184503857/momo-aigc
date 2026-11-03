@@ -3,7 +3,7 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
 import { ref, computed, watch, onMounted } from 'vue'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
@@ -209,7 +209,7 @@ const canGenerate = computed(() => {
 const blockingHint = computed(() => {
   if (!serverStatus.loaded) return '正在检查服务状态…'
   if (!serverStatus.canGenerate) return '暂无可用模型渠道，请联系管理员配置'
-  if (!generationChannels.value.length) return '请先在个人设置填写 ToAPIs Key'
+  if (!generationChannels.value.length) return missingKeyReason.value
   const missing = (config.value?.imageSlots || [])
     .filter(s => s.required && getSlotImages(s.key).length === 0)
     .map(s => s.label)
@@ -484,6 +484,8 @@ defineExpose({ setParams })
         v-model:model-id="selectedModelId"
         :models="generationModels"
         :channels="generationChannels"
+        :key-hint="keyHint"
+        :missing-key-reason="missingKeyReason"
         v-model:channel-key="channelKey"
         :models-loading="!modelCatalog.loaded"
         v-model:aspect-ratio="aspectRatio"

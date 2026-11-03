@@ -10,7 +10,8 @@ import type { ImageGenRequest, GeneratedImage } from '../providers/types.js'
 import { saveImage, importResultFromUrl, isStoredUrl } from '../utils/storage.js'
 import { findSecretField } from '../utils/noApiKey.js'
 import { resolveClientChannel } from '../utils/clientChannel.js'
-import { CLIENT_DIRECT_GENERATION_INSERT_SQL, clientDirectGenerationInsertArgs } from '../utils/generationTaskInsert.js'
+import { CLIENT_DIRECT_GENERATION_INSERT_SQL, SERVER_RELAY_GENERATION_INSERT_SQL, clientDirectGenerationInsertArgs, serverRelayGenerationInsertArgs } from '../utils/generationTaskInsert.js'
+import { CALL_MODE_SERVER, MISSING_SERVER_KEY, providerIdFromKeyRef, readCallMode, redactSecretText, resolveUserRelayContext, userHasRelayKey } from '../utils/generationCallMode.js'
 import { bindClientDirectProviderTask, failStuckClientDirectTasks } from '../utils/clientDirectOrphan.js'
 import { bjDateRangeClause } from '../utils/datetime.js'
 import { roundCredits } from '../utils/credits.js'
@@ -284,6 +285,16 @@ function clearCurrentRoute(taskId: number): void {
 }
 
 function failCurrentRouteAndContinue(task: any, errorCode: string, errorMessage: string): void {
+  if (task.user_relay) {
+    const attempt = db.prepare(`
+      SELECT id FROM generation_route_attempts
+      WHERE task_id = ? AND status = 'started'
+      ORDER BY attempt_no DESC LIMIT 1
+    `).get(task.id) as { id: number } | undefined
+    if (attempt) finishRouteAttempt(attempt.id, 'failed', errorCode, errorMessage)
+    failTaskAndRefund(task.id, errorCode, errorMessage)
+    return
+  }
   const attempt = db.prepare(`
     SELECT id FROM generation_route_attempts
     WHERE task_id = ? AND channel_model_id = ? AND status = 'started'
@@ -300,9 +311,53 @@ function failCurrentRouteAndContinue(task: any, errorCode: string, errorMessage:
   dispatchRoutedTask(task.id, task.user_id)
 }
 
+async function runUserRelayTask(initial: any): Promise<void> {
+  const task = loadTask(initial.id)
+  if (!task || task.client_direct || !task.user_relay || TERMINAL.includes(task.status) || task.provider_task_id) return
+  const cm = task.channel_model_id ? loadChannelModel(task.channel_model_id) : null
+  if (!cm || cm.p_adapter !== 'toapis' || cm.p_status !== 'active' || cm.model_status !== 'active') {
+    failTaskAndRefund(task.id, 'ROUTES_EXHAUSTED', '没有可用的 ToAPIs 渠道')
+    return
+  }
+  let attemptId: number | null = null
+  let apiKey = ''
+  try {
+    const ctx = resolveUserRelayContext(task.user_id, cm.p_id)
+    apiKey = ctx.config.apiKey
+    attemptId = startRouteAttempt(task.id, cm, null)
+    db.prepare(`
+      UPDATE generation_tasks SET status = 'in_progress', provider_code = ?,
+        channel_model_id = ?, channel_provider_id = ?, provider_key_id = NULL, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(cm.p_code, cm.id, cm.p_id, task.id)
+    const adapter = getImageAdapter(cm.p_adapter)
+    const result = await diagnostics.operation('submit', { taskNo: task.task_no, providerId: cm.p_id },
+      () => adapter.submitImageTask(buildImageGenRequest(task, cm), ctx.config))
+    if (!result.providerTaskId) throw new Error('异步渠道未返回任务号')
+    db.prepare(`UPDATE generation_tasks SET status = 'submitted', provider_task_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+      .run(result.providerTaskId, task.id)
+  } catch (error: any) {
+    const message = redactSecretText(error?.message || String(error), apiKey)
+    if (attemptId === null && cm) {
+      try { attemptId = startRouteAttempt(task.id, cm, null) } catch { /* 失败记录写不进去时仍结束任务 */ }
+    }
+    if (attemptId !== null) finishRouteAttempt(attemptId, 'failed', error instanceof ProviderContextError ? 'KEY_UNAVAILABLE' : 'UPSTREAM_ERROR', message)
+    failTaskAndRefund(task.id, error instanceof ProviderContextError ? 'KEY_UNAVAILABLE' : 'UPSTREAM_ERROR', message)
+  }
+}
+
+function taskProviderContext(task: any, providerId: number) {
+  if (task.user_relay) return resolveUserRelayContext(task.user_id, providerId)
+  return resolveProviderContext(providerId, 'image', { preferKeyId: task.provider_key_id })
+}
+
 async function runRoutedTask(taskId: number): Promise<void> {
   let task = loadTask(taskId)
   if (!task || task.client_direct || TERMINAL.includes(task.status) || !task.logical_model_id || task.provider_task_id) return
+  if (task.user_relay) {
+    await runUserRelayTask(task)
+    return
+  }
   let lastError = '没有可用渠道'
 
   while (true) {
@@ -444,6 +499,14 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
   if (findSecretField(req.body)) {
     res.status(400).json({ success: false, error: 'API Key 不能提交到服务器' }); return
   }
+  if (readCallMode(userId) === CALL_MODE_SERVER) {
+    createServerRelayTasks(req, res, {
+      userId, resolvedLogicalId, logical, finalPrompt, effRatio, effResolution,
+      templateImageIds, refUrls, featureId, userPrompt, safeSupplementaryImages,
+      promptSegments, negativePrompt, suiteId, pointIndex, clientBusinessId,
+    })
+    return
+  }
   const channelRef = String(req.body?.channelRef || '').trim()
   if (!channelRef) {
     res.status(400).json({ success: false, error: '请先在个人设置填写本地 API Key，并选择可直连的渠道' }); return
@@ -505,8 +568,106 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
     throw e
   }
 
-  res.json({ success: true, data: { tasks: created.map((t) => ({ ...t, status: 'submitted' })), inputImageUrls: refUrls } })
+  res.json({ success: true, data: { tasks: created.map((t) => ({ ...t, status: 'submitted' })), inputImageUrls: refUrls, callMode: 'client_direct' } })
 })
+
+function createServerRelayTasks(req: AuthRequest, res: any, input: {
+  userId: number
+  resolvedLogicalId: number
+  logical: any
+  finalPrompt: string
+  effRatio: string
+  effResolution: string
+  templateImageIds: unknown
+  refUrls: string[]
+  featureId: unknown
+  userPrompt: unknown
+  safeSupplementaryImages: Array<{ name: string; url: string }>
+  promptSegments: unknown
+  negativePrompt: unknown
+  suiteId: unknown
+  pointIndex: unknown
+  clientBusinessId: unknown
+}) {
+  const channelRef = String(req.body?.channelRef || '').trim()
+  if (!channelRef) {
+    res.status(400).json({
+      success: false,
+      error: userHasRelayKey(input.userId) ? '请选择 ToAPIs 渠道' : MISSING_SERVER_KEY,
+    })
+    return
+  }
+  let clientChannel
+  try {
+    clientChannel = resolveClientChannel(input.userId, channelRef, input.resolvedLogicalId)
+  } catch (error: any) {
+    res.status(error?.status || 400).json({ success: false, error: error?.message || '渠道不可用' })
+    return
+  }
+  const providerId = providerIdFromKeyRef(clientChannel.keyRef)
+  const channelModelId = clientChannel.channelModelId
+  if (!providerId || !channelModelId) {
+    res.status(400).json({ success: false, error: '当前只开放平台 ToAPIs' })
+    return
+  }
+  if (!userHasRelayKey(input.userId, providerId)) {
+    res.status(400).json({ success: false, error: MISSING_SERVER_KEY })
+    return
+  }
+  const count = Math.max(1, Math.min(5, Number(req.body?.n) || 1))
+  let created: Array<{ id: number; taskNo: string }>
+  try {
+    const tx = db.transaction(() => {
+      imageRetention().assertAvailable([...input.refUrls, ...input.safeSupplementaryImages.map(image => image.url)])
+      const user = db.prepare(`SELECT id FROM users WHERE id = ?`).get(input.userId) as any
+      if (!user) throw { status: 404, error: '用户不存在' }
+      const insert = db.prepare(SERVER_RELAY_GENERATION_INSERT_SQL)
+      const rows: Array<{ id: number; taskNo: string }> = []
+      for (let i = 0; i < count; i++) {
+        const no = generateTaskNo()
+        const result = insert.run(...serverRelayGenerationInsertArgs({
+          taskNo: no,
+          userId: input.userId,
+          clientBusinessId: input.clientBusinessId ? String(input.clientBusinessId) : null,
+          model: clientChannel.logicalCode || input.logical.code,
+          prompt: input.finalPrompt,
+          size: input.effRatio,
+          resolution: input.effResolution,
+          aspectRatio: input.effRatio,
+          templateImageIdsJson: input.templateImageIds ? JSON.stringify(input.templateImageIds) : null,
+          inputImageUrlsJson: JSON.stringify(input.refUrls),
+          featureId: input.featureId ? String(input.featureId) : null,
+          userPrompt: String(input.userPrompt ?? ((!input.featureId || input.featureId === 'free-gen') ? input.finalPrompt : '')),
+          supplementaryImagesJson: JSON.stringify(input.safeSupplementaryImages),
+          promptSegmentsJson: JSON.stringify(input.promptSegments || {}),
+          negativePrompt: String(input.negativePrompt || ''),
+          suiteId: input.suiteId ? Number(input.suiteId) : null,
+          pointIndex: input.pointIndex !== undefined && input.pointIndex !== null ? Number(input.pointIndex) : null,
+          logicalModelId: input.resolvedLogicalId,
+          channelModelId,
+          channelProviderId: providerId,
+        }))
+        rows.push({ id: Number(result.lastInsertRowid), taskNo: no })
+      }
+      imageRetention().touch([...input.refUrls, ...input.safeSupplementaryImages.map(image => image.url)])
+      return rows
+    })
+    created = tx() as Array<{ id: number; taskNo: string }>
+  } catch (error: any) {
+    if (error?.status && error?.message) { res.status(error.status).json({ success: false, error: error.message }); return }
+    if (error?.status && error?.error) { res.status(error.status).json({ success: false, error: error.error, data: error.data }); return }
+    throw error
+  }
+  for (const task of created) dispatchRoutedTask(task.id, input.userId)
+  res.json({
+    success: true,
+    data: {
+      tasks: created.map((task) => ({ ...task, status: 'submitted' })),
+      inputImageUrls: input.refUrls,
+      callMode: 'server_relay',
+    },
+  })
+}
 
 function logicalCodeOf(cm: any): string | undefined {
   if (!cm.logical_model_id) return undefined
@@ -714,10 +875,13 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
       snapshot()
       return
     }
+    let relayKey = ''
     try {
       // 轮询路径不接入 Key 切换（S3）：任务已在上游，换 Key 无济于事；异常记警告、下轮重试。
-      // 但必须用任务提交时的 Key 查询：toapis 任务按 Key 隔离，用错 Key 会得到 task_not_exist
-      const ctx = resolveProviderContext(cm.p_id, 'image', { preferKeyId: task.provider_key_id })
+      // 但必须用任务提交时的 Key 查询：toapis 任务按 Key 隔离，用错 Key 会得到 task_not_exist。
+      // 服务器中转用该用户保存在服务器上的 Key，不读平台 Key 池。
+      const ctx = taskProviderContext(task, cm.p_id)
+      relayKey = task.user_relay ? ctx.config.apiKey : ''
       const adapter = getImageAdapter(cm.p_adapter)
       const result = await diagnostics.operation('poll', { taskNo: task.task_no, providerId: task.channel_provider_id },
         () => adapter.queryImageTask(task.provider_task_id, ctx.config))
@@ -745,7 +909,7 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
       }
 
       if (result.status === 'failed') {
-        failCurrentRouteAndContinue(task, result.errorCode || 'UPSTREAM_FAILED', result.errorMessage || '生成失败')
+        failCurrentRouteAndContinue(task, result.errorCode || 'UPSTREAM_FAILED', redactSecretText(result.errorMessage || '生成失败', relayKey))
         snapshot()
         return
       }
@@ -756,8 +920,9 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
       snapshot()
       return
     } catch (e: any) {
+      const safe = redactSecretText(e?.message || String(e), relayKey)
       if (e instanceof ProviderContextError) {
-        failCurrentRouteAndContinue(task, 'CHANNEL_UNAVAILABLE', e.message)
+        failCurrentRouteAndContinue(task, 'CHANNEL_UNAVAILABLE', safe)
         snapshot()
         return
       }
@@ -772,7 +937,7 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
         return
       }
       // 上游查询异常（网络抖动等）：不动任务状态，返回快照
-      console.warn(`[generations] 轮询上游失败（${task.task_no}）：${e.message}`)
+      console.warn(`[generations] 轮询上游失败（${task.task_no}）：${safe}`)
       snapshot()
       return
     }
@@ -811,15 +976,17 @@ generationsRouter.post('/:id/reimport', async (req: AuthRequest, res) => {
   let images: GeneratedImage[] = rawUrls.map((url) => ({ url }))
 
   if (images.length === 0 && task.provider_task_id && task.channel_model_id) {
+    let relayKey = ''
     try {
       const cm = loadChannelModel(task.channel_model_id)
-      const ctx = resolveProviderContext(cm.p_id, 'image', { preferKeyId: task.provider_key_id })
+      const ctx = taskProviderContext(task, cm.p_id)
+      relayKey = task.user_relay ? ctx.config.apiKey : ''
       const adapter = getImageAdapter(cm.p_adapter)
       const result = await diagnostics.operation('poll', { taskNo: task.task_no, providerId: task.channel_provider_id },
         () => adapter.queryImageTask(task.provider_task_id, ctx.config))
       if (result.status === 'completed') images = result.resultUrls.map((url) => ({ url }))
     } catch (e: any) {
-      res.status(502).json({ success: false, error: `重新转存失败：${e.message}` })
+      res.status(502).json({ success: false, error: `重新转存失败：${redactSecretText(e?.message || '上游查询失败', relayKey)}` })
       return
     }
   }

@@ -85,10 +85,12 @@ export function pickToapisRoute<T extends { keyRef: string; adapter: string; pro
   routes: T[],
   hasKey: (keyRef: string) => boolean,
   channelKeyRef?: string | null,
+  mode: 'client' | 'server' = 'client',
 ): T {
   const usable = routes.filter((route) => isUserFacingToapisRoute(route))
   const keyed = usable.filter((route) => hasKey(route.keyRef))
   if (!keyed.length) {
+    if (mode === 'server') throw new Error('请先在个人设置保存服务器 Key')
     const names = [...new Set(usable.map((route) => route.providerName).filter(Boolean))].join('、') || 'ToAPIs'
     throw new Error(`还没有可用的本地 API Key。请打开「个人设置」，为${names}填写你自己的 Key。Key 只保存在这台浏览器，不会上传到服务器。生图费用由你的上游账号承担。`)
   }
@@ -96,7 +98,9 @@ export function pickToapisRoute<T extends { keyRef: string; adapter: string; pro
   if (preferred) {
     const hit = keyed.find((route) => route.keyRef === preferred)
     if (hit) return hit
-    throw new Error('所选渠道没有可用于这个模型的 ToAPIs Key。请到个人设置填写，或改选已填写 Key 的渠道。')
+    throw new Error(mode === 'server'
+      ? '所选渠道还没有服务器 Key。请到个人设置保存，或改选已保存 Key 的渠道。'
+      : '所选渠道没有可用于这个模型的 ToAPIs Key。请到个人设置填写，或改选已填写 Key 的渠道。')
   }
   return keyed[0]
 }

@@ -95,6 +95,73 @@ export function clientDirectGenerationInsertArgs(fields: ClientDirectGenerationI
   return args
 }
 
+/**
+ * 服务器中转任务。浏览器不直连上游。
+ * client_direct 固定 0，user_relay 固定 1，不扣积分。
+ */
+export const SERVER_RELAY_GENERATION_INSERT_SQL = `
+INSERT INTO generation_tasks (
+  task_no, user_id, toapis_task_id, client_business_id, model, prompt, size, resolution, aspect_ratio, n,
+  template_image_ids, input_image_urls, status, progress, feature_id, user_prompt, user_prompt_source,
+  points_cost, points_balance_after, supplementary_images, prompt_segments, negative_prompt,
+  suite_id, point_index, logical_model_id, client_direct, user_relay, channel_model_id, channel_provider_id
+) VALUES (
+  ?, ?, '', ?, ?, ?, ?, ?, ?, 1,
+  ?, ?, 'submitted', 0, ?, ?, 'user',
+  0, NULL, ?, ?, ?,
+  ?, ?, ?, 0, 1, ?, ?
+)`.trim()
+
+export interface ServerRelayGenerationInsert {
+  taskNo: string
+  userId: number
+  clientBusinessId: string | number | null
+  model: string
+  prompt: string
+  size: string
+  resolution: string
+  aspectRatio: string
+  templateImageIdsJson: string | null
+  inputImageUrlsJson: string
+  featureId: string | number | null
+  userPrompt: string
+  supplementaryImagesJson: string
+  promptSegmentsJson: string
+  negativePrompt: string
+  suiteId: number | null
+  pointIndex: number | null
+  logicalModelId: number
+  channelModelId: number
+  channelProviderId: number
+}
+
+export function serverRelayGenerationInsertArgs(fields: ServerRelayGenerationInsert): SqlBind[] {
+  const args: SqlBind[] = [
+    fields.taskNo,
+    fields.userId,
+    fields.clientBusinessId,
+    fields.model,
+    fields.prompt,
+    fields.size,
+    fields.resolution,
+    fields.aspectRatio,
+    fields.templateImageIdsJson,
+    fields.inputImageUrlsJson,
+    fields.featureId,
+    fields.userPrompt,
+    fields.supplementaryImagesJson,
+    fields.promptSegmentsJson,
+    fields.negativePrompt,
+    fields.suiteId,
+    fields.pointIndex,
+    fields.logicalModelId,
+    fields.channelModelId,
+    fields.channelProviderId,
+  ]
+  assertGenerationInsertAligned(SERVER_RELAY_GENERATION_INSERT_SQL, args.length)
+  return args
+}
+
 export function assertGenerationInsertAligned(sql: string, argCount: number): void {
   const { columns, values } = describeGenerationInsert(sql)
   const placeholders = values.filter((value) => value === '?').length

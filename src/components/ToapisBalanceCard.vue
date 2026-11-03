@@ -5,15 +5,22 @@ import FieldHint from '@/components/FieldHint.vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Skeleton } from '@/components/design-system/primitives/skeleton'
 import { useToapisBalance } from '@/composables/useToapisBalance'
+import { generationCallMode } from '@/services/generationCallModeState'
 import { formatRmbFromCredits, TOAPIS_BALANCE_HINT } from '@/services/userFacingChannels'
 
 const { target, catalogLoaded, balance, loading, errorText, refresh } = useToapisBalance()
 
+const balanceHint = computed(() => (
+  generationCallMode.value === 'server_relay'
+    ? '由服务器用已保存的 Key 查询 ToAPIs，按 1000 积分 = 35 元换算。浏览器不直连上游。'
+    : TOAPIS_BALANCE_HINT
+))
+
 const hint = computed(() => {
   if (errorText.value) return errorText.value
-  if (!target.value) return `尚未填写 ToAPIs Key。${TOAPIS_BALANCE_HINT}`
-  if (balance.value?.unlimited) return `无限额度。${TOAPIS_BALANCE_HINT}`
-  return TOAPIS_BALANCE_HINT
+  if (!target.value) return generationCallMode.value === 'server_relay' ? `尚未保存服务器 Key。${balanceHint.value}` : `尚未填写 ToAPIs Key。${balanceHint.value}`
+  if (balance.value?.unlimited) return `无限额度。${balanceHint.value}`
+  return balanceHint.value
 })
 
 const amount = computed(() => {

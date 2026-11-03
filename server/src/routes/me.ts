@@ -4,6 +4,15 @@ import { authMiddleware, AuthRequest } from '../middleware/auth.js'
 import { hashPassword, comparePassword } from '../utils/password.js'
 import { sendCode, verifyCode, isEmail, type CodePurpose } from '../utils/email-code.js'
 import { isThemeColor, normalizeThemeColor } from '../utils/appearance.js'
+import {
+  deleteRelayKey,
+  normalizeCallMode,
+  queryRelayBalance,
+  readGenerationPrefs,
+  saveRelayKey,
+  setCallMode,
+  testRelayKey,
+} from '../utils/generationCallMode.js'
 
 export const meRouter = Router()
 
@@ -19,8 +28,66 @@ meRouter.get('/', authMiddleware, (req: AuthRequest, res) => {
       role: req.user!.role,
       points: user?.points ?? 0,
       theme_color: normalizeThemeColor(user?.theme_color),
+      ...readGenerationPrefs(req.user!.userId),
     },
   })
+})
+
+meRouter.put('/generation-mode', authMiddleware, (req: AuthRequest, res) => {
+  const mode = normalizeCallMode(req.body?.mode)
+  if (!mode) {
+    res.status(400).json({ success: false, error: '请选择本地直连或服务器中转' })
+    return
+  }
+  res.json({ success: true, data: setCallMode(req.user!.userId, mode) })
+})
+
+function providerIdParam(raw: unknown): number | null {
+  const id = Number(raw)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+function sendCallModeError(res: { status: (n: number) => { json: (v: unknown) => void } }, error: unknown) {
+  const status = (error as { status?: number })?.status || 500
+  const message = error instanceof Error ? error.message : '保存失败'
+  res.status(status).json({ success: false, error: message })
+}
+
+meRouter.put('/relay-keys/:providerId', authMiddleware, (req: AuthRequest, res) => {
+  const providerId = providerIdParam(req.params.providerId)
+  if (!providerId) { res.status(400).json({ success: false, error: '渠道不存在' }); return }
+  try {
+    res.json({ success: true, data: saveRelayKey(req.user!.userId, providerId, String(req.body?.apiKey || '')) })
+  } catch (error) {
+    sendCallModeError(res, error)
+  }
+})
+
+meRouter.delete('/relay-keys/:providerId', authMiddleware, (req: AuthRequest, res) => {
+  const providerId = providerIdParam(req.params.providerId)
+  if (!providerId) { res.status(400).json({ success: false, error: '渠道不存在' }); return }
+  res.json({ success: true, data: deleteRelayKey(req.user!.userId, providerId) })
+})
+
+meRouter.post('/relay-keys/:providerId/test', authMiddleware, async (req: AuthRequest, res) => {
+  const providerId = providerIdParam(req.params.providerId)
+  if (!providerId) { res.status(400).json({ success: false, error: '渠道不存在' }); return }
+  try {
+    const draft = typeof req.body?.apiKey === 'string' ? req.body.apiKey : ''
+    res.json({ success: true, data: await testRelayKey(req.user!.userId, providerId, draft) })
+  } catch (error) {
+    sendCallModeError(res, error)
+  }
+})
+
+meRouter.get('/relay-keys/:providerId/balance', authMiddleware, async (req: AuthRequest, res) => {
+  const providerId = providerIdParam(req.params.providerId)
+  if (!providerId) { res.status(400).json({ success: false, error: '渠道不存在' }); return }
+  try {
+    res.json({ success: true, data: await queryRelayBalance(req.user!.userId, providerId) })
+  } catch (error) {
+    sendCallModeError(res, error)
+  }
 })
 
 // 保存账号级外观偏好

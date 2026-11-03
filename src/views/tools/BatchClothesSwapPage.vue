@@ -3,7 +3,7 @@ import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
-const { channels: generationChannels, channelKey } = useGenerationChannel()
+const { channels: generationChannels, channelKey, missingKeyReason, keyHint } = useGenerationChannel()
 /**
  * 批量换姿势（模特图 × N  +  衣服图 × 1）
  *
@@ -176,7 +176,7 @@ function imageName(img: SlotImage, i: number): string {
 const blockingHint = computed(() => {
   if (!serverStatus.loaded) return '正在检查服务状态…'
   if (!serverStatus.canGenerate) return '暂无可用模型渠道，请联系管理员配置'
-  if (!generationChannels.value.length) return '请先在个人设置填写 ToAPIs Key'
+  if (!generationChannels.value.length) return missingKeyReason.value
   if (!selectedModelId.value) return '请选择生成模型'
   if (modelImages.value.length === 0) return '请上传至少 1 张模特图'
   if (garmentImages.value.length === 0) return '请上传 1 张衣服图'
@@ -432,6 +432,8 @@ onMounted(() => {
         v-model:model-id="selectedModelId"
         :models="generationModels"
         :channels="generationChannels"
+        :key-hint="keyHint"
+        :missing-key-reason="missingKeyReason"
         v-model:channel-key="channelKey"
         :models-loading="!modelCatalog.loaded"
         v-model:aspect-ratio="aspectRatio"
