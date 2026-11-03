@@ -15,6 +15,7 @@ docs/
 │   ├── changelog.md
 │   ├── decision-log.md
 │   └── bug-fixes.md
+├── 复盘/                2026-11-02～03 线上与开发踩坑（索引在该目录 README）
 ├── ui/                  唯一现行 UI 规范（ui-design-guidelines.md）
 └── reference/           技术参考（架构/API/数据库/运维等事实性资料）
 ```
@@ -40,6 +41,7 @@ docs/
 | 变更记录（按时间倒序） | `records/changelog.md` |
 | 技术决策 | `records/decision-log.md` |
 | Bug 修复（根因与预防） | `records/bug-fixes.md` |
+| 2026-11-02～03 踩坑复盘 | [`复盘/README.md`](./复盘/README.md) |
 
 ### 技术参考（`reference/`）
 | 类别 | 文件 |
