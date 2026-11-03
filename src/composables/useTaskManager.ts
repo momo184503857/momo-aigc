@@ -495,6 +495,8 @@ export function useTaskManager() {
   // ─── Polling ───
 
   async function pollAllTasks() {
+    // 页面隐藏时浏览器会停掉这里的定时器。服务器中转任务的查上游、转存和落成
+    // 由服务端后台轮询继续做，不依赖标签页保持可见；回到前台再把终态拉回来。
     if (document.hidden) return
     for (const task of tasks.value) {
       if (!taskNeedsPoll(task)) continue

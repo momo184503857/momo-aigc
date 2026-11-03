@@ -31,6 +31,7 @@ import {
  *
  * POST /api/generations          校验 → 计价预扣 → 落库 → 派发（async 同步提交 / sync 后台执行）
  * GET  /api/generations/:id/status  单次查上游 + 落库 + 转存（importing 抢占式）
+ * 中转任务另由 startUserRelaySweep 后台推进：页面隐藏或关掉后仍会落成，不依赖浏览器定时器。
  * POST /api/generations/:id/client-bind  把已知上游任务号写回卡住的浏览器直连任务
  * POST /api/generations/:id/reimport  已完成任务重跑转存
  * GET  /api/generations          任务列表（替代旧 /api/tasks，字段兼容 + taskNo/渠道信息）
@@ -794,6 +795,125 @@ generationsRouter.post('/:id/client-complete', (req: AuthRequest, res) => {
   res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
 })
 
+const serverAdvanceInFlight = new Map<number, Promise<void>>()
+
+/**
+ * 把一条非直连任务向前推进一轮：补派发、查上游、转存、落终态。
+ * 浏览器 status 与后台清扫共用。同一任务的在途推进会合并，避免叠打上游。
+ */
+async function advanceServerGenerationTaskOnce(taskId: number): Promise<void> {
+  const task = loadTask(taskId)
+  if (!task || task.client_direct) return
+  if (TERMINAL.includes(task.status) || task.status === 'importing') return
+
+  // 尚未绑定渠道，或服务器中转已写好渠道但提交没发出去：补派发。
+  // 中转任务落库就带 channel_model_id。每人同时只跑 SYNC_PER_USER_LIMIT 个提交，
+  // 超出的任务以前直接丢掉，之后每次推进看到「有渠道、没上游任务号」也不再派发，
+  // 界面会一直停在生产中。正在提交的任务已在 routeInFlight 里，这里不会重复打上游。
+  if (!task.channel_model_id || (task.user_relay && !task.provider_task_id)) {
+    dispatchRoutedTask(task.id, task.user_id)
+    return
+  }
+  const cm = loadChannelModel(task.channel_model_id)
+  if (!cm) {
+    failCurrentRouteAndContinue(task, 'CHANNEL_GONE', '当前渠道模型已被删除')
+    return
+  }
+
+  const isAsync = cm.p_adapter === 'toapis'
+
+  if (isAsync) {
+    if (!task.provider_task_id) {
+      // 提交仍在进行（POST 内同步派发）或上次提交中断：短暂窗口直接返回；
+      // 崩溃残留由启动清扫处理（§4.5）
+      return
+    }
+
+    // 异步任务整体超时兜底：创建超过 30 分钟仍未终态 → 失败退款。
+    // 覆盖上游集群故障丢任务（轮询永远 task_not_exist）、上游进度停滞等一切卡死场景，
+    // 不设兜底时任务会永久挂在 submitted/in_progress 且积分不退。
+    const taskAgeMin = (Date.now() - new Date(String(task.created_at).replace(' ', 'T') + 'Z').getTime()) / 60_000
+    if (taskAgeMin > ASYNC_TASK_TIMEOUT_MIN) {
+      const attempt = db.prepare(`SELECT id FROM generation_route_attempts WHERE task_id = ? AND status = 'started' ORDER BY attempt_no DESC LIMIT 1`).get(task.id) as any
+      if (attempt) finishRouteAttempt(attempt.id, 'failed', 'TASK_TIMEOUT', '任务超时，无法确认上游最终状态')
+      failTaskAndRefund(task.id, 'TASK_TIMEOUT', '任务超时未返回结果，已自动退款')
+      return
+    }
+    let relayKey = ''
+    try {
+      // 轮询路径不接入 Key 切换（S3）：任务已在上游，换 Key 无济于事；异常记警告、下轮重试。
+      // 但必须用任务提交时的 Key 查询：toapis 任务按 Key 隔离，用错 Key 会得到 task_not_exist。
+      // 服务器中转用该用户保存在服务器上的 Key，不读平台 Key 池。
+      const ctx = taskProviderContext(task, cm.p_id)
+      relayKey = task.user_relay ? ctx.config.apiKey : ''
+      const adapter = getImageAdapter(cm.p_adapter)
+      const result = await diagnostics.operation('poll', { taskNo: task.task_no, providerId: task.channel_provider_id },
+        () => adapter.queryImageTask(task.provider_task_id, ctx.config))
+
+      if (result.status === 'completed') {
+        // 抢占转存权
+        const claimed = db.prepare(`
+          UPDATE generation_tasks SET status = 'importing', progress = 100, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND status IN ('submitted','queued','in_progress')
+        `).run(task.id)
+        if (claimed.changes === 0) return
+        const fresh = loadTask(task.id)
+        const { imported, rawUrls } = await importImages(fresh, result.resultUrls.map((url: string) => ({ url })))
+        if (result.expiresAt) {
+          db.prepare(`UPDATE generation_tasks SET expires_at = ? WHERE id = ?`).run(result.expiresAt, task.id)
+        }
+        commitImportResult(fresh, imported, rawUrls)
+        const attempt = db.prepare(`SELECT id FROM generation_route_attempts WHERE task_id = ? AND channel_model_id = ? AND status = 'started' ORDER BY attempt_no DESC LIMIT 1`).get(task.id, task.channel_model_id) as any
+        if (attempt) finishRouteAttempt(attempt.id, 'succeeded')
+        return
+      }
+
+      if (result.status === 'failed') {
+        failCurrentRouteAndContinue(task, result.errorCode || 'UPSTREAM_FAILED', redactSecretText(result.errorMessage || '生成失败', relayKey))
+        return
+      }
+
+      // 进行中：同步上游状态/进度
+      db.prepare(`UPDATE generation_tasks SET status = ?, progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+        .run(result.status, result.progress ?? 0, task.id)
+      return
+    } catch (e: any) {
+      const safe = redactSecretText(e?.message || String(e), relayKey)
+      if (e instanceof ProviderContextError) {
+        failCurrentRouteAndContinue(task, 'CHANNEL_UNAVAILABLE', safe)
+        return
+      }
+      // 上游明确表示任务不存在：多为上游集群故障把任务弄丢（三入口均查不到），
+      // 重试永远无果。留 10 分钟宽限（防上游写入延迟误杀）后判终态失败退款。
+      const notExist =
+        (e instanceof ProviderCallError && (e.raw as any)?.code === 'task_not_exist') ||
+        /task_not_exist/i.test(String(e?.message ?? ''))
+      if (notExist && taskAgeMin > TASK_NOT_EXIST_GRACE_MIN) {
+        failCurrentRouteAndContinue(task, 'UPSTREAM_TASK_LOST', '上游任务丢失（task_not_exist）')
+        return
+      }
+      // 上游查询异常（网络抖动等）：不动任务状态，留给下一次推进重试
+      console.warn(`[generations] 轮询上游失败（${task.task_no}）：${safe}`)
+      return
+    }
+  }
+
+  // 同步渠道：submitted 且未完成 → 补派发（如重启后/并发超限）
+  if (task.status === 'submitted') {
+    dispatchRoutedTask(task.id, task.user_id)
+  }
+}
+
+export function advanceServerGenerationTask(taskId: number): Promise<void> {
+  const existing = serverAdvanceInFlight.get(taskId)
+  if (existing) return existing
+  const job = advanceServerGenerationTaskOnce(taskId).finally(() => {
+    if (serverAdvanceInFlight.get(taskId) === job) serverAdvanceInFlight.delete(taskId)
+  })
+  serverAdvanceInFlight.set(taskId, job)
+  return job
+}
+
 // ── GET /api/generations/:id/status（轮询）──
 
 generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
@@ -844,114 +964,14 @@ generationsRouter.get('/:id/status', async (req: AuthRequest, res) => {
     return
   }
 
-  // 尚未绑定渠道，或服务器中转已写好渠道但提交没发出去：轮询时补派发。
-  // 中转任务落库就带 channel_model_id。每人同时只跑 SYNC_PER_USER_LIMIT 个提交，
-  // 超出的任务以前直接丢掉，之后每次轮询看到「有渠道、没上游任务号」也不再派发，
-  // 界面会一直停在生产中。正在提交的任务已在 routeInFlight 里，这里不会重复打上游。
-  if (!task.channel_model_id || (task.user_relay && !task.provider_task_id)) {
-    dispatchRoutedTask(task.id, task.user_id)
-    snapshot()
+  await advanceServerGenerationTask(task.id)
+  const fresh = loadTask(task.id)
+  if (fresh?.status === 'importing') {
+    res.json({
+      success: true,
+      data: { status: 'in_progress', progress: Math.max(fresh.progress ?? 90, 90), resultUrls: [], taskNo: fresh.task_no },
+    })
     return
-  }
-  const cm = loadChannelModel(task.channel_model_id)
-  if (!cm) {
-    failCurrentRouteAndContinue(task, 'CHANNEL_GONE', '当前渠道模型已被删除')
-    snapshot()
-    return
-  }
-
-  const isAsync = cm.p_adapter === 'toapis'
-
-  if (isAsync) {
-    if (!task.provider_task_id) {
-      // 提交仍在进行（POST 内同步派发）或上次提交中断：短暂窗口直接返回快照；
-      // 崩溃残留由启动清扫处理（§4.5）
-      snapshot()
-      return
-    }
-
-    // 异步任务整体超时兜底：创建超过 30 分钟仍未终态 → 失败退款。
-    // 覆盖上游集群故障丢任务（轮询永远 task_not_exist）、上游进度停滞等一切卡死场景，
-    // 不设兜底时任务会永久挂在 submitted/in_progress 且积分不退。
-    const taskAgeMin = (Date.now() - new Date(String(task.created_at).replace(' ', 'T') + 'Z').getTime()) / 60_000
-    if (taskAgeMin > ASYNC_TASK_TIMEOUT_MIN) {
-      const attempt = db.prepare(`SELECT id FROM generation_route_attempts WHERE task_id = ? AND status = 'started' ORDER BY attempt_no DESC LIMIT 1`).get(task.id) as any
-      if (attempt) finishRouteAttempt(attempt.id, 'failed', 'TASK_TIMEOUT', '任务超时，无法确认上游最终状态')
-      failTaskAndRefund(task.id, 'TASK_TIMEOUT', '任务超时未返回结果，已自动退款')
-      snapshot()
-      return
-    }
-    let relayKey = ''
-    try {
-      // 轮询路径不接入 Key 切换（S3）：任务已在上游，换 Key 无济于事；异常记警告、下轮重试。
-      // 但必须用任务提交时的 Key 查询：toapis 任务按 Key 隔离，用错 Key 会得到 task_not_exist。
-      // 服务器中转用该用户保存在服务器上的 Key，不读平台 Key 池。
-      const ctx = taskProviderContext(task, cm.p_id)
-      relayKey = task.user_relay ? ctx.config.apiKey : ''
-      const adapter = getImageAdapter(cm.p_adapter)
-      const result = await diagnostics.operation('poll', { taskNo: task.task_no, providerId: task.channel_provider_id },
-        () => adapter.queryImageTask(task.provider_task_id, ctx.config))
-
-      if (result.status === 'completed') {
-        // 抢占转存权
-        const claimed = db.prepare(`
-          UPDATE generation_tasks SET status = 'importing', progress = 100, updated_at = CURRENT_TIMESTAMP
-          WHERE id = ? AND status IN ('submitted','queued','in_progress')
-        `).run(task.id)
-        if (claimed.changes === 0) {
-          snapshot()
-          return
-        }
-        const fresh = loadTask(task.id)
-        const { imported, rawUrls } = await importImages(fresh, result.resultUrls.map((url) => ({ url })))
-        if (result.expiresAt) {
-          db.prepare(`UPDATE generation_tasks SET expires_at = ? WHERE id = ?`).run(result.expiresAt, task.id)
-        }
-        commitImportResult(fresh, imported, rawUrls)
-        const attempt = db.prepare(`SELECT id FROM generation_route_attempts WHERE task_id = ? AND channel_model_id = ? AND status = 'started' ORDER BY attempt_no DESC LIMIT 1`).get(task.id, task.channel_model_id) as any
-        if (attempt) finishRouteAttempt(attempt.id, 'succeeded')
-        snapshot()
-        return
-      }
-
-      if (result.status === 'failed') {
-        failCurrentRouteAndContinue(task, result.errorCode || 'UPSTREAM_FAILED', redactSecretText(result.errorMessage || '生成失败', relayKey))
-        snapshot()
-        return
-      }
-
-      // 进行中：同步上游状态/进度
-      db.prepare(`UPDATE generation_tasks SET status = ?, progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-        .run(result.status, result.progress ?? 0, task.id)
-      snapshot()
-      return
-    } catch (e: any) {
-      const safe = redactSecretText(e?.message || String(e), relayKey)
-      if (e instanceof ProviderContextError) {
-        failCurrentRouteAndContinue(task, 'CHANNEL_UNAVAILABLE', safe)
-        snapshot()
-        return
-      }
-      // 上游明确表示任务不存在：多为上游集群故障把任务弄丢（三入口均查不到），
-      // 重试永远无果。留 10 分钟宽限（防上游写入延迟误杀）后判终态失败退款。
-      const notExist =
-        (e instanceof ProviderCallError && (e.raw as any)?.code === 'task_not_exist') ||
-        /task_not_exist/i.test(String(e?.message ?? ''))
-      if (notExist && taskAgeMin > TASK_NOT_EXIST_GRACE_MIN) {
-        failCurrentRouteAndContinue(task, 'UPSTREAM_TASK_LOST', '上游任务丢失（task_not_exist）')
-        snapshot()
-        return
-      }
-      // 上游查询异常（网络抖动等）：不动任务状态，返回快照
-      console.warn(`[generations] 轮询上游失败（${task.task_no}）：${safe}`)
-      snapshot()
-      return
-    }
-  }
-
-  // 同步渠道：submitted 且未完成 → 补派发（如重启后/并发超限）
-  if (task.status === 'submitted') {
-    dispatchRoutedTask(task.id, task.user_id)
   }
   snapshot()
 })
@@ -1094,6 +1114,115 @@ export function sweepClientDirectOrphans(): number {
 
 const CLIENT_DIRECT_ORPHAN_SWEEP_MS = 60_000
 
+/**
+ * 可见页大约每 4s 查一次上游。超过这个时间没人查过，才由后台接手，
+ * 避免和还开着的页叠打。接手之后按 USER_RELAY_SWEEP_MS 继续，直到前台又开始查。
+ */
+export const USER_RELAY_SWEEP_STALE_SEC = 8
+export const USER_RELAY_SWEEP_MS = 4_000
+export const USER_RELAY_SWEEP_BATCH = 8
+const USER_RELAY_SWEEP_CONCURRENCY = 3
+
+/** 后台已经接手的任务。updatedAt 是我们上次写下的值；前台再查会改掉它，下一轮就把任务交回去。 */
+const relaySweepOwned = new Map<number, { updatedAt: string; polledAt: number }>()
+
+/**
+ * 推进已经没有页面在查的服务器中转任务。
+ * 不碰 client_direct：直连的上游查询和转存仍由浏览器自己做。
+ * now 仅用于测试快进接手后的轮询间隔。
+ */
+export async function sweepUserRelayTasks(now = Date.now()): Promise<{ checked: number; completed: number; failed: number }> {
+  const picked = new Map<number, { id: number; status: string }>()
+
+  for (const [id, owned] of relaySweepOwned) {
+    const row = db.prepare(`
+      SELECT id, status, updated_at FROM generation_tasks
+      WHERE id = ?
+        AND COALESCE(user_relay, 0) = 1
+        AND COALESCE(client_direct, 0) = 0
+    `).get(id) as { id: number; status: string; updated_at: string } | undefined
+    if (!row || !ACTIVE_PRE_IMPORT.includes(row.status) || String(row.updated_at) !== owned.updatedAt) {
+      relaySweepOwned.delete(id)
+      continue
+    }
+    if (now - owned.polledAt < USER_RELAY_SWEEP_MS) continue
+    picked.set(id, { id: row.id, status: row.status })
+  }
+
+  const stale = db.prepare(`
+    SELECT id, status FROM generation_tasks
+    WHERE COALESCE(user_relay, 0) = 1
+      AND COALESCE(client_direct, 0) = 0
+      AND status IN ('submitted', 'queued', 'in_progress')
+      AND datetime(updated_at) <= datetime('now', ?)
+    ORDER BY updated_at ASC
+    LIMIT ?
+  `).all(`-${USER_RELAY_SWEEP_STALE_SEC} seconds`, USER_RELAY_SWEEP_BATCH) as Array<{ id: number; status: string }>
+  for (const row of stale) {
+    const owned = relaySweepOwned.get(row.id)
+    if (owned && now - owned.polledAt < USER_RELAY_SWEEP_MS) continue
+    picked.set(row.id, row)
+  }
+
+  const rows = [...picked.values()].slice(0, USER_RELAY_SWEEP_BATCH)
+  let completed = 0
+  let failed = 0
+  let cursor = 0
+  const workerCount = Math.min(USER_RELAY_SWEEP_CONCURRENCY, rows.length)
+  async function worker() {
+    while (cursor < rows.length) {
+      const row = rows[cursor++]
+      await advanceServerGenerationTask(row.id)
+      const after = db.prepare(`SELECT status, updated_at FROM generation_tasks WHERE id = ?`).get(row.id) as { status: string; updated_at: string } | undefined
+      if (!after || !ACTIVE_PRE_IMPORT.includes(after.status)) {
+        relaySweepOwned.delete(row.id)
+      } else {
+        relaySweepOwned.set(row.id, { updatedAt: String(after.updated_at), polledAt: now })
+      }
+      if (after?.status === 'completed' && row.status !== 'completed') completed += 1
+      if (after?.status === 'failed' && row.status !== 'failed') failed += 1
+    }
+  }
+  if (workerCount > 0) await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  if (completed > 0 || failed > 0) {
+    console.log(`[generations] 中转后台轮询：完成 ${completed}，失败 ${failed}`)
+  }
+  return { checked: rows.length, completed, failed }
+}
+
+let userRelaySweepRunning = false
+
+/** 进程内定时推进中转任务。多进程时只在 0 号进程跑，避免同一任务被重复打到上游。 */
+export function startUserRelaySweep(): () => void {
+  const enabled = process.env.exec_mode !== 'cluster_mode'
+    && (!process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0')
+  if (!enabled) {
+    console.log('[generations] 中转后台轮询未启动：多进程只在 0 号进程查上游，避免重复计费')
+    return () => {}
+  }
+
+  const run = () => {
+    if (userRelaySweepRunning) return
+    userRelaySweepRunning = true
+    sweepUserRelayTasks()
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : String(error)
+        console.warn(`[generations] 中转后台轮询失败：${message}`)
+      })
+      .finally(() => { userRelaySweepRunning = false })
+  }
+
+  const timer = setInterval(run, USER_RELAY_SWEEP_MS)
+  const kick = setTimeout(run, 1_000)
+  timer.unref()
+  kick.unref()
+  console.log(`[generations] 中转后台轮询已启动：每 ${USER_RELAY_SWEEP_MS / 1000}s 推进超过 ${USER_RELAY_SWEEP_STALE_SEC}s 无人查询的任务`)
+  return () => {
+    clearInterval(timer)
+    clearTimeout(kick)
+  }
+}
+
 /** 页面关掉后也要清掉卡住的直连任务，不依赖下一次进程重启。 */
 export function startClientDirectOrphanSweep(): () => void {
   const timer = setInterval(() => {
@@ -1123,9 +1252,9 @@ export function sweepOrphanTasks(): void {
     }
   }
 
-  // 2. async 进行中且有 provider_task_id → 无需处理（轮询自然恢复），
+  // 2. async 进行中且有 provider_task_id → 后台轮询会继续查上游（不依赖页面），
   //    但超龄（>ASYNC_TASK_TIMEOUT_MIN）仍无终态 → 失败退款：
-  //    覆盖前端已关页无人轮询的场景（上游集群故障丢任务等卡死兜底，与轮询路径同口径）
+  //    覆盖上游集群故障丢任务等卡死兜底，与轮询路径同口径
   const staleAsync = db.prepare(`
     SELECT t.id FROM generation_tasks t
     WHERE t.status IN ('submitted','queued','in_progress')
