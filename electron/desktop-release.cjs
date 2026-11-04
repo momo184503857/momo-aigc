@@ -50,7 +50,7 @@ function normalizeDownloadUrl(value, manifestUrl) {
   const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost'
   if (url.protocol === 'https:') {
     if (url.port && url.port !== '443') return ''
-  } else if (!(url.protocol === 'http:' && loopback && url.hostname === base.hostname)) {
+  } else if (!(url.protocol === 'http:' && base.protocol === 'http:' && url.origin === base.origin)) {
     return ''
   }
   const host = url.hostname.toLowerCase()

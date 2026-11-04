@@ -1,7 +1,7 @@
 {
   "name": "easyai-windows-shell",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Windows Electron shell that loads the existing EasyAI web build. No desktop product features.",
   "author": "EasyAI",
   "homepage": "https://example.com",
@@ -10,7 +10,7 @@
     "postinstall": "node ./node_modules/electron/install.js",
     "dev": "electron . --dev",
     "start": "electron .",
-    "pack:win": "node ./sync-dist.cjs && electron-builder --win nsis portable --x64"
+    "pack:win": "node ./sync-dist.cjs && electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "electron": "^45.2.1",
@@ -23,7 +23,7 @@
     "asar": true,
     "npmRebuild": false,
     "directories": {
-      "output": "release"
+      "output": "../../momoaigc-installers"
     },
     "files": [
       "main.cjs",
@@ -39,10 +39,6 @@
         {
           "target": "nsis",
           "arch": ["x64"]
-        },
-        {
-          "target": "portable",
-          "arch": ["x64"]
         }
       ],
       "signAndEditExecutable": false
@@ -55,9 +51,6 @@
       "createStartMenuShortcut": true,
       "shortcutName": "简单ai",
       "artifactName": "EasyAI-Setup-${version}.${ext}"
-    },
-    "portable": {
-      "artifactName": "EasyAI-Portable-${version}.${ext}"
     }
   }
 }

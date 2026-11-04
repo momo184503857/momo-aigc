@@ -63,7 +63,7 @@ npm run dev             # 前端：Vite，端口 5273，/api 代理到 3000
 | `npm run electron:install` | 只安装 Windows 壳的 Electron 依赖（见下文） |
 | `npm run electron:dev` | 用 Electron 打开正在跑的 Vite |
 | `npm run electron:start` | 用 Electron 打开已构建的 `dist` |
-| `npm run electron:pack:win` | 构建前端并打 Windows 安装包 / 便携版 |
+| `npm run electron:pack:win` | 构建前端并打 Windows 安装版，输出到仓库同级 `momoaigc-installers/` |
 | `npm run test:electron-shell` | 壳的本地静态服务、`/api` 代理与 Windows 版本清单（不需要 Electron） |
 | `npm run test:desktop-release` | 版本清单契约；网站入口与壳的解析必须一致 |
 
@@ -99,23 +99,23 @@ Windows 版只是现有网页的 Electron 壳。界面、路由、接口、BYOK�
 npm run electron:install
 ```
 
-这会在 `electron/` 安装 `electron` 和 `electron-builder`，并下载 Electron 运行时。打包命令本身会先跑 `npm run build`。请在 Windows 上执行 `npm run electron:pack:win`，产物是 NSIS 安装包和 portable，都在 `electron/release/`。安装包未签名，图标是 Electron 默认图标。网站提供的是 NSIS 安装包，不是便携版。在 Linux 上交叉打包时，NSIS 需要 wine，缺 wine 的话整条脚本会在安装包那一步失败；portable 目标本身可以单独打（在 `electron/` 里执行 `npx electron-builder --win portable --x64`）。云端 Linux 环境打不出要发给用户的安装包。
+这会在 `electron/` 安装 `electron` 和 `electron-builder`，并下载 Electron 运行时。打包命令本身会先跑 `npm run build`。请在 Windows 上执行 `npm run electron:pack:win`，只生成 NSIS 安装版，输出到仓库同级的 `momoaigc-installers/`（本机为 `C:/code/momo/momoaigc-installers/`），安装包不放在 Git 工作目录。安装包未签名，图标是 Electron 默认图标。云端 Linux 环境打不出要发给用户的安装包。
 
-若实际部署地址与品牌域名不同，先执行 `npm run build`，再执行 `npm --prefix electron run pack:win -- --config.extraMetadata.apiOrigin=https://your-deployment.example`。这个地址会写入安装包的元数据，安装后无需用户配置环境变量；打包前应确认该地址的登录接口可达。运行时 `EASYAI_API_ORIGIN` 优先于包内地址，未指定任何地址时才使用 `https://example.com`。这里仅更改 API、文档和下载请求的代理上游；版本检查的清单地址仍由 `EASYAI_DESKTOP_MANIFEST_URL` 单独控制。
+若实际部署地址与品牌域名不同，先执行 `npm run build`，再执行 `npm --prefix electron run pack:win -- --config.extraMetadata.apiOrigin=https://your-deployment.example --config.extraMetadata.desktopManifestUrl=https://your-deployment.example/releases/desktop-windows.json`。两个地址会写入安装包元数据，安装后无需用户配置环境变量；打包前应确认登录接口与清单可达。运行时环境变量优先于包内配置，未设置时才回退到品牌域名。
 
 | 命令 | 说明 |
 |------|------|
 | `npm run electron:dev` | 另开终端先跑 `npm run dev`（要接口再加 `npm run dev:server`） |
 | `npm run electron:start` | 先有 `dist`（`npm run build`）。API 默认 `https://example.com` |
-| `npm run electron:pack:win` | 根目录构建前端，再打 Windows x64 安装包和便携版 |
+| `npm run electron:pack:win` | 根目录构建前端，再打 Windows x64 安装版，产物在仓库外 |
 | `npm run test:electron-shell` | 不启动 Electron，检查静态文件、API 代理和 Windows 版本清单 |
 | `npm run test:desktop-release` | 版本清单契约，以及网站入口与壳的解析一致 |
 
 可选环境变量（没有设置界面）：
 
 - `ELECTRON_RENDERER_URL`：开发模式要打开的地址，默认 `http://127.0.0.1:5273`
-- `EASYAI_API_ORIGIN`：覆盖包内配置的壳代理上游源；未设置包内地址时默认 `https://example.com`。指到本机后端时可设 `http://127.0.0.1:3000`。版本检查不跟这个变量走，默认仍读 `https://example.com/releases/desktop-windows.json`
-- `EASYAI_DESKTOP_MANIFEST_URL`：改版本清单地址。只用于联调
+- `EASYAI_API_ORIGIN`：覆盖包内配置的壳代理上游源；未设置包内地址时默认 `https://example.com`。指到本机后端时可设 `http://127.0.0.1:3000`。版本清单地址由环境变量或包内 `desktopManifestUrl` 单独指定
+- `EASYAI_DESKTOP_MANIFEST_URL`：覆盖版本清单地址，优先于包内 `desktopManifestUrl`
 - `EASYAI_DESKTOP_UPDATE`：`0` 关闭更新提醒；`1` 在未打包的 Windows 壳上也检查。默认只有安装包里的 Windows 壳才提醒
 - `EASYAI_SHELL_PORT`：默认 `47273`。改端口会换成另一份 `localStorage`（已保存的 Key 不会跟着走）
 

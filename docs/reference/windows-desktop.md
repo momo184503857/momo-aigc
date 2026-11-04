@@ -17,7 +17,7 @@
 
 公开地址（不需要登录 GitHub）：
 
-`https://example.com/releases/desktop-windows.json`
+`/releases/desktop-windows.json`（相对于当前站点，例如 `http://<server-ip>/releases/desktop-windows.json`）
 
 已发布时长这样：
 
@@ -25,8 +25,8 @@
 {
   "platform": "windows",
   "available": true,
-  "version": "1.0.1",
-  "downloadUrl": "https://example.com/releases/windows/EasyAI-Setup-1.0.1.exe",
+  "version": "1.0.2",
+  "downloadUrl": "/releases/windows/EasyAI-Setup-1.0.2.exe",
   "notes": "",
   "publishedAt": "2026-11-03T12:00:00.000Z"
 }
@@ -38,13 +38,13 @@
 | `available` | `true` 才提供下载，也才提醒已安装的壳 |
 | `placeholder` | 示例文件才有，且为 `true`。服务器上的正式清单不要留这个字段 |
 | `version` | `主.次.修订`，如 `1.0.1`。必须和打包时 `electron/package.json` 的 `version` 一致 |
-| `downloadUrl` | `https://example.com/releases/windows/` 下的安装包文件名，或写成以 `/releases/windows/` 开头的路径。不要带参数。不要指向别的域名 |
+| `downloadUrl` | 使用以 `/releases/windows/` 开头的相对路径，按当前站点解析。不要带参数。HTTP 站点仅允许同源地址，HTTPS 清单不能降级为 HTTP |
 | `notes` | 可省略。有的话一句以内，壳的提醒和设置页问号会用到 |
 | `publishedAt` | 可省略。只给人看，程序不拿它比较 |
 
 `version` 按数字比较：`1.0.10` 比 `1.0.9` 新，`1.10.0` 比 `1.2.0` 新。
 
-安装包文件名来自 electron-builder：`EasyAI-Setup-${version}.exe`（NSIS）。便携版 `EasyAI-Portable-*.exe` 不放到这个地址。
+安装包文件名来自 electron-builder：`EasyAI-Setup-${version}.exe`（NSIS）。只生成安装版，输出到仓库同级的 `momoaigc-installers/`，不在 Git 工作目录内生成安装包。
 
 ## 一次性：服务器目录和 Nginx
 
@@ -91,20 +91,20 @@ curl -fsS https://example.com/releases/desktop-windows.json
 
 在 **Windows** 上，用已经包含本功能的代码：
 
-1. 把 `electron/package.json` 的 `version` 加大，例如 `1.0.0` → `1.0.1`。安装包里的版本和文件名都来自这里。忘了改的话，已安装的壳不会认为有新版本。
-2. 在仓库根目录执行 `npm run electron:pack:win`。
-3. 产物在 `electron/release/EasyAI-Setup-1.0.1.exe`。这个文件不提交到 git。
+1. 把 `electron/package.json` 的 `version` 加大，例如 `1.0.1` → `1.0.2`。安装包里的版本和文件名都来自这里。忘了改的话，已安装的壳不会认为有新版本。
+2. 在仓库根目录先执行 `npm run build`，再执行 `npm --prefix electron run pack:win -- --config.extraMetadata.apiOrigin=http://<server-ip> --config.extraMetadata.desktopManifestUrl=http://<server-ip>/releases/desktop-windows.json`。实际站点变化时同步替换这两个地址。
+3. 产物在仓库同级的 `momoaigc-installers/EasyAI-Setup-1.0.2.exe`（本机为 `C:/code/momo/momoaigc-installers/`）。这个文件不提交到 git。
 4. 上传到服务器：
 
 ```bash
-scp electron/release/EasyAI-Setup-1.0.1.exe root@<生产服务器IP>:/var/lib/easyai/releases/windows/
-ssh root@<生产服务器IP> 'chmod a+r /var/lib/easyai/releases/windows/EasyAI-Setup-1.0.1.exe'
+scp ../momoaigc-installers/EasyAI-Setup-1.0.2.exe root@<生产服务器IP>:/var/lib/easyai/releases/windows/
+ssh root@<生产服务器IP> 'chmod a+r /var/lib/easyai/releases/windows/EasyAI-Setup-1.0.2.exe'
 ```
 
 5. **先确认文件真的能下**，再改清单。下面的结果不能是 `text/html`：
 
 ```bash
-curl -fsSI https://example.com/releases/windows/EasyAI-Setup-1.0.1.exe | head
+curl -fsSI http://<server-ip>/releases/windows/EasyAI-Setup-1.0.2.exe | head
 ```
 
 6. 编辑服务器上的 `/var/lib/easyai/releases/desktop-windows.json`：`available` 设为 `true`，写上新的 `version` 和 `downloadUrl`，**删掉 `placeholder`**。保存后网站和已安装的壳都会读到，不需要重新构建前端，也不需要重启 PM2。
@@ -119,4 +119,4 @@ curl -fsSI https://example.com/releases/windows/EasyAI-Setup-1.0.1.exe | head
 
 更新提醒只在打包后的 Windows 进程里跑。`electron:dev` / `electron:start` 默认不弹。要在 Windows 上试提醒，设 `EASYAI_DESKTOP_UPDATE=1`，并把 `EASYAI_DESKTOP_MANIFEST_URL` 指到一份版本更高的清单。`EASYAI_DESKTOP_UPDATE=0` 可关掉。
 
-`EASYAI_API_ORIGIN` 只改壳把 `/api`、`/docs`、`/releases` 转到哪。版本检查默认仍请求 `https://example.com/releases/desktop-windows.json`，避免本机后端没有这份清单时误报。
+`EASYAI_API_ORIGIN` 只改壳把 `/api`、`/docs`、`/releases` 转到哪。版本检查优先使用 `EASYAI_DESKTOP_MANIFEST_URL`，其次是包内 `desktopManifestUrl`，均未设置时才回退到品牌域名。网站与壳里的设置页按当前站点解析相对下载地址。

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { loadDesktopWindowsRelease } from '../src/composables/useDesktopWindowsRelease'
 import {
   DESKTOP_WINDOWS_MANIFEST_PATH,
   compareVersions,
@@ -75,4 +76,29 @@ test('checked-in manifest is an explicit unpublished sample', () => {
   assert.equal(typeof sample.downloadUrl, 'string')
   assert.equal(desktopDownloadView(sample).state, 'pending')
   assert.equal(shell.desktopDownloadView(sample).state, 'pending')
+})
+
+test('relative installer links follow the HTTP production site and local desktop proxy', async () => {
+  const manifest = { ...ready, version: '1.0.2', downloadUrl: '/releases/windows/EasyAI-Setup-1.0.2.exe' }
+  for (const origin of ['http://<server-ip>', 'http://127.0.0.1:47273', 'https://example.com']) {
+    const manifestUrl = `${origin}${DESKTOP_WINDOWS_MANIFEST_PATH}`
+    const expected = `${origin}${manifest.downloadUrl}`
+    assert.equal(desktopDownloadView(manifest, { manifestUrl }).downloadUrl, expected)
+    assert.deepEqual(desktopDownloadView(manifest, { manifestUrl }), shell.desktopDownloadView(manifest, { manifestUrl }))
+    const fetcher = (async () => new Response(JSON.stringify(manifest), { headers: { 'content-type': 'application/json' } })) as typeof fetch
+    assert.equal((await loadDesktopWindowsRelease(fetcher, manifestUrl)).downloadUrl, expected)
+  }
+})
+
+test('HTTP links cannot change origin or downgrade an HTTPS manifest', () => {
+  for (const [manifestUrl, downloadUrl] of [
+    ['http://<server-ip>/releases/desktop-windows.json', 'http://evil.example/releases/windows/Setup.exe'],
+    ['http://<server-ip>/releases/desktop-windows.json', 'http://<server-ip>:8080/releases/windows/Setup.exe'],
+    ['https://example.com/releases/desktop-windows.json', 'http://example.com/releases/windows/Setup.exe'],
+    ['http://127.0.0.1:47273/releases/desktop-windows.json', 'http://127.0.0.1:3000/releases/windows/Setup.exe'],
+  ]) {
+    const manifest = { ...ready, downloadUrl }
+    assert.equal(desktopDownloadView(manifest, { manifestUrl }).state, 'pending')
+    assert.deepEqual(desktopDownloadView(manifest, { manifestUrl }), shell.desktopDownloadView(manifest, { manifestUrl }))
+  }
 })

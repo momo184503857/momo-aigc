@@ -8,7 +8,7 @@ const { app, BrowserWindow, dialog, session, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createShellServer, resolveApiOrigin, SHELL_HOST, SHELL_PORT } = require('./shell-server.cjs')
-const { apiOrigin: packagedApiOrigin } = require('./package.json')
+const { apiOrigin: packagedApiOrigin, desktopManifestUrl: packagedManifestUrl } = require('./package.json')
 const { runWindowsDesktopUpdateReminder } = require('./desktop-update.cjs')
 const { DESKTOP_WINDOWS_MANIFEST_URL } = require('./desktop-release.cjs')
 
@@ -119,7 +119,7 @@ async function createWindow(startUrl) {
 }
 
 function remindAboutWindowsUpdate(parent) {
-  const manifestUrl = process.env.EASYAI_DESKTOP_MANIFEST_URL || DESKTOP_WINDOWS_MANIFEST_URL
+  const manifestUrl = process.env.EASYAI_DESKTOP_MANIFEST_URL || packagedManifestUrl || DESKTOP_WINDOWS_MANIFEST_URL
   void runWindowsDesktopUpdateReminder({
     platform: process.platform,
     packaged: app.isPackaged,
