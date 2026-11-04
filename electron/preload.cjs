@@ -1,5 +1,14 @@
 'use strict'
 
-// 预加载脚本故意为空。
-// 渲染进程就是现有网页：contextIsolation 打开、nodeIntegration 关闭，
-// 这里不桥接任何 Node 或桌面 API，也不另建 Key / 设置存储。
+const { contextBridge, ipcRenderer } = require('electron')
+
+// Expose specific operations, never ipcRenderer, filesystem paths, or Node access.
+contextBridge.exposeInMainWorld('easyaiDesktop', {
+  initialSettings: ipcRenderer.sendSync('easyai:storage-settings'),
+  getSettings: () => ipcRenderer.invoke('easyai:storage', 'getSettings'),
+  setMode: mode => ipcRenderer.invoke('easyai:storage', 'setMode', mode),
+  saveImage: input => ipcRenderer.invoke('easyai:storage', 'saveImage', input),
+  api: input => ipcRenderer.invoke('easyai:storage', 'api', input),
+  request: input => ipcRenderer.invoke('easyai:storage', 'request', input),
+  openFolder: () => ipcRenderer.invoke('easyai:storage', 'openFolder'),
+})

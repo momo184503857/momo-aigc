@@ -1,8 +1,8 @@
 {
   "name": "easyai-windows-shell",
   "private": true,
-  "version": "1.0.2",
-  "description": "Windows Electron shell that loads the existing EasyAI web build. No desktop product features.",
+  "version": "1.0.4",
+  "description": "EasyAI Windows desktop with local or cloud image storage.",
   "author": "EasyAI",
   "homepage": "https://example.com",
   "main": "main.cjs",
@@ -10,7 +10,7 @@
     "postinstall": "node ./node_modules/electron/install.js",
     "dev": "electron . --dev",
     "start": "electron .",
-    "pack:win": "node ./sync-dist.cjs && electron-builder --win nsis --x64"
+    "pack:win": "npm --prefix .. run build:desktop && electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "electron": "^45.2.1",
@@ -31,6 +31,7 @@
       "shell-server.cjs",
       "desktop-release.cjs",
       "desktop-update.cjs",
+      "desktop-storage.cjs",
       "dist/**/*",
       "package.json"
     ],

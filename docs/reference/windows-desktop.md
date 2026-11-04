@@ -1,6 +1,6 @@
 # Windows 桌面版：下载与更新提醒
 
-网站仍是主体。Windows 安装包只是加载现有网页的壳，没有另一套 Key 或设置。本文是发布这个安装包的步骤。
+Windows 版复用网页界面；1.0.3 起具有桌面专用的本地/OSS 图片存储设置和渠道传输模块。本文是发布安装包的步骤，图片存储设计见 [桌面图片传输](desktop-image-transfer.md)。普通网站仍独立构建。
 
 仓库里的 `public/releases/desktop-windows.json` 是**示例**，`placeholder: true`、`available: false`。不要把它改成已发布再提交。真正生效的清单在服务器上，见下文。
 
@@ -92,7 +92,7 @@ curl -fsS https://example.com/releases/desktop-windows.json
 在 **Windows** 上，用已经包含本功能的代码：
 
 1. 把 `electron/package.json` 的 `version` 加大，例如 `1.0.1` → `1.0.2`。安装包里的版本和文件名都来自这里。忘了改的话，已安装的壳不会认为有新版本。
-2. 在仓库根目录先执行 `npm run build`，再执行 `npm --prefix electron run pack:win -- --config.extraMetadata.apiOrigin=http://<server-ip> --config.extraMetadata.desktopManifestUrl=http://<server-ip>/releases/desktop-windows.json`。实际站点变化时同步替换这两个地址。
+2. 在仓库根目录执行 `npm --prefix electron run pack:win -- --config.extraMetadata.apiOrigin=http://<server-ip> --config.extraMetadata.desktopManifestUrl=http://<server-ip>/releases/desktop-windows.json`。命令自动运行 `build:desktop`，产物为 `electron/dist`；不要把普通网站 `dist` 复制进安装包。实际站点变化时同步替换这两个地址。
 3. 产物在仓库同级的 `momoaigc-installers/EasyAI-Setup-1.0.2.exe`（本机为 `C:/code/momo/momoaigc-installers/`）。这个文件不提交到 git。
 4. 上传到服务器：
 

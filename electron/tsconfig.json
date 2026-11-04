@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["renderer/**/*.ts", "renderer/**/*.vue", "../src/**/*.ts", "../src/**/*.vue", "../src/**/*.d.ts"],
+  "references": []
+}

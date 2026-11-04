@@ -144,8 +144,9 @@ function notFound(res) {
   res.end('Not found')
 }
 
-function createShellServer({ distDir, apiOrigin, host = SHELL_HOST, port = SHELL_PORT }) {
+function createShellServer({ distDir, apiOrigin, host = SHELL_HOST, port = SHELL_PORT, desktopStorage, devRendererOrigin }) {
   const upstreamOrigin = normalizeApiOrigin(apiOrigin)
+  const rendererUpstream = devRendererOrigin ? normalizeApiOrigin(devRendererOrigin) : null
   const root = realOrSelf(path.resolve(distDir))
   if (!fs.existsSync(path.join(root, 'index.html'))) {
     throw new Error(`前端构建产物缺少 index.html：${root}`)
@@ -211,15 +212,15 @@ function createShellServer({ distDir, apiOrigin, host = SHELL_HOST, port = SHELL
     })
   }
 
-  function proxy(req, res) {
-    const api = new URL(upstreamOrigin)
+  function proxy(req, res, targetOrigin = upstreamOrigin) {
+    const api = new URL(targetOrigin)
     const headers = copyHeaders(req.headers, droppedHeaderNames(req.headers))
     headers.host = api.host
-    if (headers.origin) headers.origin = upstreamOrigin
+    if (headers.origin) headers.origin = targetOrigin
     if (typeof headers.referer === 'string') {
       try {
         const referer = new URL(headers.referer)
-        headers.referer = `${upstreamOrigin}${referer.pathname}${referer.search}${referer.hash}`
+        headers.referer = `${targetOrigin}${referer.pathname}${referer.search}${referer.hash}`
       } catch {
         delete headers.referer
       }
@@ -239,8 +240,8 @@ function createShellServer({ distDir, apiOrigin, host = SHELL_HOST, port = SHELL
       }
       if (responseHeaders.location) {
         responseHeaders.location = Array.isArray(responseHeaders.location)
-          ? responseHeaders.location.map((value) => rewriteLocation(value, upstreamOrigin))
-          : rewriteLocation(responseHeaders.location, upstreamOrigin)
+          ? responseHeaders.location.map((value) => rewriteLocation(value, targetOrigin))
+          : rewriteLocation(responseHeaders.location, targetOrigin)
       }
       res.writeHead(upstreamRes.statusCode || 502, responseHeaders)
       upstreamRes.pipe(res)
@@ -285,7 +286,29 @@ function createShellServer({ distDir, apiOrigin, host = SHELL_HOST, port = SHELL
       res.end('Bad request')
       return
     }
+    const localImage = desktopStorage?.localFile(pathname)
+    if (localImage) {
+      if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405); res.end(); return }
+      fs.stat(localImage, (error, stat) => {
+        if (error || !stat.isFile()) { notFound(res); return }
+        res.writeHead(200, { 'content-type': contentType(localImage), 'content-length': stat.size,
+          'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' })
+        if (req.method === 'HEAD') res.end()
+        else fs.createReadStream(localImage).on('error', () => res.destroy()).pipe(res)
+      })
+      return
+    }
+    // Switching to cloud needs to read server configuration before changing the local mode.
+    // This endpoint returns metadata only; keep every image transfer endpoint blocked.
+    const storageConfigQuery = req.method === 'GET' && pathname === '/api/oss/mode'
+    if (desktopStorage?.snapshot().mode === 'local' && !storageConfigQuery
+      && /^\/api\/(oss(?:\/|$)|proxy\/image|design\/image|design\/ops(?:\/|$))/.test(pathname)) {
+      res.writeHead(409, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ success: false, error: '桌面本地存储模式不使用云端图片接口' }))
+      return
+    }
     if (isProxyPath(pathname)) proxy(req, res)
+    else if (rendererUpstream) proxy(req, res, rendererUpstream)
     else serveStatic(req, res, pathname)
   })
   server.requestTimeout = 0

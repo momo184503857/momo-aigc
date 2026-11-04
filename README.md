@@ -62,7 +62,7 @@ npm run dev             # 前端：Vite，端口 5273，/api 代理到 3000
 | `npm run check` | 前后端全量类型检查 |
 | `npm run electron:install` | 只安装 Windows 壳的 Electron 依赖（见下文） |
 | `npm run electron:dev` | 用 Electron 打开正在跑的 Vite |
-| `npm run electron:start` | 用 Electron 打开已构建的 `dist` |
+| `npm run electron:start` | 用 Electron 打开已构建的 `electron/dist` |
 | `npm run electron:pack:win` | 构建前端并打 Windows 安装版，输出到仓库同级 `momoaigc-installers/` |
 | `npm run test:electron-shell` | 壳的本地静态服务、`/api` 代理与 Windows 版本清单（不需要 Electron） |
 | `npm run test:desktop-release` | 版本清单契约；网站入口与壳的解析必须一致 |
@@ -72,7 +72,7 @@ npm run dev             # 前端：Vite，端口 5273，/api 代理到 3000
 ```
 src/             前端源码（views / components / stores / services / composables）
 server/src/      后端源码（routes / providers / db / middleware / utils）
-electron/        Windows 壳（只加载现有网页，不含桌面产品功能）
+electron/        Windows 桌面壳及专用图片传输模块
 docs/            文档（产品需求 / 技术方案 / API 参考 / 数据库结构）
 scripts/         运维与校验脚本
 ```
@@ -81,43 +81,36 @@ scripts/         运维与校验脚本
 
 主要文档位于 `docs/`：现行生图与 Key 模型（`requirements/byok.md`）、产品需求（`requirements/prd.md`）、UI 设计规范（`ui/ui-design-guidelines.md`）、API 参考（`reference/api-spec.md`）、数据库结构（`reference/database-schema.md`）。平台 Key 池与积分预扣（`requirements/fixed-channels.md`、`requirements/billing.md`）已标为历史。
 
-## Windows 桌面壳
+## Windows 桌面版
 
-Windows 版只是现有网页的 Electron 壳。界面、路由、接口、BYOK（Key 只在渲染进程的 `localStorage`）都与网站相同，没有另一套桌面设置或 Key 存储，也不包含已删除的旧 Windows 客户端（本地订阅、自动更新安装等）。
+Windows 版复用网页界面与账号/模型接口。1.0.3 起，桌面「个人设置 → API Key → 图片存储」可选本地存储（默认）或云端存储。Key 仍只保存在桌面自己的 localStorage。
 
-网站「个人设置 → 桌面版」提供 Windows 安装包下载；还没放上安装包时显示「即将提供」。已发布后，登录页也会多一个下载链接。打包后的 Windows 壳若发现站点清单里的版本比自己新，会提示一次，并打开下载链接。不在后台自动下载或安装。发布步骤见 `docs/reference/windows-desktop.md`。
+本地模式参考图直接上传到渠道，结果直接下载到电脑，全程不使用 OSS；云端模式输入和结果都保存到 OSS。桌面任务记录保存在本机，按站点/账号隔离；不自动迁移旧网站任务或图片，原有网站记录保留。进行中的任务完成后可切换存储模式。架构与新增渠道说明见 [桌面图片传输](docs/reference/desktop-image-transfer.md)。
 
-选择打进安装包的是 `npm run build` 产出的 `dist`，而不是直接打开 https://example.com 。这样断网时仍能打开界面，Key 留在本应用自己的本地存储里。壳在固定地址 `http://127.0.0.1:47273` 提供这些静态文件，并把页面原来的相对路径 `/api`、`/docs`、`/releases` 反向代理到 `https://example.com`。代理只改主机名，不改路径、方法或正文。渲染进程关闭 Node 集成（`nodeIntegration: false`，`contextIsolation` 与 `sandbox` 打开）；`electron/preload.cjs` 不暴露任何 API。请求头里的 `Electron/` 和壳名称会被去掉，让浏览器直连上游时更接近普通 Chrome。本地服务只接受本机页面自己的 `Origin`，其它网站不能拿这个端口当代理。
-
-开发模式不走这层代理，直接打开 Vite（默认 `http://127.0.0.1:5273`，由 Vite 把 `/api` 转到本机后端）。因此 `electron:dev` 与浏览器开发页共用一份本地存储；安装包 / `electron:start` 的存储在 `127.0.0.1:47273`，和网站、和 Vite 都不是同一份，需要在壳里单独填写 Key。
-
-### 仅壳需要的安装
-
-日常网页开发仍是仓库根目录的 `npm install`，不会下载 Electron。要跑壳或打 Windows 包时再执行：
+桌面构建通过 `electron/vite.config.mts` 替换图片传输与设置模块；普通网页源码与服务端流程不变。桌面产物是 `electron/dist`，网站产物仍是 `dist`，二者不能混用。
 
 ```bash
 npm run electron:install
+npm run dev:desktop       # 桌面 Vite：5274，另开终端运行 electron:dev
+npm run electron:dev
+npm run build:desktop     # 构建桌面专用产物
+npm run electron:start
 ```
 
-这会在 `electron/` 安装 `electron` 和 `electron-builder`，并下载 Electron 运行时。打包命令本身会先跑 `npm run build`。请在 Windows 上执行 `npm run electron:pack:win`，只生成 NSIS 安装版，输出到仓库同级的 `momoaigc-installers/`（本机为 `C:/code/momo/momoaigc-installers/`），安装包不放在 Git 工作目录。安装包未签名，图标是 Electron 默认图标。云端 Linux 环境打不出要发给用户的安装包。
+开发窗口使用 `http://127.0.0.1:47274`，页面由 Vite 5274 热更新，账号接口默认连接本机后端 3000；图片文件由桌面本机服务提供。开发配置独立保存在 `%APPDATA%/EasyAI-Dev`，可与安装版同时运行。
 
-若实际部署地址与品牌域名不同，先执行 `npm run build`，再执行 `npm --prefix electron run pack:win -- --config.extraMetadata.apiOrigin=https://your-deployment.example --config.extraMetadata.desktopManifestUrl=https://your-deployment.example/releases/desktop-windows.json`。两个地址会写入安装包元数据，安装后无需用户配置环境变量；打包前应确认登录接口与清单可达。运行时环境变量优先于包内配置，未设置时才回退到品牌域名。
+在 Windows 打包：
 
-| 命令 | 说明 |
-|------|------|
-| `npm run electron:dev` | 另开终端先跑 `npm run dev`（要接口再加 `npm run dev:server`） |
-| `npm run electron:start` | 先有 `dist`（`npm run build`）。API 默认 `https://example.com` |
-| `npm run electron:pack:win` | 根目录构建前端，再打 Windows x64 安装版，产物在仓库外 |
-| `npm run test:electron-shell` | 不启动 Electron，检查静态文件、API 代理和 Windows 版本清单 |
-| `npm run test:desktop-release` | 版本清单契约，以及网站入口与壳的解析一致 |
+```bash
+npm --prefix electron run pack:win -- --config.extraMetadata.apiOrigin=http://<server-ip> --config.extraMetadata.desktopManifestUrl=http://<server-ip>/releases/desktop-windows.json
+```
 
-可选环境变量（没有设置界面）：
+命令会先构建桌面前端，只生成 NSIS 安装版，输出到仓库同级 `momoaigc-installers/`，安装包不进入 Git 工作目录。当前包未签名。发布下载链接与版本提醒的步骤见 [Windows 发布](docs/reference/windows-desktop.md)。
 
-- `ELECTRON_RENDERER_URL`：开发模式要打开的地址，默认 `http://127.0.0.1:5273`
-- `EASYAI_API_ORIGIN`：覆盖包内配置的壳代理上游源；未设置包内地址时默认 `https://example.com`。指到本机后端时可设 `http://127.0.0.1:3000`。版本清单地址由环境变量或包内 `desktopManifestUrl` 单独指定
-- `EASYAI_DESKTOP_MANIFEST_URL`：覆盖版本清单地址，优先于包内 `desktopManifestUrl`
-- `EASYAI_DESKTOP_UPDATE`：`0` 关闭更新提醒；`1` 在未打包的 Windows 壳上也检查。默认只有安装包里的 Windows 壳才提醒
-- `EASYAI_SHELL_PORT`：默认 `47273`。改端口会换成另一份 `localStorage`（已保存的 Key 不会跟着走）
+固定 loopback 地址为 `http://127.0.0.1:47273`。账号、模型、文档与版本清单接口代理到包内配置的站点；图片可由本机文件服务直接提供。Node 集成关闭，contextIsolation 与 sandbox 开启，预加载只暴露限定的图片/任务操作，主进程验证调用者。存储目录在 Electron userData 下的 `image-storage/`，设置里可打开文件夹。
+
+可选环境变量：`ELECTRON_RENDERER_URL`（开发默认 5274）、`EASYAI_API_ORIGIN`、`EASYAI_DESKTOP_MANIFEST_URL`、`EASYAI_DESKTOP_UPDATE`、`EASYAI_SHELL_PORT`。更换 shell 端口会换一份 Key localStorage。未配置 API/清单地址时仍回退品牌域名，实际发布应显式写入部署地址。
+
 
 ## 许可
 
