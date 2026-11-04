@@ -13,6 +13,7 @@ const { runWindowsDesktopUpdateReminder } = require('./desktop-update.cjs')
 const { DESKTOP_WINDOWS_MANIFEST_URL } = require('./desktop-release.cjs')
 const { createDesktopStorage, isOssHost } = require('./desktop-storage.cjs')
 const { createStorageLocation } = require('./storage-location.cjs')
+const { createCloudLibraryMigration } = require('./cloud-library.cjs')
 
 const isDev = process.argv.includes('--dev')
 
@@ -23,11 +24,13 @@ if (!app.isPackaged && process.env.EASYAI_USER_DATA_DIR) app.setPath('userData',
 const bootstrapDirectory = app.getPath('userData')
 let storageLocation = null
 let migrationDialogOpen = false
+let cloudMigration = null
 const activeDownloads = new Set()
 const downloadPaths = new Set()
 function assertMigrationIdle() {
   desktopStorage.assertIdle()
   if (activeDownloads.size) throw new Error('请等待文件下载完成后再迁移存储目录')
+  if (cloudMigration?.isRunning()) throw new Error('请等待云端资料导入完成后再迁移存储目录')
 }
 
 function browserUserAgent() {
@@ -53,6 +56,9 @@ ipcMain.on('easyai:storage-settings', event => {
 ipcMain.handle('easyai:storage', async (event, operation, input) => {
   if (!trustedSender(event)) throw new Error('桌面接口仅供应用主窗口使用')
   if (operation === 'getSettings') return storageLocation.snapshot()
+  if (operation === 'startCloudMigration') return cloudMigration.start(input)
+  if (operation === 'cloudMigrationStatus') return cloudMigration.snapshot(input?.owner)
+  if (operation === 'cancelCloudMigration') return cloudMigration.cancel(input?.owner)
   if (operation === 'migrateFolder') {
     if (migrationDialogOpen) throw new Error('请选择当前打开的文件夹窗口')
     migrationDialogOpen = true
@@ -246,6 +252,7 @@ app.whenReady().then(async () => {
   try {
     const apiOrigin = resolveApiOrigin({ runtimeOrigin: process.env.EASYAI_API_ORIGIN || (isDev ? 'http://127.0.0.1:3000' : undefined), packagedOrigin: packagedApiOrigin })
     desktopStorage = createDesktopStorage({ root: storageLocation.snapshot().directory, apiOrigin })
+    cloudMigration = createCloudLibraryMigration({ storage: desktopStorage, apiOrigin })
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
       const blocked = isOssHost(new URL(details.url).hostname)
       callback({ cancel: blocked })
@@ -295,6 +302,8 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   app.quit()
 })
+
+app.on('before-quit', () => cloudMigration?.stop())
 
 app.on('will-quit', () => {
   if (shellServer) void shellServer.close()

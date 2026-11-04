@@ -30,8 +30,10 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
   }
   function write(file, data) {
     const temporary = `${file}.${crypto.randomUUID()}.tmp`
-    fs.writeFileSync(temporary, JSON.stringify(data), { mode: 0o600 })
-    fs.renameSync(temporary, file)
+    try {
+      fs.writeFileSync(temporary, JSON.stringify(data), { mode: 0o600 })
+      fs.renameSync(temporary, file)
+    } finally { try { fs.unlinkSync(temporary) } catch { /* committed or disk unavailable */ } }
   }
   const databases = new Map()
   const imageIndexes = new Map()
@@ -45,6 +47,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     if (!databases.has(key)) {
       const file = path.join(directory, `${key}.json`)
       const value = read(file, { tasks: [], templates: [], tags: [] })
+      value.prompts ||= []
       databases.set(key, { file, value })
     }
     return databases.get(key)
@@ -107,11 +110,61 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
   }
   let lastId = Date.now()
   function nextId() {
-    const savedMax = Math.max(0, ...[...databases.values()].flatMap(db => db.value.tasks.map(t => t.id)))
+    let savedMax = 0
+    for (const { value } of databases.values()) {
+      for (const record of [...value.tasks, ...value.templates, ...value.tags]) savedMax = Math.max(savedMax, Number(record.id) || 0)
+    }
     lastId = Math.max(lastId + 1, Date.now(), savedMax + 1)
     return lastId
   }
   function allowedImage(owner, url) { return ownedImage(owner, url) }
+  function promptFields(input) {
+    if (typeof input.name !== 'string' || !input.name.trim() || typeof input.content !== 'string' || !input.content.trim()) {
+      throw new Error('提示词名称和内容不能为空')
+    }
+    return { name: input.name.trim(), content: input.content.trim(),
+      tags: Array.isArray(input.tags) ? [...new Set(input.tags.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim()))].slice(0, 10) : [],
+      segments: input.segments && typeof input.segments === 'object' && !Array.isArray(input.segments)
+        ? Object.fromEntries(Object.entries(input.segments).filter(([, value]) => typeof value === 'string')) : {} }
+  }
+  function cloudId(item) {
+    const id = String(item?.id ?? '')
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error('云端条目标识无效')
+    return id
+  }
+  function hasCloudItem(owner, kind, id) {
+    if (!['prompts', 'templates'].includes(kind)) throw new Error('资料类型无效')
+    return database(owner).value[kind].some(item => item.cloud_source_id === String(id))
+  }
+  function importCloudItem(owner, kind, item, image) {
+    if (paused) throw new Error('存储目录准备迁移，请重启软件')
+    const id = cloudId(item)
+    if (hasCloudItem(owner, kind, id)) return false
+    const db = database(owner), state = structuredClone(db.value)
+    const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : new Date().toISOString()
+    const common = { cloud_source_id: id, created_at: timestamp(item.created_at), updated_at: timestamp(item.updated_at),
+      is_starred: !!item.is_starred, sort_order: Number(item.sort_order) || 0 }
+    if (kind === 'prompts') {
+      state.prompts.push({ ...common, ...promptFields(item), id: crypto.randomUUID(), user_id: Number(owner) })
+    } else {
+      if (!image || !ownedImage(owner, image.publicUrl)) throw new Error('请先把模板原图保存到本机')
+      const tags = []
+      for (const name of [...new Set((Array.isArray(item.tags) ? item.tags : []).map(tag => typeof tag?.name === 'string' ? tag.name.trim() : '').filter(Boolean))]) {
+        let tag = state.tags.find(tag => tag.name === name)
+        if (!tag) { tag = { id: nextId(), name, usage_count: 0, created_at: common.created_at }; state.tags.push(tag) }
+        tags.push(tag)
+      }
+      const file = localFile(image.publicUrl), ext = path.extname(file)
+      state.templates.push({ ...common, id: nextId(), name: typeof item.name === 'string' ? item.name : '',
+        oss_bucket: 'desktop-local', oss_object_key: image.objectKey, public_url: image.publicUrl,
+        original_filename: typeof item.original_filename === 'string' ? item.original_filename : '',
+        mime_type: { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }[ext],
+        size_bytes: fs.statSync(file).size, width: Number(item.width) || null, height: Number(item.height) || null, tags })
+    }
+    write(db.file, state)
+    db.value = state
+    return true
+  }
   function status(task) {
     return {
       taskId: task.id, taskNo: task.task_no, status: task.status, progress: task.progress,
@@ -129,6 +182,26 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     const save = () => write(db.file, state)
     const ok = data => ({ success: true, data })
     const now = () => new Date().toISOString()
+    if (pathname === '/prompts' || pathname.startsWith('/prompts/')) {
+      if (pathname === '/prompts') {
+        if (method === 'GET') return ok(state.prompts.slice().sort((a, b) => Number(b.is_starred) - Number(a.is_starred)
+          || a.sort_order - b.sort_order || b.updated_at.localeCompare(a.updated_at)))
+        if (method === 'POST') {
+          const maxOrder = state.prompts.reduce((max, item) => Math.max(max, item.sort_order), -1)
+          const item = { ...promptFields(data), id: crypto.randomUUID(), user_id: Number(owner),
+            sort_order: maxOrder + 1, is_starred: false, created_at: now(), updated_at: now() }
+          state.prompts.push(item); save(); return ok(item)
+        }
+      }
+      const match = /^\/prompts\/([a-zA-Z0-9_-]+)(?:\/(favorite))?$/.exec(pathname)
+      const item = match && state.prompts.find(item => item.id === match[1])
+      if (!item) throw new Error('本地提示词不存在')
+      if (method === 'DELETE') { state.prompts = state.prompts.filter(p => p.id !== item.id); save(); return ok(null) }
+      if (method !== 'PATCH') throw new Error('不支持的提示词操作')
+      if (match[2]) item.is_starred = !!data.is_starred
+      else Object.assign(item, promptFields({ ...item, ...data }))
+      item.updated_at = now(); save(); return ok(item)
+    }
     if (/^\/(generations|tasks)\b/.test(pathname)) {
       if (pathname === '/generations/summary') {
         const count = s => state.tasks.filter(t => s.includes(t.status)).length
@@ -200,8 +273,14 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     if (pathname.startsWith('/templates')) {
       const tagRoute = /^\/templates\/tags(?:\/(\d+))?$/.exec(pathname)
       if (tagRoute) {
-        if (method === 'POST') { const item = { id: nextId(), name: String(data.name || ''), usage_count: 0, created_at: now() }; state.tags.push(item); save(); return ok(item) }
-        return ok(state.tags)
+        if (method === 'POST') {
+          const name = String(data.name || '').trim()
+          if (!name) throw new Error('标签名不能为空')
+          const existing = state.tags.find(t => t.name === name)
+          if (existing) return ok(existing)
+          const item = { id: nextId(), name, usage_count: 0, created_at: now() }; state.tags.push(item); save(); return ok(item)
+        }
+        return ok(state.tags.map(tag => ({ ...tag, usage_count: state.templates.filter(t => t.tags.some(t => t.id === tag.id)).length })))
       }
       if (pathname === '/templates') {
         if (method === 'POST') {
@@ -210,9 +289,10 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
           state.templates.push(item); save(); return ok(item)
         }
         let records = state.templates.filter(t => (!params.tagId || t.tags.some(tag => tag.id === Number(params.tagId))) && (!params.starred || t.is_starred))
-        const total = records.length, page = Number(params.page) || 1, pageSize = Number(params.pageSize) || 20
-        records = records.slice().reverse().slice((page - 1) * pageSize, page * pageSize)
-        return ok({ records, total, page, pageSize })
+        const total = records.length, page = Math.max(1, Number(params.page) || 1), pageSize = Math.min(100, Math.max(1, Number(params.pageSize) || 20))
+        records = records.slice().sort((a, b) => (params.starred ? (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) : 0)
+          || b.created_at.localeCompare(a.created_at) || b.id - a.id).slice((page - 1) * pageSize, page * pageSize)
+        return ok({ records, total, page, pageSize, totalPages: Math.ceil(total / pageSize) })
       }
       const match = /^\/templates\/(\d+)(?:\/(tags|star))?$/.exec(pathname)
       const item = match && state.templates.find(t => t.id === Number(match[1]))
@@ -249,7 +329,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     }
     return { status: response.status, headers: Object.fromEntries(response.headers), bytes: new Uint8Array(Buffer.concat(chunks)) }
   }
-  return { snapshot, assertIdle, pause, saveImage, localFile, api, request, directory }
+  return { snapshot, assertIdle, pause, saveImage, localFile, api, request, directory, hasCloudItem, importCloudItem }
 }
 
 module.exports = { createDesktopStorage, LOCAL_ID_MIN, isOssHost }

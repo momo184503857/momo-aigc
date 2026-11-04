@@ -2,11 +2,11 @@ import { AxiosError } from 'axios'
 import baseHttp from '../../src/services/http'
 import { desktopBridge, desktopOwner } from './bridge'
 
-// Local task and template metadata must stay on this computer as well as image bytes.
+// Tasks, templates and the prompt library stay on this computer as well as image bytes.
 baseHttp.interceptors.request.use(config => {
   const pathname = String(config.url || '').split('?')[0]!
   const local = /^\/(tasks|generations)(?:\/|$)/.test(pathname)
-    || /^\/templates(?:\/|$)/.test(pathname)
+    || /^\/(templates|prompts)(?:\/|$)/.test(pathname)
   if (!local) return config
   config.adapter = async config => {
     let data = typeof config.data === 'string' ? JSON.parse(config.data) : (config.data || {})

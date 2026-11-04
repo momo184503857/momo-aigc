@@ -1,12 +1,23 @@
 export interface DesktopStorageSettings {
   mode: 'local'; directory: string; defaultDirectory: string; pendingDirectory: string; warning: string
 }
+export interface CloudMigrationState {
+  id?: string
+  status: 'idle' | 'reading' | 'importing' | 'completed' | 'partial' | 'failed' | 'cancelled'
+  phase: string; current: string; total: number; processed: number; error: string
+  prompts: { added: number; skipped: number; failed: number }
+  templates: { added: number; skipped: number; failed: number }
+  errors: Array<{ kind: 'prompts' | 'templates'; name: string; message: string }>
+}
 interface NativeResponse { status: number; headers: Record<string, string>; bytes: Uint8Array }
 export interface DesktopBridge {
   initialSettings: DesktopStorageSettings
   getSettings(): Promise<DesktopStorageSettings>
   migrateFolder(): Promise<DesktopStorageSettings>
   restartMigration(): Promise<void>
+  startCloudMigration(input: { owner: string; token: string; prompts: boolean; templates: boolean }): Promise<CloudMigrationState>
+  cloudMigrationStatus(owner: string): Promise<CloudMigrationState>
+  cancelCloudMigration(owner: string): Promise<CloudMigrationState>
   saveImage(input: { owner: string; bytes: Uint8Array; scope: string }): Promise<{ objectKey: string; publicUrl: string; ossBucket: string }>
   api(input: { owner: string; method: string; path: string; data?: unknown; params?: unknown }): Promise<any>
   request(input: { url: string; method: string; headers: Record<string, string>; body?: Uint8Array; timeout?: number }): Promise<NativeResponse>

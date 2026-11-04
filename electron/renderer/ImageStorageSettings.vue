@@ -4,6 +4,7 @@ import { FolderOpen, FolderInput, LoaderCircle, RotateCw } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { desktopBridge } from './bridge'
+import CloudLibraryImport from './CloudLibraryImport.vue'
 
 const settings = ref(desktopBridge().initialSettings)
 const saving = ref(false)
@@ -51,4 +52,5 @@ async function openFolder() {
     </div>
     <p v-if="settings.warning" class="mt-3 text-sm text-destructive" role="alert">{{ settings.warning }}</p>
   </section>
+  <CloudLibraryImport />
 </template>

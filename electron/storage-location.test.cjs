@@ -49,6 +49,7 @@ test('migration preserves images, URLs, task data and all profile files across r
   const task = api(storage, 'POST', '/generations', { desktopRoute: { adapter: 'toapis', upstreamModelId: 'gpt-image-2' }, refImageUrls: [image.publicUrl] }).tasks[0]
   api(storage, 'POST', `/generations/${task.id}/client-complete`, { resultUrls: [image.publicUrl] })
   api(storage, 'POST', '/templates', { public_url: image.publicUrl, name: 'reused image' })
+  const savedPrompt = api(storage, 'POST', '/prompts', { name: '本地提示词', content: '跟随目录迁移' })
   fs.writeFileSync(path.join(original, 'downloads', 'export.fixture'), 'export')
   for (const folder of ['存储一', 'Storage Two']) {
     const destination = path.join(base, folder), source = location.snapshot().directory
@@ -62,6 +63,7 @@ test('migration preserves images, URLs, task data and all profile files across r
     assert.equal(storage.saveImage({ owner: '1', bytes: PNG, scope: 'templates' }).publicUrl, image.publicUrl)
     assert.deepEqual(api(storage, 'GET', `/generations/${task.id}/status`).resultUrls, [image.publicUrl])
     assert.equal(api(storage, 'GET', '/templates').records[0].public_url, image.publicUrl)
+    assert.equal(api(storage, 'GET', '/prompts')[0].id, savedPrompt.id)
     assert.equal(fs.readFileSync(path.join(destination, 'profile', 'preferences.fixture'), 'utf8'), 'same-keys')
     assert.equal(fs.readFileSync(path.join(destination, 'downloads', 'export.fixture'), 'utf8'), 'export')
     assert.equal(fs.existsSync(path.join(source, 'images')), false)

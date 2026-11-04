@@ -89,6 +89,8 @@ Windows 版复用网页界面与账号/模型接口。桌面只使用本地存�
 
 桌面构建通过 `electron/vite.config.mts` 替换图片传输与设置模块；普通网页源码与服务端流程不变。桌面产物是 `electron/dist`，网站产物仍是 `dist`，二者不能混用。
 
+「个人设置 → 存储管理 → 从云端导入」可将当前账号的提示词库与模板图库复制到本机，保留标签、收藏和模板原图；重复执行跳过已导入条目，不覆盖本地修改。桌面提示词库与模板图库均在本地维护，云端资料保留。
+
 ```bash
 npm run electron:install
 npm run dev:desktop       # 桌面 Vite：5274，另开终端运行 electron:dev

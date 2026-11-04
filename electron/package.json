@@ -1,7 +1,7 @@
 {
   "name": "easyai-windows-shell",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "EasyAI Windows desktop with managed local image storage.",
   "author": "EasyAI",
   "homepage": "https://example.com",
@@ -33,6 +33,7 @@
       "desktop-update.cjs",
       "desktop-storage.cjs",
       "storage-location.cjs",
+      "cloud-library.cjs",
       "dist/**/*",
       "package.json"
     ],
