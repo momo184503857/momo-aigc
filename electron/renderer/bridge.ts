@@ -7,7 +7,10 @@ export interface CloudMigrationState {
   phase: string; current: string; total: number; processed: number; error: string
   prompts: { added: number; skipped: number; failed: number }
   templates: { added: number; skipped: number; failed: number }
-  errors: Array<{ kind: 'prompts' | 'templates'; name: string; message: string }>
+  generations: { added: number; skipped: number; failed: number }
+  missingImages: number
+  activeRecords: number
+  errors: Array<{ kind: 'prompts' | 'templates' | 'generations'; name: string; message: string }>
 }
 interface NativeResponse { status: number; headers: Record<string, string>; bytes: Uint8Array }
 export interface DesktopBridge {
@@ -15,7 +18,7 @@ export interface DesktopBridge {
   getSettings(): Promise<DesktopStorageSettings>
   migrateFolder(): Promise<DesktopStorageSettings>
   restartMigration(): Promise<void>
-  startCloudMigration(input: { owner: string; token: string; prompts: boolean; templates: boolean }): Promise<CloudMigrationState>
+  startCloudMigration(input: { owner: string; token: string; prompts: boolean; templates: boolean; generations: boolean }): Promise<CloudMigrationState>
   cloudMigrationStatus(owner: string): Promise<CloudMigrationState>
   cancelCloudMigration(owner: string): Promise<CloudMigrationState>
   saveImage(input: { owner: string; bytes: Uint8Array; scope: string }): Promise<{ objectKey: string; publicUrl: string; ossBucket: string }>

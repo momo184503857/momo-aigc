@@ -11,10 +11,18 @@ const prompt = { id: 'cloud-prompt', name: '光线', content: '柔和自然光',
 const template = { id: 1, name: '白衬衫', public_url: `https://${host}/templates/1/one.png`, oss_bucket: 'bucket',
   oss_object_key: 'templates/1/one.png', tags: [{ id: 9, name: '服装' }], original_filename: 'shirt.png',
   width: 1, height: 1, is_starred: 1, sort_order: 3, created_at: prompt.created_at, updated_at: prompt.updated_at }
+const generation = { id: 101, user_id: 1, task_no: 'gen-cloud-101', model: 'gpt-image-2', status: 'completed', progress: 100,
+  prompt: '完整提示词，'.repeat(150), user_prompt: '用户描述', system_prompt: '系统描述', prompt_segments: { lighting: '自然光' },
+  negative_prompt: '模糊', remark: '云端备注', resolution: '2K', aspect_ratio: '3:4', n: 1,
+  feature_id: 'change-clothes', template_image_ids: [1], points_cost: 3,
+  input_image_urls: [template.public_url], result_image_urls: [`https://${host}/results/1/result.png`],
+  supplementaryImages: [{ name: '背景', url: `https://${host}/materials/1/background.png` }],
+  created_at: '2026-02-01 12:00:00', completed_at: '2026-02-01 12:01:00', updated_at: '2026-02-01 12:01:00' }
 function fixture(t, options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'easyai-cloud-library-'))
   const calls = [], prompts = options.prompts || [structuredClone(prompt)]
   const templates = options.templates || [structuredClone(template), { ...structuredClone(template), id: 2, name: '同图另一模板', sort_order: 1 }]
+  const generations = options.generations || [structuredClone(generation)], waits = []
   const storage = createDesktopStorage({ root, apiOrigin: 'https://app.example' })
   const fetchImpl = async (input, init) => {
     const url = new URL(input), call = { url, method: init.method, authorization: new Headers(init.headers).get('authorization') }
@@ -35,18 +43,28 @@ function fixture(t, options = {}) {
         assert.equal(Number(url.searchParams.get('pageSize')), 100)
         return json({ records: templates.slice((page - 1) * 100, page * 100), total: templates.length, page })
       }
+      if (url.pathname === '/api/generations') {
+        const page = Number(url.searchParams.get('page'))
+        assert.equal(Number(url.searchParams.get('pageSize')), 50)
+        const records = generations.slice((page - 1) * 50, page * 50).map(item => ({ ...item, prompt: item.prompt.slice(0, 500), prompt_truncated: true,
+          supplementaryImages: undefined, system_prompt: undefined, prompt_segments: undefined }))
+        return json({ records, total: generations.length, page, pageSize: 50 })
+      }
+      const task = /^\/api\/tasks\/(\d+)$/.exec(url.pathname)
+      if (task) return json(generations.find(item => item.id === Number(task[1])))
     }
     assert.equal(call.authorization, null, 'cloud image must never receive the session or channel Key')
     assert.equal(init.redirect, 'manual')
     return new Response(PNG, { headers: { 'content-type': 'image/png' } })
   }
-  const migration = createCloudLibraryMigration({ storage, apiOrigin: 'https://app.example', fetchImpl })
+  const migration = createCloudLibraryMigration({ storage, apiOrigin: 'https://app.example', fetchImpl,
+    waitImpl: async (ms, signal) => { waits.push(ms); signal.throwIfAborted(); if (options.waitImpl) await options.waitImpl(ms, signal) } })
   t.after(() => {
     migration.stop()
     assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep))
     fs.rmSync(root, { recursive: true, force: true })
   })
-  return { root, calls, prompts, templates, storage, migration, fetchImpl }
+  return { root, calls, prompts, templates, generations, waits, storage, migration, fetchImpl }
 }
 function call(storage, method, path, data = {}, params = {}, owner = '1') { return storage.api({ owner, method, path, data, params }).data }
 function start(migration, selected = {}) { migration.start({ owner: '1', token: 'fixture-session', ...selected }); return migration.settled() }
@@ -70,6 +88,7 @@ test('imports cloud prompts and original template bytes with tags, favorites and
   assert.equal(items[0].tags[0].id, tag.id)
   assert.equal(calls.filter(c => c.url.hostname === host).length, 1, 'same URL is downloaded only once per import')
   assert.ok(calls.every(c => c.method === 'GET'))
+  assert.equal(calls.some(c => c.url.pathname === '/api/generations' || c.url.pathname.startsWith('/api/tasks/')), false, 'generation history is opt-in')
   await assert.rejects(storage.request({ url: template.public_url }), /不会访问 OSS/)
 })
 
@@ -89,6 +108,17 @@ test('repeat/restart skips imported source IDs, preserves local edits, and stays
   assert.equal(call(again, 'GET', '/prompts')[0].content, '本机修改')
   assert.equal(call(again, 'GET', '/prompts', {}, {}, '2').length, 0)
   assert.equal(restarted.snapshot('2').status, 'idle')
+})
+
+test('opting in to all three libraries remaps cloud template IDs in archived generation records', async t => {
+  const { storage, migration } = fixture(t)
+  const result = await start(migration, { generations: true })
+  assert.equal(result.total, 4); assert.equal(result.generations.added, 1)
+  const localTemplate = call(storage, 'GET', '/templates').records.find(item => item.cloud_source_id === '1')
+  const history = call(storage, 'GET', '/tasks').records[0]
+  assert.deepEqual(history.template_image_ids, [localTemplate.id])
+  assert.equal(history.prompt, generation.prompt)
+  assert.equal(history.input_image_urls[0], localTemplate.public_url)
 })
 
 test('template pagination imports beyond the first 100; duplicate image content occupies one file', async t => {

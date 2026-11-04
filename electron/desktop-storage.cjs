@@ -133,8 +133,8 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     return id
   }
   function hasCloudItem(owner, kind, id) {
-    if (!['prompts', 'templates'].includes(kind)) throw new Error('资料类型无效')
-    return database(owner).value[kind].some(item => item.cloud_source_id === String(id))
+    if (!['prompts', 'templates', 'generations'].includes(kind)) throw new Error('资料类型无效')
+    return database(owner).value[kind === 'generations' ? 'tasks' : kind].some(item => item.cloud_source_id === String(id))
   }
   function importCloudItem(owner, kind, item, image) {
     if (paused) throw new Error('存储目录准备迁移，请重启软件')
@@ -146,6 +146,36 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
       is_starred: !!item.is_starred, sort_order: Number(item.sort_order) || 0 }
     if (kind === 'prompts') {
       state.prompts.push({ ...common, ...promptFields(item), id: crypto.randomUUID(), user_id: Number(owner) })
+    } else if (kind === 'generations') {
+      if (!['completed', 'failed'].includes(item.status)) throw new Error('仅可导入已结束的生图记录')
+      if (item.user_id != null && String(item.user_id) !== String(owner)) throw new Error('生图记录不属于当前账号')
+      const inputs = image?.input_image_urls || [], results = image?.result_image_urls || [], supplementary = image?.supplementaryImages || []
+      if ([...inputs, ...results, ...supplementary.map(i => i.url)].some(url => !ownedImage(owner, url))) throw new Error('请先把生图记录的图片保存到本机')
+      const text = name => typeof item[name] === 'string' ? item[name] : ''
+      const segments = item.prompt_segments && typeof item.prompt_segments === 'object' && !Array.isArray(item.prompt_segments)
+        ? Object.fromEntries(Object.entries(item.prompt_segments).filter(([, value]) => typeof value === 'string')) : {}
+      state.tasks.push({ id: nextId(), cloud_source_id: id, user_id: Number(owner),
+        task_no: text('task_no') || text('taskNo') || `gen-cloud-${id}`, model: text('model'),
+        prompt: text('prompt'), prompt_truncated: false, user_prompt: text('user_prompt'), user_prompt_source: text('user_prompt_source'),
+        system_prompt: text('system_prompt'), prompt_segments: segments, negative_prompt: text('negative_prompt'), remark: text('remark'),
+        resolution: text('resolution'), size: text('size'), aspectRatio: item.aspectRatio || item.aspect_ratio || item.size || '1:1',
+        feature_id: text('feature_id') || 'free-gen', logicalCode: item.logicalCode || null, logical_model_id: item.logical_model_id || null,
+        n: Math.max(1, Number(item.n) || 1), points_cost: Number(item.points_cost) || 0, points_balance_after: item.points_balance_after ?? null,
+        status: item.status, progress: item.status === 'completed' ? 100 : Math.max(0, Math.min(100, Number(item.progress) || 0)),
+        result_image_urls: results, input_image_urls: inputs, supplementaryImages: supplementary,
+        template_image_ids: (Array.isArray(item.template_image_ids) ? item.template_image_ids : []).flatMap(sourceId => {
+          const template = state.templates.find(template => template.cloud_source_id === String(sourceId))
+          return template ? [template.id] : []
+        }),
+        expired_input_count: (Number(item.expired_input_count) || 0) + (image?.missingInputs || 0),
+        expired_result_count: (Number(item.expired_result_count) || 0) + (image?.missingResults || 0),
+        cleanup_pending_count: Number(item.cleanup_pending_count) || 0,
+        error_message: text('error_message'), error_code: item.error_code || null,
+        created_at: common.created_at, updated_at: common.updated_at, completed_at: item.completed_at || null, expires_at: null,
+        suiteId: item.suiteId ?? item.suite_id ?? null, pointIndex: item.pointIndex ?? item.point_index ?? null,
+        client_business_id: item.client_business_id || null, provider_task_id: item.provider_task_id || null,
+        channelProviderName: item.channelProviderName || null, channelModelName: item.channelModelName || null,
+        client_direct: false, desktop_storage_mode: 'local' })
     } else {
       if (!image || !ownedImage(owner, image.publicUrl)) throw new Error('请先把模板原图保存到本机')
       const tags = []
@@ -169,7 +199,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     return {
       taskId: task.id, taskNo: task.task_no, status: task.status, progress: task.progress,
       resultUrls: task.result_image_urls, errorMessage: task.error_message, errorCode: task.error_code,
-      completedAt: task.completed_at, providerTaskId: task.provider_task_id, clientDirect: true,
+      completedAt: task.completed_at, providerTaskId: task.provider_task_id, clientDirect: !!task.client_direct,
       keyRef: task.client_key_ref, baseUrl: task.client_base_url, adapter: task.client_adapter,
       upstreamModel: task.client_upstream_model, logicalCode: task.logicalCode,
       aspectRatio: task.aspectRatio, resolution: task.resolution,
@@ -215,7 +245,8 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
           && (!params.suiteId || t.suiteId === Number(params.suiteId))
           && (!params.start_date || t.created_at >= params.start_date)
           && (!params.end_date || t.created_at.slice(0, 10) <= params.end_date))
-        records = records.slice().sort((a, b) => b.id - a.id)
+        const time = value => Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(value) ? value : String(value).replace(' ', 'T') + 'Z') || 0
+        records = records.slice().sort((a, b) => time(b.created_at) - time(a.created_at) || b.id - a.id)
         const page = Math.max(1, Number(params.page) || 1), pageSize = Math.min(200, Math.max(1, Number(params.pageSize) || 20))
         return ok({ records: records.slice((page - 1) * pageSize, page * pageSize), total: records.length, page, pageSize })
       }

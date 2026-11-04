@@ -1,7 +1,7 @@
 {
   "name": "easyai-windows-shell",
   "private": true,
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "EasyAI Windows desktop with managed local image storage.",
   "author": "EasyAI",
   "homepage": "https://example.com",
