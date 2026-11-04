@@ -1,10 +1,9 @@
-/** Channel image IO is independent of the local/OSS storage backend. */
+/** Channel image IO is independent of local persistence. */
 export interface ChannelImageReference { file?: File; url?: string }
 export interface ChannelTransferContext {
   baseUrl: string
   apiKey: string
   model: string
-  cloud: boolean
   fetch: typeof fetch
 }
 export interface ChannelDownloadContext {
@@ -37,12 +36,6 @@ const toapis: ChannelImageTransfer = {
     const files = new Map<File, Promise<string>>()
     const urls = new Map<string, Promise<string>>()
     const upload = async (ref: ChannelImageReference) => {
-      if (context.cloud) {
-        if (!ref.url || !/^https?:\/\//.test(ref.url) || !new URL(ref.url).hostname.endsWith('.aliyuncs.com')) {
-          throw new Error('云端模式需要先把参考图保存到 OSS')
-        }
-        return ref.url
-      }
       // Even a remote reference is downloaded locally and uploaded through this channel's API.
       const blob = ref.file || (ref.url ? await download(ref.url, context) : null)
       if (!blob) throw new Error('参考图缺少文件')

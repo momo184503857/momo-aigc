@@ -1,8 +1,8 @@
 {
   "name": "easyai-windows-shell",
   "private": true,
-  "version": "1.0.4",
-  "description": "EasyAI Windows desktop with local or cloud image storage.",
+  "version": "1.0.5",
+  "description": "EasyAI Windows desktop with managed local image storage.",
   "author": "EasyAI",
   "homepage": "https://example.com",
   "main": "main.cjs",
@@ -32,6 +32,7 @@
       "desktop-release.cjs",
       "desktop-update.cjs",
       "desktop-storage.cjs",
+      "storage-location.cjs",
       "dist/**/*",
       "package.json"
     ],
@@ -45,6 +46,7 @@
       "signAndEditExecutable": false
     },
     "nsis": {
+      "deleteAppDataOnUninstall": false,
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

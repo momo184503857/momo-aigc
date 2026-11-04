@@ -4,6 +4,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
+const { hashFile } = require('./storage-location.cjs')
 
 const LOCAL_ID_MIN = 1_000_000_000_000
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -32,10 +33,9 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     fs.writeFileSync(temporary, JSON.stringify(data), { mode: 0o600 })
     fs.renameSync(temporary, file)
   }
-  const settingsFile = path.join(directory, 'settings.json')
-  let settings = read(settingsFile, { mode: 'local' })
-  settings = { mode: settings.mode === 'cloud' ? 'cloud' : 'local' }
   const databases = new Map()
+  const imageIndexes = new Map()
+  let paused = false
   function account(owner) {
     if (!/^\d{1,16}$/.test(String(owner))) throw new Error('请先登录桌面版')
     return crypto.createHash('sha256').update(`${apiOrigin}/${owner}`).digest('hex').slice(0, 24)
@@ -49,34 +49,56 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     }
     return databases.get(key)
   }
-  function snapshot() { return { ...settings, directory } }
-  function setMode(mode) {
-    if (!['local', 'cloud'].includes(mode)) throw new Error('存储方式无效')
-    for (const { value } of databases.values()) {
-      if (value.tasks.some(t => !['completed', 'failed'].includes(t.status))) {
-        throw new Error('请等待当前任务完成后再切换存储方式')
-      }
+  function snapshot() { return { mode: 'local', directory } }
+  function assertIdle() {
+    // Check accounts not yet opened in this process as well.
+    const saved = fs.readdirSync(directory).filter(name => /^[a-f0-9]{24}\.json$/.test(name))
+      .map(name => read(path.join(directory, name), { tasks: [] }))
+    if (saved.some(db => db.tasks.some(t => !['completed', 'failed'].includes(t.status)))) {
+      throw new Error('请等待当前任务完成后再迁移存储目录')
     }
-    write(settingsFile, { mode })
-    settings = { mode }
-    return snapshot()
   }
+  function pause() { assertIdle(); paused = true }
   function localFile(url) {
     const pathname = String(url).split('?')[0]
-    const match = /^\/api\/files\/(inputs|results|templates|materials)\/desktop\/([a-f0-9]{24})\/([a-f0-9-]{36}\.(png|jpg|webp|gif))$/.exec(pathname)
+    const match = /^\/api\/files\/(inputs|results|templates|materials)\/desktop\/([a-f0-9]{24})\/((?:[a-f0-9-]{36}|[a-f0-9]{64})\.(png|jpg|webp|gif))$/.exec(pathname)
     if (!match) return null
     return path.join(directory, 'images', match[1], 'desktop', match[2], match[3])
   }
   function saveImage({ owner, bytes, scope = 'inputs' }) {
-    if (settings.mode !== 'local') throw new Error('当前为云端存储，请上传到 OSS')
+    if (paused) throw new Error('存储目录准备迁移，请重启软件')
     if (!scopes.has(scope)) throw new Error('图片分类无效')
     const buffer = Buffer.from(bytes)
     if (!buffer.length || buffer.length > MAX_IMAGE_BYTES) throw new Error('图片大小须在 20MB 以内')
     const [ext] = imageType(buffer)
-    const objectKey = `${scope}/desktop/${account(owner)}/${crypto.randomUUID()}.${ext}`
+    const key = account(owner)
+    // Index old UUID files too, so reusing a pre-upgrade reference creates no new copy.
+    if (!imageIndexes.has(key)) {
+      const index = new Map()
+      for (const category of scopes) {
+        const folder = path.join(directory, 'images', category, 'desktop', key)
+        if (!fs.existsSync(folder)) continue
+        for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+          if (!entry.isFile() || !/^(?:[a-f0-9-]{36}|[a-f0-9]{64})\.(png|jpg|webp|gif)$/.test(entry.name)) continue
+          // New immutable objects already carry their hash; only legacy UUID files need reading.
+          const hash = /^[a-f0-9]{64}\./.test(entry.name) ? entry.name.split('.')[0] : hashFile(path.join(folder, entry.name))
+          if (!index.has(hash)) index.set(hash, `${category}/desktop/${key}/${entry.name}`)
+        }
+      }
+      imageIndexes.set(key, index)
+    }
+    const hash = crypto.createHash('sha256').update(buffer).digest('hex')
+    const index = imageIndexes.get(key)
+    const existing = index.get(hash)
+    if (existing && fs.existsSync(path.join(directory, 'images', existing))) {
+      return { objectKey: existing, publicUrl: `/api/files/${existing}`, ossBucket: 'desktop-local' }
+    }
+    // One content-addressed object per account, shared by inputs, results and templates.
+    const objectKey = `materials/desktop/${key}/${hash}.${ext}`
     const file = path.join(directory, 'images', objectKey)
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, buffer, { flag: 'wx', mode: 0o600 })
+    index.set(hash, objectKey)
     return { objectKey, publicUrl: `/api/files/${objectKey}`, ossBucket: 'desktop-local' }
   }
   function ownedImage(owner, url) {
@@ -89,10 +111,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     lastId = Math.max(lastId + 1, Date.now(), savedMax + 1)
     return lastId
   }
-  function allowedImage(owner, url, mode) {
-    if (mode === 'local') return ownedImage(owner, url)
-    try { return new URL(url).hostname.endsWith('.aliyuncs.com') } catch { return false }
-  }
+  function allowedImage(owner, url) { return ownedImage(owner, url) }
   function status(task) {
     return {
       taskId: task.id, taskNo: task.task_no, status: task.status, progress: task.progress,
@@ -104,6 +123,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     }
   }
   function api({ owner, method = 'GET', path: pathname, data = {}, params = {} }) {
+    if (paused && method !== 'GET') throw new Error('存储目录准备迁移，请重启软件')
     const db = database(owner)
     const state = db.value
     const save = () => write(db.file, state)
@@ -116,7 +136,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
         return ok({ queued, generating, importing, active: queued + generating + importing })
       }
       if ((pathname === '/generations' || pathname === '/tasks') && method === 'GET') {
-        let records = state.tasks.filter(t => (t.desktop_storage_mode || 'local') === settings.mode && (!params.status || t.status === params.status)
+        let records = state.tasks.filter(t => (!params.status || t.status === params.status)
           && (!params.model || t.model === params.model) && (!params.feature_id || t.feature_id === params.feature_id)
           && (!params.remark || (t.remark || '').includes(params.remark))
           && (!params.suiteId || t.suiteId === Number(params.suiteId))
@@ -130,7 +150,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
         const route = data.desktopRoute
         if (!route || route.adapter !== 'toapis') throw new Error('请选择已配置的 ToAPIs 模型')
         const refs = [...(data.refImageUrls || []), ...(data.supplementaryImages || []).map(i => i.url)]
-        if (refs.some(url => !allowedImage(owner, url, settings.mode))) throw new Error('参考图未保存到当前存储位置')
+        if (refs.some(url => !allowedImage(owner, url))) throw new Error('参考图未保存到当前存储位置')
         const tasks = []
         for (let i = 0; i < Math.min(20, Math.max(1, Number(data.n) || 1)); i++) {
           const id = nextId()
@@ -141,7 +161,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
             aspectRatio: data.aspectRatio, resolution: data.resolution, n: 1, points_cost: 0,
             suiteId: data.suiteId, pointIndex: data.pointIndex, client_business_id: data.clientBusinessId,
             prompt_segments: data.promptSegments || {}, negative_prompt: data.negativePrompt || '',
-            created_at: now(), completed_at: null, client_direct: true, desktop_storage_mode: settings.mode,
+            created_at: now(), completed_at: null, client_direct: true, desktop_storage_mode: 'local',
             client_key_ref: route.keyRef, client_base_url: route.baseUrl, client_adapter: route.adapter,
             client_upstream_model: route.upstreamModelId, provider_task_id: null,
             channelProviderName: route.providerName, channelModelName: route.upstreamModelId }
@@ -164,7 +184,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
       } else if (action === 'client-fail') {
         if (task.status !== 'completed') { task.status = 'failed'; task.error_message = data.errorMessage; task.error_code = data.errorCode }
       } else if (action === 'client-complete') {
-        if (!data.resultUrls?.length || data.resultUrls.some(url => !allowedImage(owner, url, task.desktop_storage_mode || 'local'))) throw new Error('请先保存结果图')
+        if (!data.resultUrls?.length || data.resultUrls.some(url => !allowedImage(owner, url))) throw new Error('请先保存结果图')
         task.result_image_urls = data.resultUrls; task.status = 'completed'; task.progress = 100
         task.completed_at = now(); task.error_message = ''; task.error_code = null
       } else if (action === 'remark') task.remark = String(data.remark || '').trim().slice(0, 200)
@@ -208,7 +228,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
   async function request(input) {
     const url = new URL(input.url)
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('上游地址无效')
-    if (settings.mode === 'local' && isOssHost(url.hostname)) throw new Error('本地存储模式不会访问 OSS，请改用本地图片或切换云端存储')
+    if (isOssHost(url.hostname)) throw new Error('桌面版仅支持本地存储，不会访问 OSS，请使用本地图片')
     const headers = new Headers(input.headers || {})
     for (const name of ['cookie', 'host', 'connection', 'content-length', 'origin', 'referer']) headers.delete(name)
     const response = await fetchImpl(url, { method: input.method || 'GET', headers,
@@ -229,7 +249,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     }
     return { status: response.status, headers: Object.fromEntries(response.headers), bytes: new Uint8Array(Buffer.concat(chunks)) }
   }
-  return { snapshot, setMode, saveImage, localFile, api, request, directory }
+  return { snapshot, assertIdle, pause, saveImage, localFile, api, request, directory }
 }
 
 module.exports = { createDesktopStorage, LOCAL_ID_MIN, isOssHost }

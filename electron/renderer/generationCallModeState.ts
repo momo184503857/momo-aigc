@@ -1,4 +1,4 @@
-// Electron calls channels directly in both storage modes. Web account preference is untouched.
+// Electron calls channels directly and persists images locally. Web preference is untouched.
 export * from '../../src/services/generationCallModeState'
 import { clearGenerationPrefs as reset } from '../../src/services/generationCallModeState'
 export function isServerRelayMode() { return false }

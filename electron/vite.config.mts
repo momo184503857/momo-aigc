@@ -13,10 +13,25 @@ const overrides: Record<string, string> = {
   'utils/imageDisplay': 'imageDisplay.ts',
   'utils/download': 'download.ts',
   'modules/design-canvas/services/designOpsApi': 'designOpsApi.ts',
-  'components/GenerationCallModeSettings.vue': 'ImageStorageSettings.vue',
 }
+const settingsPage = resolve(__dirname, '../src/views/user/UserSettingsPage.vue').replace(/\\/g, '/')
 const desktopModules: Plugin = {
   name: 'desktop-image-services', enforce: 'pre',
+  transform(source, id) {
+    if (id.replace(/\\/g, '/') !== settingsPage) return null
+    // Add a desktop-only settings section while keeping the website's source unchanged.
+    const changes = [
+      ["import GenerationCallModeSettings from '@/components/GenerationCallModeSettings.vue'", "import ImageStorageSettings from '/electron/renderer/ImageStorageSettings.vue'\nimport { FolderOpen } from '@lucide/vue'"],
+      ["{ id: 'client', title: '桌面版', icon: Monitor },", "{ id: 'storage', title: '存储管理', icon: FolderOpen },\n  { id: 'client', title: '桌面版', icon: Monitor },"],
+      ['        <GenerationCallModeSettings />', ''],
+      ['      <TabsContent value="client"', '      <TabsContent value="storage" class="min-w-0"><ImageStorageSettings /></TabsContent>\n\n      <TabsContent value="client"'],
+    ]
+    for (const [before, after] of changes) {
+      if (!source.includes(before!)) this.error('桌面设置页面结构已改变，请更新桌面转换规则')
+      source = source.replace(before!, after!)
+    }
+    return { code: source, map: null }
+  },
   resolveId(source, importer) {
     // Desktop implementations can explicitly import the original web module for delegation.
     if (importer?.replace(/\\/g, '/').includes('/electron/renderer/') && source.startsWith('../../src/')) return null
@@ -35,6 +50,7 @@ const desktopModules: Plugin = {
     for (const replacement of Object.values(overrides)) {
       if (!modules.some(id => id.endsWith(`/electron/renderer/${replacement}`))) this.error(`桌面构建没有替换模块：${replacement}`)
     }
+    if (!modules.some(id => id.endsWith('/electron/renderer/ImageStorageSettings.vue'))) this.error('桌面构建未包含存储管理')
     this.emitFile({ type: 'asset', fileName: 'desktop-modules.json',
       source: JSON.stringify([...this.getModuleIds()].filter(id => id.replace(/\\/g, '/').includes('/electron/renderer/')), null, 2) })
   },

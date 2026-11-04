@@ -1,5 +1,4 @@
 import { desktopFetch as fetch } from './bridge'
-import { imageStorageMode } from './imageTransfer'
 import { channelImageTransfer } from './channels/imageTransfer'
 import { toapisImageBody } from './channels/toapisModels'
 /**
@@ -148,7 +147,7 @@ export async function submitToapis(input: {
   for (const base of bases(input.baseUrl)) {
     try {
       const imageUrls = await channelImageTransfer('toapis').prepareReferences(input.refs, {
-        baseUrl: base, apiKey: input.apiKey, model: input.model, cloud: imageStorageMode.value === 'cloud', fetch,
+        baseUrl: base, apiKey: input.apiKey, model: input.model, fetch,
       })
       const res = await fetch(joinUrl(base, '/v1/images/generations'), {
         method: 'POST',

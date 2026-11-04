@@ -1,10 +1,12 @@
-export type ImageStorageMode = 'local' | 'cloud'
-export interface DesktopStorageSettings { mode: ImageStorageMode; directory: string }
+export interface DesktopStorageSettings {
+  mode: 'local'; directory: string; defaultDirectory: string; pendingDirectory: string; warning: string
+}
 interface NativeResponse { status: number; headers: Record<string, string>; bytes: Uint8Array }
 export interface DesktopBridge {
   initialSettings: DesktopStorageSettings
   getSettings(): Promise<DesktopStorageSettings>
-  setMode(mode: ImageStorageMode): Promise<DesktopStorageSettings>
+  migrateFolder(): Promise<DesktopStorageSettings>
+  restartMigration(): Promise<void>
   saveImage(input: { owner: string; bytes: Uint8Array; scope: string }): Promise<{ objectKey: string; publicUrl: string; ossBucket: string }>
   api(input: { owner: string; method: string; path: string; data?: unknown; params?: unknown }): Promise<any>
   request(input: { url: string; method: string; headers: Record<string, string>; body?: Uint8Array; timeout?: number }): Promise<NativeResponse>

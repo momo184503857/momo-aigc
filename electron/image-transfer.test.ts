@@ -15,20 +15,13 @@ test('local ToAPIs references use multipart upload once per file, preserve order
     assert.equal(form.get('purpose'), 'generation')
     return Response.json({ success: true, data: { url: 'https://files.toapis.com/a.png' } })
   }
-  const context = { baseUrl: 'https://toapis.cn/v1', apiKey: 'test-only-key', model: 'gpt-image-2', cloud: false, fetch }
+  const context = { baseUrl: 'https://toapis.cn/v1', apiKey: 'test-only-key', model: 'gpt-image-2', fetch }
   const urls = await channelImageTransfer('toapis').prepareReferences([{ file }, { file }], context)
   assert.deepEqual(urls, ['https://files.toapis.com/a.png', 'https://files.toapis.com/a.png'])
   assert.equal(calls.length, 1)
 })
-test('cloud references reuse OSS URLs without calling channel upload API', async () => {
-  const context = { baseUrl: 'https://toapis.cn', apiKey: 'test-only-key', model: 'gemini-3-pro-image-preview', cloud: true,
-    fetch: (async () => { throw new Error('unexpected upload') }) as typeof fetch }
-  const url = 'https://bucket.oss-cn-hangzhou.aliyuncs.com/inputs/1/a.png'
-  assert.deepEqual(await channelImageTransfer('toapis').prepareReferences([{ url }], context), [url])
-  await assert.rejects(channelImageTransfer('toapis').prepareReferences([{ file }], context), /OSS/)
-})
 test('model reference limits and unsupported upload types fail before generation', async () => {
-  const context = { baseUrl: 'https://toapis.cn', apiKey: 'test-only-key', model: 'gemini-3-pro-image-preview', cloud: false,
+  const context = { baseUrl: 'https://toapis.cn', apiKey: 'test-only-key', model: 'gemini-3-pro-image-preview',
     fetch: (async () => { throw new Error('unexpected request') }) as typeof fetch }
   await assert.rejects(channelImageTransfer('toapis').prepareReferences(Array(7).fill({ file }), context), /6 张/)
   await assert.rejects(channelImageTransfer('toapis').prepareReferences([{ file: new File(['text'], 'a.svg', { type: 'image/svg+xml' }) }], context), /仅支持/)

@@ -24,7 +24,7 @@ test('local is default; images and task state survive a new process without any 
   const result = storage.saveImage({ owner: '1', bytes: PNG, scope: 'results' })
   const created = call(storage, 'POST', '/generations', { prompt: 'a', desktopRoute: route, refImageUrls: [input.publicUrl] })
   const id = created.tasks[0].id
-  assert.throws(() => storage.setMode('cloud'), /等待/)
+  assert.throws(() => storage.pause(), /等待/)
   call(storage, 'POST', `/generations/${id}/client-progress`, { providerTaskId: 'upstream-1', progress: 50 })
   const again = createDesktopStorage({ root, apiOrigin: 'http://app.example' })
   assert.equal(call(again, 'GET', `/generations/${id}/status`).providerTaskId, 'upstream-1')
@@ -32,10 +32,7 @@ test('local is default; images and task state survive a new process without any 
   assert.deepEqual(call(again, 'GET', `/generations/${id}/status`).resultUrls, [result.publicUrl])
   assert.deepEqual(fs.readFileSync(again.localFile(result.publicUrl)), PNG)
   assert.equal(call(again, 'GET', '/generations/summary').active, 0)
-  again.setMode('cloud')
-  assert.equal(createDesktopStorage({ root, apiOrigin: 'http://app.example' }).snapshot().mode, 'cloud')
-  assert.equal(call(again, 'GET', '/generations').total, 0)
-  again.setMode('local')
+  again.assertIdle()
   assert.equal(call(again, 'GET', '/generations').total, 1)
 })
 test('local references and results cannot silently point to OSS or another account', t => {
@@ -51,15 +48,14 @@ test('local references and results cannot silently point to OSS or another accou
   assert.throws(() => storage.saveImage({ owner: '../x', bytes: PNG }), /登录/)
   assert.throws(() => storage.saveImage({ owner: '1', bytes: Buffer.from('text') }), /仅支持/)
 })
-test('cloud images use the same local task workflow without changing web account call mode', t => {
-  const { storage } = fixture(t)
-  storage.setMode('cloud')
-  const url = 'https://bucket.oss-cn-hangzhou.aliyuncs.com/results/1/a.png'
-  const created = call(storage, 'POST', '/generations', { desktopRoute: route, refImageUrls: [url] })
-  const id = created.tasks[0].id
-  call(storage, 'POST', `/generations/${id}/client-complete`, { resultUrls: [url] })
-  assert.deepEqual(call(storage, 'GET', `/generations/${id}/status`).resultUrls, [url])
-  assert.throws(() => storage.saveImage({ owner: '1', bytes: PNG }), /云端/)
+test('old cloud preference is ignored; desktop remains local only', t => {
+  const { root } = fixture(t)
+  fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({ mode: 'cloud' }))
+  const storage = createDesktopStorage({ root, apiOrigin: 'http://app.example' })
+  assert.equal(storage.snapshot().mode, 'local')
+  const image = storage.saveImage({ owner: '1', bytes: PNG })
+  assert.deepEqual(fs.readFileSync(storage.localFile(image.publicUrl)), PNG)
+  assert.equal(storage.setMode, undefined)
 })
 test('native download rejects OSS before network, including redirect; strips channel key on cross-origin redirect', async t => {
   const calls = []
@@ -90,7 +86,7 @@ test('shell serves desktop image bytes and blocks cloud image APIs in local mode
   assert.equal((await fetch(new URL('/api/proxy/image', shell.url), { method: 'POST' })).status, 409)
 })
 
-test('cloud switch can check server storage configuration while local image transfers stay blocked', async t => {
+test('desktop blocks every OSS route including the removed cloud configuration probe', async t => {
   const { root, storage } = fixture(t)
   const requests = []
   const upstream = http.createServer((req, res) => {
@@ -103,23 +99,32 @@ test('cloud switch can check server storage configuration while local image tran
   const dist = path.join(root, 'dist'); fs.mkdirSync(dist); fs.writeFileSync(path.join(dist, 'index.html'), 'desktop')
   const shell = await createShellServer({ distDir: dist, apiOrigin: `http://127.0.0.1:${upstream.address().port}`, port: 0, desktopStorage: storage })
   t.after(() => shell.close())
-  const probe = await fetch(new URL('/api/oss/mode', shell.url), { headers: { Authorization: 'Bearer fixture-session' } })
-  assert.equal(probe.status, 200)
-  assert.equal((await probe.json()).data.mode, 'oss')
-  assert.equal(storage.snapshot().mode, 'local', 'configuration query must not change the current mode')
   for (const [method, pathname] of [
-    ['POST', '/api/oss/mode'], ['GET', '/api/oss/upload-token'], ['POST', '/api/oss/upload-token'],
+    ['GET', '/api/oss/mode'], ['POST', '/api/oss/mode'], ['GET', '/api/oss/upload-token'], ['POST', '/api/oss/upload-token'],
     ['POST', '/api/oss/upload'], ['POST', '/api/oss/upload-complete'], ['POST', '/api/oss/import-result'],
     ['POST', '/api/proxy/image'], ['GET', '/api/design/image?url=https://fixture.oss-cn-hangzhou.aliyuncs.com/a.png'],
     ['POST', '/api/design/ops/crop'],
   ]) {
     assert.equal((await fetch(new URL(pathname, shell.url), { method })).status, 409, `${method} ${pathname}`)
   }
-  assert.deepEqual(requests, [{ method: 'GET', url: '/api/oss/mode', authorization: 'Bearer fixture-session' }])
-  storage.setMode('cloud')
-  assert.equal(createDesktopStorage({ root, apiOrigin: 'http://app.example' }).snapshot().mode, 'cloud')
-  storage.setMode('local')
+  assert.deepEqual(requests, [])
   assert.equal(storage.snapshot().mode, 'local')
+})
+
+test('same bytes share one file across scopes and restarts; old UUID files are reused', t => {
+  const { root, storage } = fixture(t)
+  const first = storage.saveImage({ owner: '1', bytes: PNG, scope: 'results' })
+  for (const scope of ['inputs', 'templates', 'materials', 'results']) {
+    assert.equal(storage.saveImage({ owner: '1', bytes: PNG, scope }).publicUrl, first.publicUrl)
+  }
+  const again = createDesktopStorage({ root, apiOrigin: 'http://app.example' })
+  assert.equal(again.saveImage({ owner: '1', bytes: PNG }).publicUrl, first.publicUrl)
+  const legacy = first.publicUrl.replace(/[a-f0-9]{64}\.png$/, '12345678-1234-1234-1234-123456789012.png')
+  fs.renameSync(storage.localFile(first.publicUrl), storage.localFile(legacy))
+  const upgraded = createDesktopStorage({ root, apiOrigin: 'http://app.example' })
+  assert.equal(upgraded.saveImage({ owner: '1', bytes: PNG, scope: 'templates' }).publicUrl, legacy)
+  assert.equal(fs.readdirSync(path.dirname(upgraded.localFile(legacy))).length, 1)
+  assert.notEqual(upgraded.saveImage({ owner: '2', bytes: PNG }).publicUrl, legacy)
 })
 
 test('development uses live Vite assets and preserves native images and API guards', async t => {

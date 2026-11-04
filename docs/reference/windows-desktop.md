@@ -1,6 +1,6 @@
 # Windows 桌面版：下载与更新提醒
 
-Windows 版复用网页界面；1.0.3 起具有桌面专用的本地/OSS 图片存储设置和渠道传输模块。本文是发布安装包的步骤，图片存储设计见 [桌面图片传输](desktop-image-transfer.md)。普通网站仍独立构建。
+Windows 版复用网页界面，具有桌面专用的本地存储管理和渠道传输模块。图片、缓存及应用数据统一存放于用户选择的目录，默认沿用旧本地地址，卸载时保留。本文是发布安装包的步骤，图片存储设计见 [桌面图片传输](desktop-image-transfer.md)。普通网站仍独立构建。
 
 仓库里的 `public/releases/desktop-windows.json` 是**示例**，`placeholder: true`、`available: false`。不要把它改成已发布再提交。真正生效的清单在服务器上，见下文。
 

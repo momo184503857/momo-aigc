@@ -1,23 +1,35 @@
-# 桌面图片传输（1.0.3）
+# 桌面图片传输与存储管理
 
 仅 Electron 使用这套实现。普通网页继续使用 `src/services/` 的服务与原后端；不要把桌面构建产物部署为网站。
 
 ## 用户设置与流向
 
-个人设置 → API Key → 图片存储，默认「本地存储」。设置写入 Electron `userData/image-storage/settings.json`，重启保留；进行中的任务结束后才能切换。
+个人设置 → 存储管理。桌面仅使用本地存储，已移除云端后端、切换入口与 OSS 配置查询。旧 `settings.json` 中的云端偏好不再生效。
 
-| 模式 | 参考图 | 结果图 | 任务记录 |
+| 存储方式 | 参考图 | 结果图 | 任务记录 |
 | --- | --- | --- | --- |
 | 本地 | 保存本机，再由渠道上传接口换取渠道 URL | 桌面直接从渠道下载并保存本机 | 本机 JSON，按站点与账号隔离 |
-| 云端 | 浏览器直传 OSS，上游直接使用 OSS URL | 桌面下载渠道结果，再直传 OSS | 本机 JSON，图片 URL 指向 OSS |
 
-账号和模型目录仍使用原业务接口，桌面 Key 只发给选中的上游。两种存储方式均直接调用渠道，不修改用户在网站选择的调用方式。网站原有任务和文件保留，不自动迁移到桌面任务库；桌面新任务按所选模式展示。旧版网站任务仍可在网页查看。
+账号和模型目录仍使用原业务接口，桌面 Key 只发给选中的上游。不修改用户在网站选择的调用方式。网站原有任务和文件保留，不自动迁移到桌面任务库。旧桌面云端任务记录保留，远程图片不会自动转成本地图。
 
-本地模式无 OSS 回退：原生请求与渲染器均拦截 `*.aliyuncs.com`，业务服务器的 OSS 上传、图片代理、画布图片处理入口也被本地壳阻止。历史云端图需切回云端模式使用；若渠道自身把文件返回到阿里云 OSS 域名，也会被这一严格模式阻止。云端模式要求业务服务器已启用 OSS。
+没有 OSS 回退：原生请求与渲染器均拦截 `*.aliyuncs.com`，业务服务器的 OSS 上传/配置、图片代理、画布图片处理入口也被本地壳阻止。若渠道自身把文件返回到阿里云 OSS 域名，也会被这一严格模式阻止。历史云端图片可在原网站查看。
+
+## 目录、去重与迁移
+
+默认保留旧地址 `%APPDATA%\EasyAI\image-storage`，开发版使用 `%APPDATA%\EasyAI-Dev\image-storage`。目录包含：`images/` 图片、账号 JSON 任务/模板、`profile/` 登录与 Key、浏览器本机数据和 Chromium 缓存、`temp/` 临时文件、`logs/` 日志、`crash-dumps/` 崩溃文件、`downloads/` 应用导出的下载文件。
+
+首次升级在 Electron 初始化 session 前将旧 AppData 的浏览器资料完整复制、校验到 `profile/`，保留登录、Key 和本机页面状态。服务端已有的项目、账号等业务记录仍由原接口管理。原 AppData 只保留小型 `storage-location.json` 定位文件与实例锁；定位文件必须留在固定地址，以便重装后找到自选目录。
+
+图片按站点/账号隔离，使用 SHA-256 内容寻址。同一内容跨任务、用途、文件名和应用重启复用一份文件；旧 UUID 文件也参与索引，复用时不复制。图片本地 URL 保持相对路径，迁移磁盘位置不影响历史任务。已存在的旧重复文件不做破坏性清理。图片响应使用 `no-store`，避免在 Chromium 磁盘缓存中再保存同一份原图。
+
+「更改位置并迁移」打开原生文件夹选择器，只接受空目录。任务全部完成后才能迁移；不能选择原目录的父/子目录、根盘、目录联接或安装目录。选择成功后暂停新写入并重启。`storage-location.cjs` 在 session 打开之前枚举源文件，逐文件复制、校验大小与 SHA-256，全部通过后原子更新目录定位，再仅删除已校验的源文件。中断可重试；失败时保留原目录并显示原因。目标文件冲突不覆盖，原文件清理失败保留到下次启动重试。新目录磁盘不可用时停止启动，不会悄悄新建空图库。
+
+NSIS 明确设置 `deleteAppDataOnUninstall: false`。默认目录及自选目录均在程序安装目录之外，正常卸载保留这些数据；重新安装使用原定位文件。用户主动删除存储目录或手动指定卸载器 `--delete-app-data` 不属于正常卸载保留流程。
 
 ## 模块边界
 
-- `electron/renderer/imageTransfer.ts`：存储后端接口 `ImageStorageBackend`，本地/云端实现与存储设置。上层只交付文件或请求归档结果。
+- `electron/renderer/imageTransfer.ts`：存储后端接口 `ImageStorageBackend` 及唯一本地实现。上层只交付文件或请求归档结果。
+- `electron/storage-location.cjs`：目录定位、旧资料迁入、校验迁移与失败恢复；主进程在 ready 前设置 Electron 全部数据路径。
 - `electron/renderer/channels/imageTransfer.ts`：渠道图片接口 `ChannelImageTransfer`，负责 `prepareReferences` 与 `download`。当前注册 `toapis`。
 - `electron/renderer/channels/toapisModels.ts`：模型请求体差异。GPT 使用 `reference_images`、顶层分辨率；Gemini 使用 `image_urls`、`metadata.resolution`。GPT-2.5 普通版使用 high，VIP/official 使用 max。
 - `electron/renderer/taskImageTransfer.ts`：结果归档入口，先调用渠道下载适配器，再交给当前存储后端，最后写完成状态。任务编排不操作图片字节。
@@ -29,10 +41,10 @@
 
 ## 新增渠道
 
-1. 实现 `ChannelImageTransfer`：在 `prepareReferences` 中按渠道协议上传本地文件或使用云端参考 URL；在 `download` 中处理渠道专有下载、鉴权或临时链接规则。下载上下文含可选的 Base URL、Key 和模型，只在内存中传递，不写任务文件；ToAPIs 公共结果下载不会携带 Key。
+1. 实现 `ChannelImageTransfer`：在 `prepareReferences` 中按渠道协议上传本地文件；在 `download` 中处理渠道专有下载、鉴权或临时链接规则。下载上下文含可选的 Base URL、Key 和模型，只在内存中传递，不写任务文件；ToAPIs 公共结果下载不会携带 Key。
 2. 通过 `registerChannelImageTransfer(code, adapter)` 注册，渠道任务适配器用相同 code 进行参考图准备和结果归档。
-3. 模型级参数放入该渠道自己的模型契约模块，避免把模型分支写入本地/OSS 存储模块。
-4. 为上传字段、格式/大小/张数限制、下载鉴权和本地/云端流向补充隔离测试。不得为测试自动调用付费生图。
+3. 模型级参数放入该渠道自己的模型契约模块，避免把模型分支写入本地存储模块。
+4. 为上传字段、格式/大小/张数限制、下载鉴权及本地流向补充隔离测试。不得为测试自动调用付费生图。
 
 ToAPIs 上传使用 multipart `POST /v1/uploads/images`，支持 JPEG/PNG/WebP/GIF，单图不超过 10MB，再把 `data.url` 用于生成。参考图顺序保留，同一提交内相同文件/地址只上传一次。普通 Gemini 3 Pro/3.1 Flash 限 6 张，GPT 与 VIP/official 等限 14 张。
 

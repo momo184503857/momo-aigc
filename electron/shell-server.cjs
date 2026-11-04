@@ -292,16 +292,14 @@ function createShellServer({ distDir, apiOrigin, host = SHELL_HOST, port = SHELL
       fs.stat(localImage, (error, stat) => {
         if (error || !stat.isFile()) { notFound(res); return }
         res.writeHead(200, { 'content-type': contentType(localImage), 'content-length': stat.size,
-          'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' })
+          'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
         if (req.method === 'HEAD') res.end()
         else fs.createReadStream(localImage).on('error', () => res.destroy()).pipe(res)
       })
       return
     }
-    // Switching to cloud needs to read server configuration before changing the local mode.
-    // This endpoint returns metadata only; keep every image transfer endpoint blocked.
-    const storageConfigQuery = req.method === 'GET' && pathname === '/api/oss/mode'
-    if (desktopStorage?.snapshot().mode === 'local' && !storageConfigQuery
+    // Desktop images never use the business server's OSS or image processing routes.
+    if (desktopStorage
       && /^\/api\/(oss(?:\/|$)|proxy\/image|design\/image|design\/ops(?:\/|$))/.test(pathname)) {
       res.writeHead(409, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ success: false, error: '桌面本地存储模式不使用云端图片接口' }))

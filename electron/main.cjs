@@ -12,11 +12,23 @@ const { apiOrigin: packagedApiOrigin, desktopManifestUrl: packagedManifestUrl } 
 const { runWindowsDesktopUpdateReminder } = require('./desktop-update.cjs')
 const { DESKTOP_WINDOWS_MANIFEST_URL } = require('./desktop-release.cjs')
 const { createDesktopStorage, isOssHost } = require('./desktop-storage.cjs')
+const { createStorageLocation } = require('./storage-location.cjs')
 
 const isDev = process.argv.includes('--dev')
 
 app.setName('EasyAI')
 if (isDev) app.setPath('userData', path.join(app.getPath('appData'), 'EasyAI-Dev'))
+// Only unpackaged test runs may select an isolated bootstrap profile.
+if (!app.isPackaged && process.env.EASYAI_USER_DATA_DIR) app.setPath('userData', path.resolve(process.env.EASYAI_USER_DATA_DIR))
+const bootstrapDirectory = app.getPath('userData')
+let storageLocation = null
+let migrationDialogOpen = false
+const activeDownloads = new Set()
+const downloadPaths = new Set()
+function assertMigrationIdle() {
+  desktopStorage.assertIdle()
+  if (activeDownloads.size) throw new Error('请等待文件下载完成后再迁移存储目录')
+}
 
 function browserUserAgent() {
   return app.userAgentFallback
@@ -36,12 +48,35 @@ function trustedSender(event) {
 }
 
 ipcMain.on('easyai:storage-settings', event => {
-  event.returnValue = trustedSender(event) ? desktopStorage.snapshot() : null
+  event.returnValue = trustedSender(event) ? storageLocation.snapshot() : null
 })
 ipcMain.handle('easyai:storage', async (event, operation, input) => {
   if (!trustedSender(event)) throw new Error('桌面接口仅供应用主窗口使用')
-  if (operation === 'getSettings') return desktopStorage.snapshot()
-  if (operation === 'setMode') return desktopStorage.setMode(input)
+  if (operation === 'getSettings') return storageLocation.snapshot()
+  if (operation === 'migrateFolder') {
+    if (migrationDialogOpen) throw new Error('请选择当前打开的文件夹窗口')
+    migrationDialogOpen = true
+    try {
+      assertMigrationIdle()
+      const selected = await dialog.showOpenDialog(mainWindow, { title: '选择新的存储文件夹',
+        defaultPath: storageLocation.snapshot().directory, properties: ['openDirectory', 'createDirectory'] })
+      if (selected.canceled || !selected.filePaths[0]) return storageLocation.snapshot()
+      if (path.resolve(selected.filePaths[0]) === storageLocation.snapshot().directory) return storageLocation.snapshot()
+      // Re-check after the native dialog: a task might have started while it was open.
+      assertMigrationIdle()
+      const planned = storageLocation.plan(selected.filePaths[0])
+      desktopStorage.pause()
+      // Migration starts before Chromium opens its files on the next launch.
+      setImmediate(() => { app.relaunch(); app.quit() })
+      return planned
+    } finally { migrationDialogOpen = false }
+  }
+  if (operation === 'restartMigration') {
+    assertMigrationIdle()
+    desktopStorage.pause()
+    setImmediate(() => { app.relaunch(); app.quit() })
+    return
+  }
   if (operation === 'saveImage') return desktopStorage.saveImage(input)
   if (operation === 'api') return desktopStorage.api(input)
   if (operation === 'request') return desktopStorage.request(input)
@@ -184,6 +219,21 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0)
 }
 
+// Cookies, localStorage, IndexedDB, caches, logs and downloads
+// must follow the same storage root. This has to happen before app.ready.
+try {
+  storageLocation = createStorageLocation({ bootstrapDirectory,
+    installDirectory: app.isPackaged ? path.dirname(app.getPath('exe')) : undefined })
+  const settings = storageLocation.initialize()
+  const locations = { userData: 'profile', sessionData: 'profile', temp: 'temp',
+    logs: 'logs', crashDumps: 'crash-dumps', downloads: 'downloads' }
+  for (const [name, folder] of Object.entries(locations)) app.setPath(name, path.join(settings.directory, folder))
+  process.env.TEMP = process.env.TMP = process.env.TMPDIR = app.getPath('temp')
+  if (settings.warning) app.whenReady().then(() => dialog.showMessageBox({ type: 'warning', title: '存储管理', message: settings.warning }))
+} catch (error) {
+  fail(`无法初始化本地存储。${error.message}`)
+}
+
 app.on('second-instance', () => {
   if (!mainWindow || mainWindow.isDestroyed()) return
   if (mainWindow.isMinimized()) mainWindow.restore()
@@ -195,10 +245,21 @@ app.whenReady().then(async () => {
   session.defaultSession.setUserAgent(browserUserAgent())
   try {
     const apiOrigin = resolveApiOrigin({ runtimeOrigin: process.env.EASYAI_API_ORIGIN || (isDev ? 'http://127.0.0.1:3000' : undefined), packagedOrigin: packagedApiOrigin })
-    desktopStorage = createDesktopStorage({ root: path.join(app.getPath('userData'), 'image-storage'), apiOrigin })
+    desktopStorage = createDesktopStorage({ root: storageLocation.snapshot().directory, apiOrigin })
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
-      const blocked = desktopStorage.snapshot().mode === 'local' && isOssHost(new URL(details.url).hostname)
+      const blocked = isOssHost(new URL(details.url).hostname)
       callback({ cancel: blocked })
+    })
+    session.defaultSession.on('will-download', (_event, item) => {
+      activeDownloads.add(item)
+      const folder = app.getPath('downloads')
+      const filename = path.basename(item.getFilename()).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'download'
+      const ext = path.extname(filename), stem = path.basename(filename, ext)
+      let file = path.join(folder, filename), index = 1
+      while (fs.existsSync(file) || downloadPaths.has(file)) file = path.join(folder, `${stem} (${index++})${ext}`)
+      downloadPaths.add(file)
+      item.once('done', () => { activeDownloads.delete(item); downloadPaths.delete(file) })
+      item.setSavePath(file)
     })
     let startUrl
     if (isDev) {
