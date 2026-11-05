@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { channelImageTransfer, registerChannelImageTransfer } from './renderer/channels/imageTransfer'
 import { toapisImageBody } from './renderer/channels/toapisModels'
+import { downloadFilename } from './renderer/download'
 
 const file = new File(['image-bytes'], 'a.png', { type: 'image/png' })
 test('local ToAPIs references use multipart upload once per file, preserve order and avoid OSS', async () => {
@@ -45,4 +46,10 @@ test('result download belongs to the channel adapter; adding another channel doe
   const result = await channelImageTransfer('toapis').download('https://files.toapis.com/result.png', { fetch: async () => new Response('result') })
   assert.equal(await result.text(), 'result')
   assert.throws(() => channelImageTransfer('missing-channel'), /尚未实现/)
+})
+test('manual image exports preserve the actual original format despite fixed PNG names in shared UI', () => {
+  assert.equal(downloadFilename('task.png', 'image/webp'), 'task.webp')
+  assert.equal(downloadFilename('task', 'image/jpeg'), 'task.jpg')
+  assert.equal(downloadFilename('task.jpeg', 'image/png'), 'task.png')
+  assert.equal(downloadFilename('batch.zip', 'application/zip'), 'batch.zip')
 })

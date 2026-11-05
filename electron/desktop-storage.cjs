@@ -19,7 +19,7 @@ function imageType(bytes) {
   throw new Error('仅支持 PNG、JPEG、WebP 和 GIF 图片')
 }
 
-function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
+function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch, onTaskCompleted = () => {} }) {
   const directory = path.resolve(root)
   fs.mkdirSync(directory, { recursive: true })
   function read(file, fallback) {
@@ -299,7 +299,11 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
           if (name in data) task[name] = data[name]
         }
       } else throw new Error('不支持的本地任务操作')
-      save(); return ok(status(task))
+      save()
+      if (task.status === 'completed' && (action === 'client-complete' || (!action && method === 'PATCH' && 'result_image_urls' in data))) {
+        onTaskCompleted({ owner: String(owner), task: structuredClone(task) })
+      }
+      return ok(status(task))
     }
     if (pathname.startsWith('/templates')) {
       const tagRoute = /^\/templates\/tags(?:\/(\d+))?$/.exec(pathname)
@@ -360,7 +364,7 @@ function createDesktopStorage({ root, apiOrigin, fetchImpl = fetch }) {
     }
     return { status: response.status, headers: Object.fromEntries(response.headers), bytes: new Uint8Array(Buffer.concat(chunks)) }
   }
-  return { snapshot, assertIdle, pause, saveImage, localFile, api, request, directory, hasCloudItem, importCloudItem }
+  return { snapshot, assertIdle, pause, saveImage, localFile, ownedImage, api, request, directory, hasCloudItem, importCloudItem }
 }
 
 module.exports = { createDesktopStorage, LOCAL_ID_MIN, isOssHost }

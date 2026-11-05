@@ -32,7 +32,7 @@ async function openFolder() {
 <template>
   <section class="border bg-card p-5" :style="{ borderRadius: 'var(--ds-card-radius)' }" aria-label="存储管理">
     <h3 class="text-sm font-semibold">存储管理</h3>
-    <p class="mt-2 text-sm text-muted-foreground">图片、任务记录、浏览器数据、缓存及下载文件统一保存在本地文件夹。</p>
+    <p class="mt-2 text-sm text-muted-foreground">图片、任务记录、浏览器数据及缓存保存在本地存储文件夹。</p>
     <div class="mt-5 grid gap-2">
       <span class="text-sm font-medium">当前存储位置</span>
       <p class="break-all rounded-lg bg-muted px-3 py-2 text-sm" data-testid="storage-directory">{{ settings.directory }}</p>

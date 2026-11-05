@@ -8,7 +8,6 @@ import { Label } from '@/components/design-system/primitives/label'
 import { Progress } from '@/components/design-system/primitives/progress'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { desktopBridge, desktopOwner, type CloudMigrationState } from './bridge'
-import { clearTaskListCaches } from '@/services/taskListCache'
 
 const router = useRouter()
 const { error } = useUiFeedback()
@@ -31,7 +30,6 @@ async function refresh() {
     const next = await desktopBridge().cloudMigrationStatus(desktopOwner())
     if (disposed) return
     state.value = next
-    if (next.generations.added) clearTaskListCaches()
     if (next.status === 'reading' || next.status === 'importing') timer = setTimeout(refresh, 600)
   } catch (e) { if (!disposed) showError(e) }
 }

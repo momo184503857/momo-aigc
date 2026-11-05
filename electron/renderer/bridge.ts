@@ -1,6 +1,9 @@
 export interface DesktopStorageSettings {
   mode: 'local'; directory: string; defaultDirectory: string; pendingDirectory: string; warning: string
 }
+export interface DesktopDownloadSettings {
+  directory: string; defaultDirectory: string; pending: number; warning: string
+}
 export interface CloudMigrationState {
   id?: string
   status: 'idle' | 'reading' | 'importing' | 'completed' | 'partial' | 'failed' | 'cancelled'
@@ -16,11 +19,16 @@ interface NativeResponse { status: number; headers: Record<string, string>; byte
 export interface DesktopBridge {
   initialSettings: DesktopStorageSettings
   getSettings(): Promise<DesktopStorageSettings>
+  getDownloadSettings(): Promise<DesktopDownloadSettings>
+  selectDownloadFolder(): Promise<DesktopDownloadSettings>
+  openDownloadFolder(): Promise<void>
+  retryDownloadCopies(): Promise<DesktopDownloadSettings>
   migrateFolder(): Promise<DesktopStorageSettings>
   restartMigration(): Promise<void>
   startCloudMigration(input: { owner: string; token: string; prompts: boolean; templates: boolean; generations: boolean }): Promise<CloudMigrationState>
   cloudMigrationStatus(owner: string): Promise<CloudMigrationState>
   cancelCloudMigration(owner: string): Promise<CloudMigrationState>
+  onCloudMigrationFinished(callback: (result: { owner: string; state: CloudMigrationState }) => void): () => void
   saveImage(input: { owner: string; bytes: Uint8Array; scope: string }): Promise<{ objectKey: string; publicUrl: string; ossBucket: string }>
   api(input: { owner: string; method: string; path: string; data?: unknown; params?: unknown }): Promise<any>
   request(input: { url: string; method: string; headers: Record<string, string>; body?: Uint8Array; timeout?: number }): Promise<NativeResponse>

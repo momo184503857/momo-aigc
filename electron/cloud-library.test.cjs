@@ -57,7 +57,7 @@ function fixture(t, options = {}) {
     assert.equal(init.redirect, 'manual')
     return new Response(PNG, { headers: { 'content-type': 'image/png' } })
   }
-  const migration = createCloudLibraryMigration({ storage, apiOrigin: 'https://app.example', fetchImpl,
+  const migration = createCloudLibraryMigration({ storage, apiOrigin: 'https://app.example', fetchImpl, onSettled: options.onSettled,
     waitImpl: async (ms, signal) => { waits.push(ms); signal.throwIfAborted(); if (options.waitImpl) await options.waitImpl(ms, signal) } })
   t.after(() => {
     migration.stop()
@@ -68,6 +68,21 @@ function fixture(t, options = {}) {
 }
 function call(storage, method, path, data = {}, params = {}, owner = '1') { return storage.api({ owner, method, path, data, params }).data }
 function start(migration, selected = {}) { migration.start({ owner: '1', token: 'fixture-session', ...selected }); return migration.settled() }
+
+test('native completion publishes committed history once, including partial imports, without a settings-page poller', async t => {
+  const events = []
+  let storage
+  const f = fixture(t, { generations: [structuredClone(generation), { ...structuredClone(generation), id: 102 }],
+    intercept: url => url.pathname === '/api/tasks/102' ? new Response(null, { status: 503 }) : null,
+    onSettled: result => events.push({ ...result, committed: call(storage, 'GET', '/tasks').total }) })
+  storage = f.storage
+  await start(f.migration, { prompts: false, templates: false, generations: true })
+  assert.equal(events.length, 1); assert.equal(events[0].owner, '1'); assert.equal(events[0].committed, 1)
+  assert.equal(events[0].state.status, 'partial'); assert.equal(events[0].state.generations.added, 1)
+  assert.equal(events[0].state.generations.failed, 1)
+  events[0].state.generations.added = 999
+  assert.equal(f.migration.snapshot('1').generations.added, 1)
+})
 
 test('imports cloud prompts and original template bytes with tags, favorites and ordering; never writes to cloud', async t => {
   const { storage, migration, calls } = fixture(t)

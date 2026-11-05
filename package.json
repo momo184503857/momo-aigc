@@ -14,7 +14,7 @@
     "electron:pack:win": "npm --prefix electron run pack:win",
     "dev:desktop": "vite --config electron/vite.config.mts --port 5274",
     "build:desktop": "vue-tsc -p electron/tsconfig.json --noEmit && vite build --config electron/vite.config.mts",
-    "test:desktop-storage": "node --test electron/desktop-storage.test.cjs electron/storage-location.test.cjs electron/cloud-library.test.cjs electron/cloud-history.test.cjs && node --import tsx --test electron/image-transfer.test.ts",
+    "test:desktop-storage": "node --test electron/desktop-storage.test.cjs electron/storage-location.test.cjs electron/cloud-library.test.cjs electron/cloud-history.test.cjs electron/downloads.test.cjs && node --import tsx --test electron/image-transfer.test.ts electron/task-history-refresh.test.ts",
     "test:electron-shell": "node --test electron/shell-server.test.cjs electron/desktop-release.test.cjs",
     "test:desktop-release": "node --test electron/desktop-release.test.cjs && node --import tsx --test scripts/test-desktop-release.ts",
     "dev:server": "tsx watch server/src/index.ts",

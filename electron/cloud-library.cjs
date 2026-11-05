@@ -8,7 +8,7 @@ const { isOssHost } = require('./desktop-storage.cjs')
 const ACTIVE = new Set(['reading', 'importing'])
 const IMAGE_LIMIT = 20 * 1024 * 1024
 
-function createCloudLibraryMigration({ storage, apiOrigin, fetchImpl = fetch,
+function createCloudLibraryMigration({ storage, apiOrigin, fetchImpl = fetch, onSettled = () => {},
   waitImpl = (ms, signal) => delay(ms, undefined, { signal }) }) {
   const origin = new URL(apiOrigin).origin
   let job = null
@@ -255,6 +255,11 @@ function createCloudLibraryMigration({ storage, apiOrigin, fetchImpl = fetch,
       active.state.phase = active.state.status === 'cancelled' ? '已停止导入' : '导入失败'
       active.state.error = active.controller.signal.aborted ? '' : error.message.slice(0, 240)
       active.state.current = ''
+    }).finally(() => {
+      // The import continues when its settings page is hidden or unmounted.
+      // Notify the renderer only after committed records and final counts are available.
+      try { onSettled({ owner, state: snapshot(owner) }) }
+      catch (error) { console.error('[easyai-cloud-import] refresh notification', error.message) }
     })
     return snapshot(owner)
   }
