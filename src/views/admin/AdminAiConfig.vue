@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlatformKeysPanel from './PlatformKeysPanel.vue'
 import ModelFieldHelp from './ModelFieldHelp.vue'
 import ImageModelOrderDialog from './ImageModelOrderDialog.vue'
 import ChannelPricesPanel from './ChannelPricesPanel.vue'
@@ -6,8 +7,7 @@ import { useModelCatalogStore } from '@/stores/modelCatalog'
 /**
  * AdminAiConfig - 管理后台「配置」页：渠道目录与模型清单。
  *
- * 只维护展示名、推荐 Base URL、协议和模型清单。平台不再保存 API Key，
- * 也不在这里测试连通或调试调用。用户 Key 只在浏览器本地。
+ * 管理平台渠道、Key、统一积分售价与渠道优先级。
  * 模型能力：识图（图片输入）/ 生图（图片输出，生图模型必定支持识图）。
  */
 defineOptions({ name: 'AdminAiConfig' })
@@ -473,10 +473,12 @@ const routeDialog = ref(false)
 const routeEditing = ref<LogicalModelRow | null>(null)
 const routeDraft = ref<LogicalModelRouteRow[]>([])
 const routeSaving = ref(false)
+const saleDraft = ref<Record<string, number>>({})
 const draggedRouteId = ref<number | null>(null)
 
 function openRouteEditor(row: LogicalModelRow) {
   routeEditing.value = row
+  saleDraft.value = { ...row.salePricing }
   routeDraft.value = (row.routes ?? []).map((route) => ({ ...route, costPricing: route.costPricing ? { ...route.costPricing } : null }))
   draggedRouteId.value = null
   routeDialog.value = true
@@ -534,7 +536,8 @@ async function saveRouteConfig() {
   if (!routeEditing.value) return
   routeSaving.value = true
   try {
-    await aiConfigApi.updateLogicalModelRouteConfig(
+    await aiConfigApi.updateLogicalModel(routeEditing.value.id, { sale_pricing: saleDraft.value })
+    if (routeDraft.value.length) await aiConfigApi.updateLogicalModelRouteConfig(
       routeEditing.value.id,
       routeDraft.value.map((route) => ({ channelModelId: route.channelModelId, enabled: route.routeEnabled })),
     )
@@ -648,13 +651,13 @@ onMounted(() => {
     <template #header>
       <div class="flex min-w-0 items-center gap-1">
         <h2>模型配置</h2>
-        <ModelFieldHelp label="模型配置">渠道目录：展示名、推荐 Base URL、协议、模型清单。平台不保存 API Key。</ModelFieldHelp>
+        <ModelFieldHelp label="模型配置">维护平台渠道、Key、模型售价与路由优先级。</ModelFieldHelp>
       </div>
     </template>
     <template #extra>
       <div class="flex items-center gap-2">
         <span class="text-muted-foreground shrink-0 text-sm">默认识图模型</span>
-        <ModelFieldHelp label="默认识图模型">只记录推荐的识图模型。平台不再代持 Key 调用。</ModelFieldHelp>
+        <ModelFieldHelp label="默认识图模型">设置平台默认识图模型。文字与识图暂不扣积分。</ModelFieldHelp>
         <Select
           :model-value="defaultVisionValue"
           :disabled="defaultVisionSaving"
@@ -695,7 +698,7 @@ onMounted(() => {
         <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div class="flex items-center gap-1">
             <span class="text-sm font-semibold">渠道管理</span>
-            <ModelFieldHelp label="渠道管理">维护渠道目录。用户用自己的 Key 按这里的 Base URL 和协议直连，平台不代持 Key。</ModelFieldHelp>
+            <ModelFieldHelp label="渠道管理">维护平台渠道与 Key，由服务器统一调用。</ModelFieldHelp>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-muted-foreground text-xs">{{ providers.length }} 个渠道</span>
@@ -765,6 +768,7 @@ onMounted(() => {
               </div>
             </div>
 
+            <PlatformKeysPanel :key="selected.id" :provider="selected" @changed="loadAll" />
             <Separator class="my-3" />
 
             <div>
@@ -857,7 +861,7 @@ onMounted(() => {
         <section class="rounded-lg border bg-card p-4">
           <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3 class="text-sm font-semibold">逻辑模型</h3>
-            <ModelFieldHelp label="逻辑模型">标准模型能力由平台代码定义。管理员维护显示名。售价只作历史目录，不再扣积分。</ModelFieldHelp>
+            <ModelFieldHelp label="逻辑模型">标准模型能力由平台代码定义。管理员维护显示名。按模型和分辨率设置统一积分售价，与渠道成本独立。</ModelFieldHelp>
             <Button variant="outline" size="sm" class="ml-auto" :disabled="!allLogicalModels.some(model => model.kind === 'image')" @click="modelOrderOpen = true"><GripVertical class="size-4" />模型排序</Button>
           </div>
           <!-- 滚动盒必须是 Table 自带的 table-container：外层 div 滚动时 sticky 表头会被内层 overflow-x-auto 容器吃掉 -->
@@ -869,7 +873,7 @@ onMounted(() => {
                   <TableHead>显示名</TableHead>
                   <TableHead class="w-20 text-center">类型</TableHead>
                   <TableHead>能力定义</TableHead>
-                  <TableHead class="min-w-80"><span class="inline-flex items-center gap-1">历史售价<ModelFieldHelp label="历史售价">只读，不再扣积分。</ModelFieldHelp></span></TableHead>
+                  <TableHead class="min-w-80"><span class="inline-flex items-center gap-1">积分售价<ModelFieldHelp label="积分售价">1 积分＝1 元，按生成张数计费。</ModelFieldHelp></span></TableHead>
                   <TableHead class="w-28 text-center">关联渠道模型</TableHead>
                   <TableHead class="w-40 text-center">操作</TableHead>
                 </TableRow>
@@ -1136,7 +1140,7 @@ onMounted(() => {
               />
               支持文字
             </label>
-            <ModelFieldHelp label="支持文字">标记该模型可用于文字能力。平台不再代持 Key 调用。</ModelFieldHelp>
+            <ModelFieldHelp label="支持文字">标记该模型可用于文字能力，服务器使用平台 Key 调用。</ModelFieldHelp>
           </div>
 
           <div v-if="modelForm.supports_image_gen && modelLogical" class="grid gap-1.5">
@@ -1263,6 +1267,7 @@ onMounted(() => {
           <DialogTitle>{{ `编辑逻辑模型 · ${routeEditing?.name || ''}` }}</DialogTitle>
         </DialogHeader>
         <div v-if="routeDialog">
+          <div class="mb-4 space-y-3"><p class="text-sm">统一售价（积分／张），1 积分＝1 元</p><div v-for="r in routeEditing?.defaultParams.resolutions" :key="r" class="flex items-center gap-3"><Label :for="`sale-${r}`">{{ r }}</Label><Input :id="`sale-${r}`" v-model.number="saleDraft[r]" type="number" min="0" step="0.01" :aria-label="`${r} 积分售价`" /></div></div>
           <div class="route-editor-intro">
             <div>
               <strong>{{ routeEditing?.code }}</strong>
@@ -1334,9 +1339,9 @@ onMounted(() => {
         </div>
         <DialogFooter>
           <Button variant="outline" @click="routeDialog = false">取消</Button>
-          <Button :disabled="routeSaving || routeDraft.length === 0" @click="saveRouteConfig">
+          <Button :disabled="routeSaving" @click="saveRouteConfig">
             <LoaderCircle v-if="routeSaving" class="animate-spin" />
-            保存路由配置
+            保存售价与路由
           </Button>
         </DialogFooter>
       </DialogContent>

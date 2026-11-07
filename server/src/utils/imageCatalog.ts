@@ -134,3 +134,28 @@ export function attachUserChannelRoutes<T extends { id: number; logicalCode: str
   // 用户侧暂时只开放平台 ToAPIs。自建渠道壳仍可留在库里，但不进入目录。
   return models
 }
+
+/** 网页积分目录。旧目录继续向已安装的 Windows 客户端提供 ToAPIs 价格与直连路由。 */
+export function buildPointsImageModels() {
+  const logical = db.prepare(`SELECT id, code, name, default_params, sale_pricing
+    FROM ai_logical_models WHERE kind = 'image' AND status = 'active' AND deleted_at IS NULL`).all() as any[]
+  return sortImageModels(logical).flatMap((row) => {
+    const base = parseParams(row.default_params)
+    const prices = parseParams(row.sale_pricing) as Record<string, number> | null
+    if (!base?.resolutions?.length || !prices || base.resolutions.some((r: string) =>
+      typeof prices[r] !== 'number' || !Number.isFinite(prices[r]) || prices[r] < 0 || Math.abs(prices[r] * 100 - Math.round(prices[r] * 100)) > 0.000001)) return []
+    const routes = db.prepare(`SELECT m.* FROM ai_models m JOIN api_providers p ON p.id = m.provider_id
+      WHERE m.logical_model_id = ? AND m.supports_image_gen = 1 AND m.route_enabled = 1
+      AND m.status = 'active' AND p.status = 'active' AND p.owner_user_id IS NULL
+      AND EXISTS (SELECT 1 FROM api_provider_keys k WHERE k.provider_id = p.id AND k.status = 'active')`).all(row.id) as any[]
+    const capabilities = routes.map(getChannelModelCapabilities).filter(Boolean)
+    const resolutions = base.resolutions.filter((r: string) => capabilities.some(c => c!.resolutions.includes(r)))
+    if (!resolutions.length) return []
+    const aspectRatiosByResolution: Record<string, string[]> = {}
+    for (const r of resolutions) aspectRatiosByResolution[r] = [...new Set(capabilities.flatMap(c =>
+      c!.resolutions.includes(r) ? (c!.aspectRatiosByResolution?.[r] ?? c!.aspectRatios ?? FALLBACK_RATIOS) : []))]
+    return [{ id: row.id, modelId: row.code, logicalCode: row.code, displayName: row.name,
+      kind: 'image', pricing: Object.fromEntries(resolutions.map((r: string) => [r, prices[r]])),
+      billingMode: 'points', routes: [], capabilities: { ...base, resolutions, aspectRatiosByResolution } }]
+  })
+}

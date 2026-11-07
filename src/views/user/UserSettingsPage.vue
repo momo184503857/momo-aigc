@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleCheck, Eye, EyeOff, Key, LoaderCircle, Lock, Monitor, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
+import { CircleCheck, Coins, Eye, EyeOff, Key, LoaderCircle, Lock, Monitor, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
 import WindowsClientCard from '@/components/WindowsClientCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/services/authApi'
@@ -10,6 +10,8 @@ import { useCodeCountdown } from '@/composables/useCodeCountdown'
 import { DsScrollPage as PageLayout } from '@/components/design-system'
 import FieldHint from '@/components/FieldHint.vue'
 import GenerationCallModeSettings from '@/components/GenerationCallModeSettings.vue'
+import { pointsBilling } from '@/services/billingMode'
+import PointsSettings from '@/components/PointsSettings.vue'
 import LocalKeySettings from '@/components/LocalKeySettings.vue'
 import { generationCallMode } from '@/services/generationCallModeState'
 import { Badge } from '@/components/design-system/primitives/badge'
@@ -28,7 +30,7 @@ const { success, warning, error } = useUiFeedback()
 
 const settingsSections = [
   { id: 'profile', title: '账号资料', icon: User },
-  { id: 'keys', title: 'API Key', icon: Key },
+  { id: 'keys', title: pointsBilling ? '我的积分' : 'API Key', icon: pointsBilling ? Coins : Key },
   { id: 'client', title: '桌面版', icon: Monitor },
 ] as const
 
@@ -196,7 +198,7 @@ function togglePasswordReveal(field: PasswordFieldType) {
     <template #header>
       <div class="flex items-center gap-1">
         <h2>个人设置</h2>
-        <FieldHint label="个人设置">{{ generationCallMode === 'server_relay' ? '管理调用方式、服务器 Key、显示名称、邮箱和密码。' : '管理调用方式、本机 API Key、显示名称、邮箱和密码。本地直连时 Key 不会上传到服务器。' }}</FieldHint>
+        <FieldHint label="个人设置">{{ pointsBilling ? '管理积分、显示名称、邮箱和密码。' : generationCallMode === 'server_relay' ? '管理调用方式、服务器 Key、显示名称、邮箱和密码。' : '管理调用方式、本机 API Key、显示名称、邮箱和密码。本地直连时 Key 不会上传到服务器。' }}</FieldHint>
       </div>
     </template>
 
@@ -476,8 +478,9 @@ function togglePasswordReveal(field: PasswordFieldType) {
       </TabsContent>
 
       <TabsContent value="keys" class="min-w-0">
-        <GenerationCallModeSettings />
-        <LocalKeySettings />
+        <PointsSettings v-if="pointsBilling" />
+        <GenerationCallModeSettings v-if="!pointsBilling" />
+        <LocalKeySettings v-if="!pointsBilling" />
       </TabsContent>
 
       <TabsContent value="client" class="min-w-0">

@@ -13,3 +13,10 @@
 export function roundCredits(credits: number): number {
   return Math.round(credits * 100) / 100
 }
+
+/** 只接受安全范围内的两位小数金额。 */
+export function isCreditAmount(value: unknown): value is number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return false
+  const cents = value * 100
+  return Number.isSafeInteger(Math.round(cents)) && Math.abs(cents - Math.round(cents)) < 0.000001
+}

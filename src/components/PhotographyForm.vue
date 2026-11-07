@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pointsBilling } from '@/services/billingMode'
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
@@ -630,6 +631,7 @@ defineExpose({ setParams })
       v-model:model-id="selectedModelId"
       :models="generationModels"
       :channels="generationChannels"
+      :show-channels="!pointsBilling"
       :missing-key-reason="missingKeyReason"
       v-model:channel-key="channelKey"
       :models-loading="!modelCatalog.loaded"

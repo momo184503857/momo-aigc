@@ -1,3 +1,4 @@
+import { isCreditAmount } from '../../utils/credits.js'
 import { Router } from 'express'
 import { db } from '../../db/index.js'
 import { authMiddleware, AuthRequest } from '../../middleware/auth.js'
@@ -70,8 +71,8 @@ function serializeKey(row: any) {
 }
 
 function serializeProvider(row: any) {
-  // 平台不再下发 Key 明文。Key 池接口已停用，列表固定为空。
-  const keys: any[] = []
+  // 此路由受管理员权限保护，返回平台 Key 配置。
+  const keys = (db.prepare(`SELECT * FROM api_provider_keys WHERE provider_id = ? ORDER BY priority ASC, id ASC`).all(row.id) as any[]).map(serializeKey)
   const models = (db.prepare(`
     SELECT m.*, lm.code AS logical_code, lm.name AS logical_name
     FROM ai_models m LEFT JOIN ai_logical_models lm ON lm.id = m.logical_model_id
@@ -91,9 +92,9 @@ function serializeProvider(row: any) {
     keys,
     models,
     adapter_label: adapterInfo?.label ?? `未知适配器(${row.adapter})`,
-    first_key_hint: '',
-    has_active_key: false,
-    key_pool_retired: true,
+    first_key_hint: firstActive?.key_hint || '',
+    has_active_key: !!firstActive,
+    key_pool_retired: false,
   }
 }
 
@@ -254,11 +255,8 @@ adminAiConfigRouter.delete('/providers/:id', (req: AuthRequest, res) => {
   }
 })
 
-// POST /api/admin/ai-config/providers/:id/test  平台不再持有 Key，连通性改由用户浏览器测试。
+// POST /api/admin/ai-config/providers/:id/test —— 使用平台 Key 测试连接。
 adminAiConfigRouter.post('/providers/:id/test', async (req: AuthRequest, res) => {
-  res.status(410).json({ success: false, error: '平台不再保存 API Key。请让用户在个人设置里用自己的 Key 测试连接。' })
-  return
-  void req
   const { id } = req.params
   const row = loadProvider(id)
   if (!row) { res.status(404).json({ success: false, error: '服务商不存在' }); return }
@@ -331,7 +329,7 @@ function validateModelBody(body: any, forCreate: boolean): { values: any; error?
         return { values: null, error: '成本价必须是 {分辨率: 元/张} 对象' }
       }
       for (const [res, price] of Object.entries(costPricing)) {
-        if (typeof price !== 'number' || !Number.isFinite(price) || price < 0) {
+        if (!isCreditAmount(price) || price < 0) {
           return { values: null, error: `分辨率 ${res} 的成本价必须为非负数字` }
         }
       }
@@ -498,14 +496,10 @@ function parseKeyPriority(v: unknown): { value?: number; error?: string } {
   return { value: v }
 }
 
-const keyPoolRetired = (_req: AuthRequest, res: any) => {
-  res.status(410).json({ success: false, error: '平台 Key 池已下线。用户 API Key 只保存在浏览器本地。' })
-}
+// POST /api/admin/ai-config/keys —— 新增平台 Key
+adminAiConfigRouter.post('/keys', (req: AuthRequest, res) => { createPlatformKey(req, res) })
 
-// POST /api/admin/ai-config/keys  已下线
-adminAiConfigRouter.post('/keys', (req: AuthRequest, res) => { keyPoolRetired(req, res) })
-
-function _retiredCreateKeyUnused(req: AuthRequest, res: any) {
+function createPlatformKey(req: AuthRequest, res: any) {
   try {
     const { provider_id, name, key } = req.body || {}
     const provider = loadProvider(provider_id)
@@ -539,7 +533,6 @@ function _retiredCreateKeyUnused(req: AuthRequest, res: any) {
 // 状态机（§2.2）：active↔disabled 管理员启停；exhausted→active 重新启用（清 exhausted_at）；
 // exhausted 态拒绝改 priority（S4）；exhausted→disabled 不允许
 adminAiConfigRouter.patch('/keys/:id', (req: AuthRequest, res) => {
-  keyPoolRetired(req, res); return
   try {
     const { id } = req.params
     const row = db.prepare(`SELECT * FROM api_provider_keys WHERE id = ?`).get(id) as any
@@ -550,6 +543,8 @@ adminAiConfigRouter.patch('/keys/:id', (req: AuthRequest, res) => {
     const params: any[] = []
     if (name !== undefined) { fields.push('name = ?'); params.push(String(name).trim() || '未命名 Key') }
     if (key !== undefined) {
+      const active = db.prepare("SELECT 1 FROM generation_tasks WHERE provider_key_id = ? AND status NOT IN ('completed','failed') LIMIT 1").get(id)
+      if (active) { res.status(409).json({ success: false, error: '该 Key 仍有未结束任务，请添加新 Key，待旧任务结束后再更换' }); return }
       const plain = String(key).trim()
       if (!plain) { res.status(400).json({ success: false, error: 'API Key 不能为空（留空表示不修改）' }); return }
       // 明文存储（F7）；轮换 Key 值沿用清空最近检测结果
@@ -591,11 +586,12 @@ adminAiConfigRouter.patch('/keys/:id', (req: AuthRequest, res) => {
 
 // DELETE /api/admin/ai-config/keys/:id  直接删除（Key 选取动态按优先级，无「自动提升」逻辑）
 adminAiConfigRouter.delete('/keys/:id', (req: AuthRequest, res) => {
-  keyPoolRetired(req, res); return
   try {
     const { id } = req.params
     const row = db.prepare(`SELECT id FROM api_provider_keys WHERE id = ?`).get(id)
     if (!row) { res.status(404).json({ success: false, error: 'Key 不存在' }); return }
+    const active = db.prepare("SELECT 1 FROM generation_tasks WHERE provider_key_id = ? AND status NOT IN ('completed','failed') LIMIT 1").get(id)
+    if (active) { res.status(409).json({ success: false, error: '该 Key 仍有未结束任务，不能删除' }); return }
     db.prepare(`DELETE FROM api_provider_keys WHERE id = ?`).run(id)
     res.json({ success: true })
   } catch (err: any) {
@@ -606,7 +602,6 @@ adminAiConfigRouter.delete('/keys/:id', (req: AuthRequest, res) => {
 
 // POST /api/admin/ai-config/keys/:id/test  用指定 Key 测试连接
 adminAiConfigRouter.post('/keys/:id/test', async (req: AuthRequest, res) => {
-  keyPoolRetired(req, res); return
   const { id } = req.params
   const keyRow = db.prepare(`SELECT * FROM api_provider_keys WHERE id = ?`).get(id) as any
   if (!keyRow) { res.status(404).json({ success: false, error: 'Key 不存在' }); return }
@@ -810,7 +805,7 @@ adminAiConfigRouter.patch('/logical-models/:id', (req: AuthRequest, res) => {
       const caps = parseParams(row.default_params)
       for (const resolution of caps?.resolutions ?? []) {
         const price = sale_pricing[resolution]
-        if (typeof price !== 'number' || !Number.isFinite(price) || price < 0) {
+        if (!isCreditAmount(price) || price < 0) {
           res.status(400).json({ success: false, error: `售卖价未正确配置分辨率 ${resolution}` }); return
         }
       }
@@ -1029,8 +1024,6 @@ adminAiConfigRouter.put('/channel-prices', (req: AuthRequest, res) => {
 
 // POST /api/admin/ai-config/chat  { provider_id, model, prompt, image?: { mimeType, base64 } }
 adminAiConfigRouter.post('/chat', async (req: AuthRequest, res) => {
-  res.status(410).json({ success: false, error: '平台不再用自己的 Key 调用模型。调试请在浏览器使用本地 Key。' })
-  return
   const { provider_id, model, prompt, image } = req.body || {}
   const provider = loadProvider(provider_id)
   if (!provider) { res.status(404).json({ success: false, error: '服务商不存在' }); return }

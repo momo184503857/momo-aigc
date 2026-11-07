@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { Eraser, LoaderCircle, Plus, Undo2, X } from '@lucide/vue'
 import { Button, Input, Slider, Textarea } from '@/components/design-system'
-import { formatRmbFromCredits } from '@/services/userFacingChannels'
+import { formatGenerationPrice } from '@/services/billingMode'
 import { useDesignEditStore, type EditMode } from '../stores/designEditStore'
 import type { Bounds } from '../types'
 
@@ -24,7 +24,7 @@ const RATIOS = ['1:1', '4:3', '3:4', '16:9', '9:16']
 
 const cost = computed(() => {
   if (edit.mode === 'crop' || props.unitPrice === null) return ''
-  return formatRmbFromCredits(props.unitPrice)
+  return formatGenerationPrice(props.unitPrice)
 })
 
 const canConfirm = computed(() => {

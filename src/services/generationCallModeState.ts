@@ -55,6 +55,7 @@ export function missingKeyReason(mode: string | null | undefined = generationCal
 export function allowsApiKeyBody(url: string, method: string): boolean {
   const path = url.split('?')[0]
   const verb = method.toLowerCase()
+  if ((verb === 'post' || verb === 'patch') && /\/admin\/ai-config\/keys(?:\/\d+)?$/.test(path)) return true
   if (verb !== 'put' && verb !== 'post') return false
   return /\/me\/relay-keys\/\d+(\/test)?$/.test(path)
 }

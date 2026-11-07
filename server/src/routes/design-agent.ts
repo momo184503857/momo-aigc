@@ -2,8 +2,11 @@ import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
 import { userRateLimit } from '../middleware/userRateLimit.js'
-import { ProviderContextError, refusePlatformKey } from '../utils/channelModel.js'
-import { buildImageModels } from '../utils/imageCatalog.js'
+import { getAdapter } from '../providers/index.js'
+import type { ChatImage } from '../providers/types.js'
+import { ProviderContextError, withPlatformKey } from '../utils/channelModel.js'
+import { buildPointsImageModels as buildImageModels } from '../utils/imageCatalog.js'
+import { resolveUpstreamInlineImages } from '../utils/upstreamImages.js'
 import { safeJson } from './design.js'
 
 /**
@@ -13,8 +16,9 @@ import { safeJson } from './design.js'
  *   入参：用户消息 / 已选图片 / 画布摘要 / 上一步动作结果 / 文字模型 / 生图默认参数
  *   出参：{ messageId, reply, plan, actions, continue, suggestions }
  *
- * 前端按 actions 调用统一生图编排放置结果；需要基于结果继续时带着 toolResults 再调本接口。
- * 文字规划与识图不再读取库内平台 Key，接口返回 410。浏览器须用用户自己的 Key 直连上游。
+ * 前端按 actions 调用统一生图编排（计费、退款不变）放置结果；需要基于结果继续时带着 toolResults 再调本接口。
+ * 文字模型适配器只支持单条 user 消息，因此把系统说明、历史、画布与本轮输入拼成一段结构化文本；
+ * 输出约定为 JSON，服务端严格校验（白名单动作、比例/分辨率/数量钳制、引用元素必须存在）。
  */
 
 export const designAgentRouter = Router()
@@ -91,7 +95,8 @@ function resolveTextModel(textModelId: unknown) {
 function describeModels(models: ReturnType<typeof buildImageModels>, defaultId: number) {
   return models.map((m) => {
     const ratios = [...new Set(Object.values(m.capabilities.aspectRatiosByResolution).flat())]
-    return `- ${m.displayName}${m.id === defaultId ? '（当前使用）' : ''}：分辨率 ${m.capabilities.resolutions.join('/')}；比例 ${ratios.join(' ')}；费用由用户自己的上游账号承担`
+    const price = Object.entries(m.pricing).map(([r, p]) => `${r}=${p}积分`).join(' ')
+    return `- ${m.displayName}${m.id === defaultId ? '（当前使用）' : ''}：分辨率 ${m.capabilities.resolutions.join('/')}；比例 ${ratios.join(' ')}；单价 ${price}`
   }).join('\n')
 }
 
@@ -279,31 +284,80 @@ designAgentRouter.post('/turn', userRateLimit('design-agent', 20), async (req: A
   if (!project) { res.status(404).json({ success: false, error: '项目不存在' }); return }
 
   const message = str(body.message, 4000)
+  const step = Math.max(0, Math.min(10, Number(body.step) || 0))
   const attachments: AttachmentInput[] = (Array.isArray(body.attachments) ? body.attachments : [])
     .filter((a: any) => typeof a?.id === 'string' && typeof a?.url === 'string').slice(0, 8)
+  const canvas: CanvasItem[] = (Array.isArray(body.canvas) ? body.canvas : [])
+    .filter((c: any) => typeof c?.id === 'string' && typeof c?.type === 'string').slice(0, 60)
   const toolResults: ToolResultInput[] = (Array.isArray(body.toolResults) ? body.toolResults : [])
     .filter((r: any) => typeof r?.actionId === 'string').slice(0, MAX_ACTIONS)
   if (!message && toolResults.length === 0) { res.status(400).json({ success: false, error: '请输入内容' }); return }
 
   const models = buildImageModels()
-  if (!models.length) { res.status(400).json({ success: false, error: '暂无可用的生图模型' }); return }
-  if (!resolveTextModel(body.textModelId)) { res.status(400).json({ success: false, error: '暂无可用的文字模型，请联系管理员配置' }); return }
+  const imageModel = models.find((m) => m.id === Number(body.imageDefaults?.logicalModelId)) ?? models[0]
+  if (!imageModel) { res.status(400).json({ success: false, error: '暂无可用的生图模型' }); return }
+  const resolutions = imageModel.capabilities.resolutions
+  const resolution = resolutions.includes(body.imageDefaults?.resolution) ? body.imageDefaults.resolution : resolutions[0]
+  const ratios = imageModel.capabilities.aspectRatiosByResolution[resolution] ?? []
+  const aspectRatio = ratios.includes(body.imageDefaults?.aspectRatio) ? body.imageDefaults.aspectRatio : (ratios.includes('1:1') ? '1:1' : ratios[0])
 
-  // 先落用户消息 / 上一步结果，再明确拒绝代发，避免静默使用库内 Key。
+  const textModel = resolveTextModel(body.textModelId)
+  if (!textModel) { res.status(400).json({ success: false, error: '暂无可用的文字模型，请联系管理员配置' }); return }
+
+  // 先落用户消息 / 上一步结果，保证即使模型失败历史也完整
   const now = () => new Date().toISOString()
   const insertMsg = db.prepare(`
     INSERT INTO design_messages (project_id, user_id, role, content, attachments, actions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
   `)
+  const history = historyText(projectId, userId)
+  let userMessageId: number | null = null
   if (message) {
-    insertMsg.run(projectId, userId, 'user', message,
-      JSON.stringify(attachments.map((a) => ({ id: a.id, name: a.name, url: a.url }))), '{}', now())
+    userMessageId = Number(insertMsg.run(projectId, userId, 'user', message,
+      JSON.stringify(attachments.map((a) => ({ id: a.id, name: a.name, url: a.url }))), '{}', now()).lastInsertRowid)
   } else {
     const summary = toolResults.map((r) => `${r.label || r.actionId}${r.status === 'failed' ? '失败' : '完成'}`).join('，')
     insertMsg.run(projectId, userId, 'tool', `上一步执行结果：${summary}`, '[]', JSON.stringify({ toolResults }), now())
   }
 
+  // 识图模型才附图：已选参考图优先，其次上一步结果
+  let images: ChatImage[] = []
+  if (textModel.supports_vision) {
+    const urls = [...attachments.map((a) => a.url), ...toolResults.flatMap((r) => r.urls ?? [])].slice(0, MAX_VISION_IMAGES)
+    if (urls.length) images = await resolveUpstreamInlineImages(urls).catch(() => [])
+  }
+
+  const knownIds = new Set<string>([...canvas.map((c) => c.id), ...attachments.map((a) => a.id), ...toolResults.flatMap((r) => r.elementIds ?? [])])
+  const prompt = buildPrompt({
+    modelsText: describeModels(models.filter((m) => m.id === imageModel.id), imageModel.id),
+    defaults: { resolution, aspectRatio },
+    history,
+    canvas,
+    attachments,
+    toolResults,
+    message,
+    step,
+    visionImageCount: images.length,
+  })
+
+  const adapter = getAdapter(textModel.adapter)
+  const callModel = (content: string) => withPlatformKey(textModel.provider_id, 'chat', (config) =>
+    adapter.chat({ model: textModel.model_id, messages: [{ role: 'user', content }], images, maxTokens: 4096, temperature: 0.6 }, config))
+
   try {
-    refusePlatformKey()
+    const ctx = { ratios, resolutions, defaults: { resolution, aspectRatio }, knownIds }
+    let result = await callModel(prompt)
+    let parsed = sanitize(extractJson(result.text), ctx)
+    if (!parsed) {
+      // 一次修复重试：明确要求只输出 JSON
+      result = await callModel(`${prompt}\n\n# 注意\n你上一次的输出不是合法 JSON：\n${result.text.slice(0, 1500)}\n请严格按「输出格式」只输出一个 JSON 对象。`)
+      parsed = sanitize(extractJson(result.text), ctx) ?? {
+        reply: result.text.replace(/```[\s\S]*?```/g, '').trim().slice(0, 2000) || '抱歉，我没能理解，请换个说法。',
+        plan: [], actions: [], continue: false, suggestions: [],
+      }
+    }
+    const stored = { plan: parsed.plan, actions: parsed.actions, continue: parsed.continue, suggestions: parsed.suggestions, model: textModel.display_name || textModel.model_id, step }
+    const messageId = Number(insertMsg.run(projectId, userId, 'assistant', parsed.reply, '[]', JSON.stringify(stored), now()).lastInsertRowid)
+    res.json({ success: true, data: { messageId, userMessageId, ...parsed, model: stored.model } })
   } catch (err: any) {
     const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')
     const status = err instanceof ProviderContextError ? err.status : 502
@@ -315,8 +369,9 @@ designAgentRouter.post('/turn', userRateLimit('design-agent', 20), async (req: A
 })
 
 /**
- * POST /api/design/agent/analyze —— 识图分析已停止代发。
- * 仍校验是否配置了识图/文字模型，然后返回 410，不读取库内 Key。
+ * POST /api/design/agent/analyze —— 识图分析一张画布图片（编辑文字 / 拆分图层用）
+ * 出参：{ texts: [{ text, bbox:[x,y,w,h], color, bold }], subject: { name, bbox } | null }，bbox 为相对宽高的 0-1 小数。
+ * 优先使用标记了识图能力的模型；没有时尝试项目所选文字模型（失败会提示需要识图模型）。
  */
 designAgentRouter.post('/analyze', userRateLimit('design-analyze', 20), async (req: AuthRequest, res) => {
   const url = str(req.body?.url, 1000)
@@ -330,14 +385,43 @@ designAgentRouter.post('/analyze', userRateLimit('design-analyze', 20), async (r
   const model = vision ?? resolveTextModel(req.body?.textModelId)
   if (!model) { res.status(400).json({ success: false, error: '暂无可用的识图模型，请联系管理员配置' }); return }
 
+  let images: ChatImage[]
   try {
-    refusePlatformKey()
-  } catch (err: any) {
-    const status = err instanceof ProviderContextError ? err.status : 502
-    console.error('[design-agent] analyze 失败:', err?.message || err)
-    res.status(status >= 400 && status < 600 ? status : 502).json({
-      success: false,
-      error: err?.message || '识图失败',
+    images = await resolveUpstreamInlineImages([url])
+  } catch {
+    res.status(400).json({ success: false, error: '图片读取失败' }); return
+  }
+  const prompt = `分析这张设计图，只输出一个 JSON 对象，不要其他文字：
+{
+  "texts": [{"text": "图中一段文字的原文（同一行/同一块的文字合并为一项）", "bbox": [x, y, w, h], "color": "#RRGGBB", "bold": true}],
+  "subject": {"name": "画面主体（如一杯冰咖啡）", "bbox": [x, y, w, h]}
+}
+bbox 为相对图片宽高的 0-1 小数（左上角 x、y 与宽 w、高 h），尽量贴合。没有文字时 texts 为空数组；没有明确主体时 subject 为 null。`
+  try {
+    const adapter = getAdapter(model.adapter)
+    const result = await withPlatformKey(model.provider_id, 'chat', (config) =>
+      adapter.chat({ model: model.model_id, messages: [{ role: 'user', content: prompt }], images, maxTokens: 2000, temperature: 0.1 }, config))
+    const raw = extractJson(result.text) as any
+    if (!raw || typeof raw !== 'object') throw new Error('识图结果无法解析')
+    const box = (b: unknown): [number, number, number, number] | null => {
+      if (!Array.isArray(b) || b.length !== 4) return null
+      const [x, y, w, h] = b.map((v) => Math.max(0, Math.min(1, Number(v) || 0)))
+      return w > 0.005 && h > 0.005 ? [x, y, Math.min(w, 1 - x), Math.min(h, 1 - y)] : null
+    }
+    const texts = (Array.isArray(raw.texts) ? raw.texts : []).slice(0, 30).map((t: any) => ({
+      text: str(t?.text, 200),
+      bbox: box(t?.bbox),
+      color: /^#[0-9a-f]{6}$/i.test(t?.color) ? t.color : '#1c1917',
+      bold: !!t?.bold,
+    })).filter((t: { text: string; bbox: unknown }) => t.text && t.bbox)
+    const subjectBox = box(raw.subject?.bbox)
+    res.json({
+      success: true,
+      data: { texts, subject: subjectBox ? { name: str(raw.subject?.name, 60) || '主体', bbox: subjectBox } : null, model: model.display_name || model.model_id },
     })
+  } catch (err: any) {
+    const hint = model.supports_vision ? '' : '（当前文字模型未标记支持识图，可在管理后台为识图模型开启“支持识图”）'
+    console.error('[design-agent] analyze 失败:', err?.message || err)
+    res.status(502).json({ success: false, error: `识图失败：${err?.message || '未知错误'}${hint}` })
   }
 })

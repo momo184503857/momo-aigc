@@ -8,6 +8,7 @@ import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { generationApi } from '@/services/generationApi'
 import type { GenerationTaskSummary } from '@/services/generationApi'
 import { isClientReportError, readPendingReport } from '@/services/clientReport'
+import { pointsBilling } from '@/services/billingMode'
 import { pointsApi } from '@/services/pointsApi'
 import { taskApi } from '@/services/taskApi'
 import { submitTask } from '@/services/imageGeneration'
@@ -160,6 +161,7 @@ export function useTaskManager() {
   // ─── Points ───
 
   async function loadUserPoints() {
+    if (!pointsBilling) return
     try {
       const res = await pointsApi.getMyBalance()
       userPoints.value = res.data.data?.balance ?? 0

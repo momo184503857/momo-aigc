@@ -2,6 +2,8 @@ import { Router } from 'express'
 import { db } from '../../db/index.js'
 import { authMiddleware, AuthRequest } from '../../middleware/auth.js'
 import { adminMiddleware } from '../../middleware/admin.js'
+import { roundCredits, isCreditAmount } from '../../utils/credits.js'
+import { pointsMaintenance } from '../../utils/pointsMaintenance.js'
 import { hashPassword } from '../../utils/password.js'
 export const adminUsersRouter = Router()
 
@@ -38,8 +40,8 @@ adminUsersRouter.get('/', (req: AuthRequest, res) => {
       (SELECT COUNT(*) FROM generation_tasks WHERE user_id = u.id AND status = 'completed') AS completed_count,
       (SELECT COUNT(*) FROM generation_tasks WHERE user_id = u.id AND status = 'failed') AS failed_count,
       (SELECT MAX(created_at) FROM generation_tasks WHERE user_id = u.id) AS last_submitted_at,
-      COALESCE((SELECT SUM(amount) FROM points_transactions WHERE user_id = u.id AND amount < 0), 0) AS total_spent,
-      COALESCE((SELECT SUM(amount) FROM points_transactions WHERE user_id = u.id AND amount > 0), 0) AS total_recharged
+      COALESCE((SELECT SUM(amount) FROM points_transactions WHERE user_id = u.id AND reason = 'generation' AND amount < 0), 0) AS total_spent,
+      COALESCE((SELECT SUM(amount) FROM points_transactions WHERE user_id = u.id AND reason = 'admin_recharge'), 0) AS total_recharged
     FROM users u${where}
   `
 
@@ -132,9 +134,28 @@ adminUsersRouter.put('/:id', (req: AuthRequest, res) => {
   res.json({ success: true })
 })
 
-// 积分发放已下线。历史余额只读，不再加减。
-adminUsersRouter.post('/:id/points', (_req: AuthRequest, res) => {
-  res.status(410).json({ success: false, error: '已取消积分。不能再为用户充值或扣减。' })
+// 管理员人工充值和扣减，余额变更与流水原子提交。
+adminUsersRouter.post('/:id/points', pointsMaintenance, (req: AuthRequest, res) => {
+  const { amount, note = '' } = req.body || {}
+  if (!isCreditAmount(amount) || amount === 0 || typeof note !== 'string' || note.length > 500) {
+    res.status(400).json({ success: false, error: '请输入非零、最多两位小数的积分，备注不超过 500 字' }); return
+  }
+  try {
+    const balance = db.transaction(() => {
+      const user = db.prepare('SELECT points FROM users WHERE id = ?').get(req.params.id) as { points: number } | undefined
+      if (!user) throw Object.assign(new Error('用户不存在'), { status: 404 })
+      const next = roundCredits(Number(user.points) + amount)
+      if (!isCreditAmount(next) || next < 0) throw Object.assign(new Error('扣减后余额不能为负数'), { status: 400 })
+      db.prepare('UPDATE users SET points = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(next, req.params.id)
+      db.prepare(`INSERT INTO points_transactions (user_id, amount, balance_after, reason, operator_id, note)
+        VALUES (?, ?, ?, ?, ?, ?)`).run(req.params.id, amount, next, amount > 0 ? 'admin_recharge' : 'admin_deduct', req.user!.userId, note.trim())
+      return next
+    })()
+    res.json({ success: true, data: { balance } })
+  } catch (error: any) {
+    if (!error.status) throw error
+    res.status(error.status).json({ success: false, error: error.message })
+  }
 })
 
 // Enable/disable user

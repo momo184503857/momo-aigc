@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pointsBilling, generationCostNote } from '@/services/billingMode'
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
@@ -288,7 +289,7 @@ async function handleGenerate() {
 
   try {
     await confirmDialog(
-      `选中任务：${count} 个\n费用由你的上游账号承担`,
+      `选中任务：${count} 个\n${generationCostNote(modelCatalog.priceFor(selectedModel.value, resolution.value), count)}`,
       '确认提交',
       { confirmText: '确认提交', cancelText: '取消' }
     )
@@ -555,6 +556,7 @@ onUnmounted(() => {
             v-model:model-id="selectedModelId"
             :models="generationModels"
             :channels="generationChannels"
+            :show-channels="!pointsBilling"
             :missing-key-reason="missingKeyReason"
             v-model:channel-key="channelKey"
             :models-loading="!modelCatalog.loaded"

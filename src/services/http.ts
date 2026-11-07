@@ -25,7 +25,14 @@ http.interceptors.request.use((config) => {
 })
 
 http.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    const url = String(res.config.url || '')
+    if ((res.config.method === 'post' && url === '/generations') ||
+      (/\/generations\/[^/]+\/status$/.test(url) && ['completed', 'failed'].includes(res.data?.data?.status))) {
+      window.dispatchEvent(new Event('momo-points-changed'))
+    }
+    return res
+  },
   (err) => {
     if (err.response?.status === 401) {
       // Token expired or invalid

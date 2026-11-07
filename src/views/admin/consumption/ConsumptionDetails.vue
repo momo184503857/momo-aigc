@@ -38,7 +38,7 @@ onUnmounted(() => { version++ })
     <SheetContent class="w-full sm:max-w-3xl">
       <SheetHeader>
         <SheetTitle>{{ title }}</SheetTitle>
-        <SheetDescription>{{ user.username }} · {{ filter.start_date }} 至 {{ filter.end_date }}（北京时间）· 只读归档，不能发放积分</SheetDescription>
+        <SheetDescription>{{ user.username }} · {{ filter.start_date }} 至 {{ filter.end_date }}（北京时间）· 积分流水</SheetDescription>
       </SheetHeader>
       <div class="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4" :aria-busy="loading">
         <template v-if="loading"><Skeleton class="h-16 w-full" /><Skeleton class="h-64 w-full" /><p class="sr-only" role="status">正在加载消耗明细</p></template>
@@ -52,9 +52,9 @@ onUnmounted(() => { version++ })
             </TabsList>
             <TabsContent value="daily" class="space-y-3">
               <p class="text-muted-foreground text-sm">按北京时间逐日统计，包含没有消耗的日期。</p>
-              <Table aria-label="用户每日历史消耗">
+              <Table aria-label="用户每日消耗">
                 <TableHeader>
-                  <TableRow><TableHead>日期（北京时间）</TableHead><TableHead class="text-right">历史消耗</TableHead></TableRow>
+                  <TableRow><TableHead>日期（北京时间）</TableHead><TableHead class="text-right">消耗</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
                   <TableRow v-for="day in data.daily" :key="day.date">
@@ -66,7 +66,7 @@ onUnmounted(() => { version++ })
             </TabsContent>
             <TabsContent value="tasks" class="space-y-3">
           <Table aria-label="用户消耗任务明细">
-            <TableHeader><TableRow><TableHead>时间</TableHead><TableHead>任务号</TableHead><TableHead>模型</TableHead><TableHead>状态</TableHead><TableHead class="text-right">历史净消耗</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>时间</TableHead><TableHead>任务号</TableHead><TableHead>模型</TableHead><TableHead>状态</TableHead><TableHead class="text-right">净消耗</TableHead></TableRow></TableHeader>
             <TableBody>
               <TableRow v-for="record in data.records" :key="record.id">
                 <TableCell class="whitespace-nowrap">{{ toBJMinute(record.created_at) }}</TableCell><TableCell>{{ record.task_no || `#${record.id}` }}</TableCell><TableCell>{{ catalog.displayNameFor(record.model) || record.model }}</TableCell><TableCell><DsStatus :status="taskStatus(record.status)" /></TableCell><TableCell class="text-right tabular-nums">{{ formatCredits(record.net_consumed) }}</TableCell>
@@ -77,7 +77,7 @@ onUnmounted(() => { version++ })
           <UiPagination :current-page="page" :page-size="20" :total="data.total" :show-size-selector="false" :disabled="loading" @current-change="load" />
             </TabsContent>
           </Tabs>
-          <p class="text-muted-foreground text-xs">失败退款后历史净消耗为 0。这些数字不能再用来发放或扣减积分。</p>
+          <p class="text-muted-foreground text-xs">失败退款后净消耗为 0。</p>
         </template>
       </div>
     </SheetContent>

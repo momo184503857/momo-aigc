@@ -1,3 +1,4 @@
+import { pointsBilling } from '@/services/billingMode'
 import http from '@/services/http'
 import { generationApi } from '@/services/generationApi'
 import {
@@ -162,6 +163,7 @@ export async function orchestrateSubmit(
   inputImageUrls: string[],
   supplementaryImages: Array<{ name: string; url: string }>,
 ): Promise<SubmitTaskResult> {
+  if (pointsBilling) return orchestrateServerSubmit(params, inputImageUrls, supplementaryImages)
   const route = await loadRoute(params.logicalModelId, params.channelKeyRef || readSelectedChannelKey(), 'client')
   const res = await generationApi.submit({
     logicalModelId: params.logicalModelId,
@@ -227,7 +229,7 @@ export async function orchestrateServerSubmit(
   inputImageUrls: string[],
   supplementaryImages: Array<{ name: string; url: string }>,
 ): Promise<SubmitTaskResult> {
-  const route = await loadRoute(params.logicalModelId, params.channelKeyRef || readSelectedChannelKey(), 'server')
+  const route = pointsBilling ? null : await loadRoute(params.logicalModelId, params.channelKeyRef || readSelectedChannelKey(), 'server')
   const res = await generationApi.submit({
     logicalModelId: params.logicalModelId,
     prompt: params.prompt.trim(),
@@ -244,7 +246,7 @@ export async function orchestrateServerSubmit(
     suiteId: params.suiteId,
     pointIndex: params.pointIndex,
     clientBusinessId: params.clientBusinessId,
-    channelRef: route.channelRef,
+    channelRef: route?.channelRef,
   })
   const tasks = res.data.data.tasks
   if (res.data.data.callMode === 'client_direct') {
@@ -258,6 +260,7 @@ export async function orchestrateServerSubmit(
 }
 
 export function advanceClientTask(snapshot: ClientTaskSnapshot): Promise<void> {
+  if (pointsBilling) return Promise.resolve()
   const taskId = Number(snapshot.taskId)
   if (!snapshot.clientDirect || !taskId) return Promise.resolve()
   if (snapshot.status === 'completed' || snapshot.status === 'failed') return Promise.resolve()

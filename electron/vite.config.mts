@@ -30,7 +30,7 @@ const desktopModules: Plugin = {
     const changes = [
       ["import GenerationCallModeSettings from '@/components/GenerationCallModeSettings.vue'", "import ImageStorageSettings from '/electron/renderer/ImageStorageSettings.vue'\nimport DownloadSettings from '/electron/renderer/DownloadSettings.vue'\nimport { FolderOpen, FolderDown } from '@lucide/vue'"],
       ["{ id: 'client', title: '桌面版', icon: Monitor },", "{ id: 'storage', title: '存储管理', icon: FolderOpen },\n  { id: 'downloads', title: '下载文件夹', icon: FolderDown },\n  { id: 'client', title: '桌面版', icon: Monitor },"],
-      ['        <GenerationCallModeSettings />', ''],
+      ['        <GenerationCallModeSettings v-if="!pointsBilling" />', ''],
       ['      <TabsContent value="client"', '      <TabsContent value="storage" class="min-w-0"><ImageStorageSettings /></TabsContent>\n      <TabsContent value="downloads" class="min-w-0"><DownloadSettings /></TabsContent>\n\n      <TabsContent value="client"'],
     ]
     for (const [before, after] of changes) {
@@ -64,6 +64,7 @@ const desktopModules: Plugin = {
   },
 }
 export default mergeConfig(base, {
+  define: { __MOMO_DESKTOP__: true },
   plugins: [desktopModules],
   // The Electron document uses its native file server (47274); HMR connects straight to Vite.
   server: { hmr: { host: '127.0.0.1', clientPort: 5274 } },

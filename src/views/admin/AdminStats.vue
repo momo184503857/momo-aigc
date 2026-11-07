@@ -75,11 +75,11 @@ interface Column {
 const columns: Column[] = [
   { key: 'username', label: '用户名', sortable: true },
   { label: '状态', cls: 'w-[80px]' },
-  { key: 'points', label: '历史余额', cls: 'w-[170px]', sortable: true },
+  { key: 'points', label: '积分余额', cls: 'w-[170px]', sortable: true },
   { key: 'submitted_count', label: '提交', cls: 'w-[80px]', sortable: true },
   { key: 'completed_count', label: '成功', cls: 'w-[80px]', sortable: true },
   { key: 'failed_count', label: '失败', cls: 'w-[80px]', sortable: true },
-  { key: 'total_cost', label: '历史消耗', cls: 'w-[170px]', sortable: true },
+  { key: 'total_cost', label: '消耗', cls: 'w-[170px]', sortable: true },
   { key: 'last_submitted_at', label: '最近提交', cls: 'w-[140px]', sortable: true },
   { key: 'last_completed_at', label: '最近完成', cls: 'w-[140px]', sortable: true },
 ]
@@ -166,7 +166,6 @@ onMounted(() => loadAll())
     <template #header><h2>生成统计</h2></template>
 
     <div>
-      <p role="status" class="mb-4 border border-dashed px-3 py-2 text-sm">积分已停用。本页数字是历史只读归档，不能充值或发放。</p>
       <!-- Summary Cards -->
       <div class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <div class="bg-card rounded-lg border px-5 py-4">
@@ -182,7 +181,7 @@ onMounted(() => loadAll())
           <div class="text-destructive text-2xl leading-tight font-bold">{{ summary.total_failed }}</div>
         </div>
         <div class="bg-card rounded-lg border px-5 py-4">
-          <div class="text-muted-foreground mb-1.5 text-sm">历史积分消耗</div>
+          <div class="text-muted-foreground mb-1.5 text-sm">积分消耗</div>
           <div class="text-2xl leading-tight font-bold">{{ summary.total_points_consumed }}</div>
         </div>
         <div class="bg-card rounded-lg border px-5 py-4">
@@ -190,7 +189,7 @@ onMounted(() => loadAll())
           <div class="text-2xl leading-tight font-bold">{{ summary.active_users }}</div>
         </div>
         <div class="bg-card rounded-lg border px-5 py-4">
-          <div class="text-muted-foreground mb-1.5 text-sm">历史余额合计</div>
+          <div class="text-muted-foreground mb-1.5 text-sm">积分余额合计</div>
           <div class="text-2xl leading-tight font-bold">{{ summary.total_balance }}</div>
         </div>
       </div>

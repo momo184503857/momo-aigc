@@ -132,7 +132,7 @@ try {
   const cleared = await api(base, 'PATCH', `/api/admin/ai-config/models/${backupId}`, token, { cost_pricing: null })
   assert.equal(cleared.status, 200)
 
-  const catalog = await api(base, 'GET', '/api/models/catalog?kind=image', token)
+  const catalog = await api(base, 'GET', '/api/models/catalog?kind=image&billing=points', token)
   assert.equal(catalog.status, 200)
   assert.ok(Array.isArray(catalog.data.data.models))
   assert.equal(catalog.data.data.platform, undefined)
@@ -180,7 +180,7 @@ try {
   assert.equal((await api(base, 'DELETE', `/api/admin/ai-config/logical-models/${logical.id}`, token)).status, 200)
   assert.ok(db.prepare(`SELECT deleted_at FROM ai_logical_models WHERE id = ?`).get(logical.id).deleted_at)
   assert.equal(db.prepare(`SELECT COUNT(*) AS count FROM ai_models WHERE logical_model_id = ?`).get(logical.id).count, linkedModelCount)
-  assert.equal((await api(base, 'GET', '/api/models/catalog?kind=image', token)).data.data.models.some((row) => row.id === logical.id), false)
+  assert.equal((await api(base, 'GET', '/api/models/catalog?kind=image&billing=points', token)).data.data.models.some((row) => row.id === logical.id), false)
   db.prepare(`UPDATE generation_tasks SET logical_model_id = ?, status = 'submitted' WHERE id = ?`).run(unusedLogical.id, failedTaskId)
   assert.equal((await api(base, 'DELETE', `/api/admin/ai-config/logical-models/${unusedLogical.id}`, token)).status, 200)
   assert.equal(db.prepare(`SELECT status FROM generation_tasks WHERE id = ?`).get(failedTaskId).status, 'submitted')
