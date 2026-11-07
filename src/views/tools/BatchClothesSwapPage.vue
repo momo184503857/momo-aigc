@@ -219,10 +219,6 @@ async function resolveSlotUrl(img: SlotImage): Promise<string> {
   return img.dataUrl
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
 // ─── Generate ───
 
 async function handleGenerate() {
@@ -276,11 +272,6 @@ async function handleGenerate() {
         submitDone.value = submitted
         // Trigger global task list refresh
         window.dispatchEvent(new CustomEvent('canvas:task-created'))
-
-        // Delay between tasks
-        if (i < modelImages.value.length - 1) {
-          await sleep(3000)
-        }
       } catch (e: any) {
         submitFailedAt.value = i
         if (e?.response?.status === 402) {
