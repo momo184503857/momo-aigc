@@ -19,6 +19,7 @@ import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import { HOME_DEMOS, type HomeDemo } from '@/configs/homeDemos'
 import { toolboxTools, imageCorrectionTool } from '@/configs/toolbox'
 import { TOOLBOX_DEMOS } from '@/configs/toolboxDemos'
+import { toolboxApi } from '@/services/toolboxApi'
 import { taskApi } from '@/services/taskApi'
 
 defineOptions({ name: 'Home' })
@@ -27,6 +28,14 @@ interface Scene { title: string; description: string; icon: Component; to: strin
 
 const router = useRouter()
 const route = useRoute()
+const toolImages = ref<Record<string, string>>({})
+async function loadToolImages() {
+  try { toolImages.value = await toolboxApi.images() } catch { /* 保留内置介绍图 */ }
+}
+function sceneDemo(scene: Scene): HomeDemo | undefined {
+  const id = scene.to.startsWith('/toolbox/') ? scene.to.split('/').pop()! : ''
+  return toolImages.value[id] ? { imageUrl: toolImages.value[id] } : scene.demo
+}
 
 /** 快速生图里的功能：文案统一取自 FEATURE_CONFIGS，避免两处说法不一致 */
 function feature(id: string, icon: Component): Scene {
@@ -101,7 +110,7 @@ async function loadRecent() {
   }
 }
 const recentShown = computed(() => recent.value.slice(0, 8))
-onActivated(loadRecent)
+onActivated(() => { void loadRecent(); void loadToolImages() })
 </script>
 
 <template>
@@ -121,7 +130,7 @@ onActivated(loadRecent)
             <h2 class="ds-home-group-title">{{ group.name }}</h2>
             <ul class="ds-tool-grid">
               <li v-for="scene in group.scenes" :key="scene.to" class="min-w-0">
-                <DsToolCard v-bind="scene.demo" :title="scene.title" :description="scene.description" :icon="scene.icon" @enter="router.push(scene.to)" />
+                <DsToolCard v-bind="sceneDemo(scene)" :title="scene.title" :description="scene.description" :icon="scene.icon" @enter="router.push(scene.to)" />
               </li>
             </ul>
           </section>

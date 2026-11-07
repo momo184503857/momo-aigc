@@ -68,7 +68,7 @@ onMounted(() => loadTemplates())
 </script>
 
 <template>
-  <PageLayout
+  <PageLayout show-heading
     title="模板管理（全部用户）"
     subtitle="全站用户上传的模板图，点击缩略图全屏查看；按用户 ID 可筛出单个用户的模板。"
   >

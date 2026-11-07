@@ -18,7 +18,7 @@ const stats = computed(() => [
   { label: '净消耗', value: formatCredits(overview.value?.summary.net_consumed ?? 0), hint: '包含进行中已预扣的费用' },
   { label: '产生消耗的账号', value: `${overview.value?.summary.consuming_users ?? 0} 人`, hint: '包含普通用户和管理员' },
   { label: '提交任务数', value: `${overview.value?.summary.submitted_count ?? 0} 次`, hint: '统计区间内提交的全部任务' },
-  { label: '历史进行中记录', value: formatCredits(overview.value?.summary.in_progress_credits ?? 0), hint: '已包含在净消耗中' },
+  { label: '进行中预扣', value: formatCredits(overview.value?.summary.in_progress_credits ?? 0), hint: '已包含在净消耗中' },
 ])
 const chart = computed(() => ({
   animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -30,7 +30,7 @@ const chart = computed(() => ({
 }))
 </script>
 <template>
-  <DsScrollPage title="消耗">
+  <DsScrollPage show-heading title="用户消耗">
     <template #filters>
       <form class="flex min-w-0 flex-1 flex-wrap items-end gap-3" @submit.prevent="submit">
         <div class="space-y-1"><Label for="consumption-start">开始日期</Label><DsDatePicker id="consumption-start" v-model="startDate" label="开始日期（北京时间）" :max="endDate" /></div>
@@ -45,7 +45,7 @@ const chart = computed(() => ({
       </form>
     </template>
     <div class="space-y-4">
-      <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm"><span>已查询：{{ applied.start_date }} 至 {{ applied.end_date }}（北京时间）</span><Badge variant="outline">只读归档</Badge><span v-if="applied.search">用户包含：{{ applied.search }}</span></div>
+      <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm"><span>已查询：{{ applied.start_date }} 至 {{ applied.end_date }}（北京时间）</span><span v-if="applied.search">用户包含：{{ applied.search }}</span></div>
       <div v-if="overviewError" role="alert" class="flex flex-wrap items-center gap-3"><span>{{ overviewError }}</span><Button variant="outline" @click="loadOverview">重试总览</Button></div>
       <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" :aria-busy="overviewLoading">
         <Card v-for="stat in stats" :key="stat.label"><CardHeader><CardDescription>{{ stat.label }}</CardDescription></CardHeader><CardContent class="space-y-2"><Skeleton v-if="overviewLoading" class="h-8 w-full" /><p v-else class="text-2xl font-semibold tabular-nums">{{ stat.value }}</p><p class="text-muted-foreground text-xs">{{ stat.hint }}</p></CardContent></Card>

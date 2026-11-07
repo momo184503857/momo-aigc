@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { initEditableGenerationPrompts } from './editableGenerationPrompts.js'
 import { initImageRetentionSchema } from '../utils/imageRetentionSchema.js'
 import { initByokSchema } from './byokSchema.js'
 import { initCallModeSchema } from './callModeSchema.js'
@@ -1101,5 +1102,6 @@ export function initSchema(): void {
   initCallModeSchema(db)
   initChannelPrices(db)
   seedVerifiedToapisCreditPrices(db)
+  initEditableGenerationPrompts(db)
   console.log('[DB] Schema initialized')
 }

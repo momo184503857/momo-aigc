@@ -5,11 +5,12 @@ import { useGenerationModelOptions } from '@/composables/useGenerationModelOptio
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
 const generationModels = useGenerationModelOptions()
 const { channels: generationChannels, channelKey, missingKeyReason } = useGenerationChannel()
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onActivated } from 'vue'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
-import { getFeaturePrompt } from '@/configs/generationPrompts'
+import { featurePromptApi } from '@/services/featurePromptApi'
+import { getFeaturePrompt, type FeaturePromptConfig } from '@/configs/generationPrompts'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import type { FeatureConfig } from '@/configs/featureConfig'
 import { useUiFeedback } from '@/composables/useUiFeedback'
@@ -100,8 +101,20 @@ async function fetchStarredTemplates() {
   }
 }
 
-// 固定生产提示词随功能切换同步更新，不依赖服务端配置请求。
-const featurePrompt = computed(() => getFeaturePrompt(props.featureId))
+const featurePrompt = ref<FeaturePromptConfig | null>(getFeaturePrompt(props.featureId))
+let promptRequest = 0
+async function fetchFeaturePrompt() {
+  const id = props.featureId
+  const request = ++promptRequest
+  featurePrompt.value = getFeaturePrompt(id)
+  if (!pointsBilling) return
+  try {
+    const res = await featurePromptApi.get(id)
+    if (request === promptRequest) featurePrompt.value = res.data.data
+  } catch { /* 请求失败时保留内置提示词。 */ }
+}
+watch(() => props.featureId, fetchFeaturePrompt, { immediate: true })
+onActivated(fetchFeaturePrompt)
 
 // Model computed（必须在依赖它的下方 computed 之前声明，否则 setup 阶段
 // 立即求值 getter 时会命中 TDZ 报错导致整页白屏）

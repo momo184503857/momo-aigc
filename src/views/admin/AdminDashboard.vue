@@ -575,7 +575,7 @@ const kpiTiles = computed<KpiTile[]>(() => [
   },
   {
     key: 'cost', label: '积分', value: kpiCredits.value,
-    sub: '不能再发放',
+    sub: '含进行中预扣，失败自动退款',
   },
 ])
 
@@ -606,7 +606,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <PageLayout
+  <PageLayout show-heading
     title="生图日志"
     subtitle="查看任务和积分流水；充值与扣减在用户管理操作。"
     content-padding="0"

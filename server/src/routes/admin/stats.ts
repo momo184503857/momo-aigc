@@ -132,8 +132,8 @@ adminStatsRouter.get('/summary', (req: AuthRequest, res) => {
   const summary = db.prepare(`
     SELECT
       COUNT(*) AS total_tasks,
-      SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS total_completed,
-      SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS total_failed,
+      COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS total_completed,
+      COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) AS total_failed,
       COALESCE(SUM(points_cost), 0) AS total_points_consumed,
       COUNT(DISTINCT user_id) AS active_users
     FROM generation_tasks

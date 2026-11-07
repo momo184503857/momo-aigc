@@ -20,7 +20,7 @@ import { adminTasksRouter } from './routes/admin/tasks.js'
 import { adminActivityRouter } from './routes/admin/activity.js'
 import { adminTemplatesRouter } from './routes/admin/templates.js'
 import { adminStatsRouter } from './routes/admin/stats.js'
-import { featurePromptsRouter } from './routes/featurePrompts.js'
+import { featurePromptsRouter, adminFeaturePromptsRouter } from './routes/featurePrompts.js'
 import { proxyRouter } from './routes/proxy.js'
 import { toapisProxyRouter } from './routes/toapis-proxy.js'
 import { pointsRouter } from './routes/points.js'
@@ -29,6 +29,7 @@ import { canvasAiRouter } from './routes/canvas-ai.js'
 import { designRouter } from './routes/design.js'
 import { designAgentRouter } from './routes/design-agent.js'
 import { designOpsRouter } from './routes/design-ops.js'
+import { adminPhotographyRouter } from './routes/admin/photography.js'
 import { photographyRouter } from './routes/photography.js'
 import { buyerShowRouter, adminBuyerShowRouter } from './routes/buyerShow.js'
 import { buyerShowBatchRouter } from './routes/buyerShowBatch.js'
@@ -94,6 +95,7 @@ app.use('/api/admin/stats', adminStatsRouter)
 app.use('/api/toolbox', toolboxRouter)
 app.use('/api/admin/toolbox', adminToolboxRouter)
 app.use('/api/feature-prompts', featurePromptsRouter)
+app.use('/api/admin/feature-prompts', adminFeaturePromptsRouter)
 app.use('/api/proxy', proxyRouter)
 app.use('/api/toapis', toapisProxyRouter)
 app.use('/api/points', pointsRouter)
@@ -103,6 +105,7 @@ app.use('/api/design/agent', designAgentRouter)
 app.use('/api/design/ops', designOpsRouter)
 app.use('/api/design', designRouter)
 app.use('/api/photography', photographyRouter)
+app.use('/api/admin/photography', adminPhotographyRouter)
 app.use('/api/buyer-show', buyerShowRouter)
 app.use('/api/admin/buyer-show', adminBuyerShowRouter)
 app.use('/api/buyer-show-batch', buyerShowBatchRouter)
