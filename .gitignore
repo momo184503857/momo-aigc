@@ -28,3 +28,14 @@ AGENTS.md
 electron/node_modules/
 electron/dist/
 electron/release/
+
+# 旧桌面端/订阅实现的本地产物与私有配置，不入库
+.desktop-dev/
+.desktop-private/
+desktop-dist/
+desktop-release/
+desktop-web-dist/
+release-staging/
+subscription-dist/
+desktop/public-config*.json
+subscription/admin/
