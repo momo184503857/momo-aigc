@@ -3,13 +3,9 @@ defineOptions({ name: 'AdminUsers' })
 import { formatCredits } from '@/types/adapter'
 import { computed, onMounted, ref } from 'vue'
 import {
-  Ban,
-  CircleCheck,
-  Ellipsis,
   Eye,
   EyeOff,
   LoaderCircle,
-  Pencil,
   RefreshCw,
   Search,
   UserRoundPlus,
@@ -19,6 +15,7 @@ const { success, warning, error, confirmDanger } = useUiFeedback()
 import { adminApi } from '@/services/adminApi'
 import { toBJMinute } from '@/utils/datetime'
 import { BasicPage } from '@/components/global-layout'
+import FieldHint from '@/components/FieldHint.vue'
 import { DataTableColumnHeader, DataTableLoading, DataTablePagination, DataTableToolbar } from '@/components/data-table'
 import { Button } from '@/components/design-system/primitives/button'
 import { Input } from '@/components/design-system/primitives/input'
@@ -40,14 +37,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/design-system/primitives/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/design-system/primitives/dropdown-menu'
 import { RadioGroup, RadioGroupItem } from '@/components/design-system/primitives/radio-group'
 import {
   Table,
@@ -247,15 +236,40 @@ const statusChip: Record<string, string> = {
 }
 
 const pointsUser = ref<UserItem | null>(null)
-const pointsAmount = ref<number>(0)
+const pointsDirection = ref<'increase' | 'decrease'>('increase')
+const pointsAmount = ref<number | string>('')
+const pointsAmountInput = ref<InstanceType<typeof Input> | null>(null)
 const pointsNote = ref('')
 const pointsBusy = ref(false)
-function openPoints(row: UserItem) { pointsUser.value = row; pointsAmount.value = 0; pointsNote.value = '' }
+const pointsQuantity = computed(() => Number(pointsAmount.value))
+const pointsQuantityCents = computed(() => Math.round(pointsQuantity.value * 100))
+const pointsNextCents = computed(() => Math.round((pointsUser.value?.points || 0) * 100)
+  + (pointsDirection.value === 'increase' ? 1 : -1) * pointsQuantityCents.value)
+const pointsAmountError = computed(() => {
+  if (pointsAmount.value === '') return ''
+  if (!Number.isFinite(pointsQuantity.value) || pointsQuantity.value <= 0) return '请输入大于 0 的积分数量'
+  if (!Number.isSafeInteger(pointsQuantityCents.value) || !Number.isSafeInteger(pointsNextCents.value)) return '积分数量超出有效范围'
+  if (Math.abs(pointsQuantity.value * 100 - pointsQuantityCents.value) >= 0.000001) return '积分数量最多保留两位小数'
+  if (pointsNextCents.value < 0) return '减少数量不能超过当前余额'
+  return ''
+})
+const pointsNextBalance = computed(() => pointsAmount.value === '' || pointsAmountError.value
+  ? null : pointsNextCents.value / 100)
+const canAdjustPoints = computed(() => !!pointsUser.value && !pointsBusy.value
+  && pointsAmount.value !== '' && !pointsAmountError.value)
+
+function openPoints(row: UserItem) {
+  pointsUser.value = row
+  pointsDirection.value = 'increase'
+  pointsAmount.value = ''
+  pointsNote.value = ''
+}
 async function adjustPoints() {
-  if (!pointsUser.value) return
+  if (!pointsUser.value || !canAdjustPoints.value) return
+  const amount = (pointsDirection.value === 'increase' ? 1 : -1) * pointsQuantityCents.value / 100
   pointsBusy.value = true
   try {
-    await adminApi.adjustPoints(pointsUser.value.id, pointsAmount.value, pointsNote.value)
+    await adminApi.adjustPoints(pointsUser.value.id, amount, pointsNote.value)
     success('积分已更新'); pointsUser.value = null; await loadUsers()
   } catch (e) { error(e, '积分调整失败') } finally { pointsBusy.value = false }
 }
@@ -266,8 +280,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <BasicPage title="用户管理" description="管理账户与积分。1 积分＝1 元，正数充值，负数扣减。" sticky>
+  <BasicPage title="用户管理" sticky>
     <template #actions>
+      <FieldHint label="用户管理">管理账户，增加或减少用户积分。1 积分＝1 元。</FieldHint>
       <Button  variant="outline" :disabled="loading" @click="loadUsers">
         <RefreshCw :class="loading ? 'animate-spin' : ''" />
         刷新
@@ -309,6 +324,7 @@ onMounted(() => {
               <TableHead class="min-w-[170px]">用户</TableHead>
               <TableHead class="min-w-[180px]">邮箱</TableHead>
               <TableHead class="w-[92px]">状态</TableHead>
+              <TableHead class="whitespace-nowrap">积分余额</TableHead>
               <TableHead class="min-w-[150px]">备注</TableHead>
               <TableHead class="w-[120px]" title="提交 / 成功 / 失败">产出</TableHead>
               <TableHead class="w-[150px]">
@@ -321,7 +337,7 @@ onMounted(() => {
                   @sort="applySort('last_login_at', $event)"
                 />
               </TableHead>
-              <TableHead>积分余额</TableHead><TableHead class="w-12" />
+              <TableHead class="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
 
@@ -334,9 +350,6 @@ onMounted(() => {
                     <Badge v-if="row.role === 'admin'" variant="outline" class="shrink-0">管理员</Badge>
                     <span class="text-muted-foreground shrink-0 text-xs tabular-nums">#{{ row.id }}</span>
                   </div>
-                  <div v-if="row.nickname" class="text-muted-foreground truncate text-xs">
-                    {{ row.username }}
-                  </div>
                 </TableCell>
                 <TableCell class="max-w-[220px]">
                   <span v-if="row.email" class="text-muted-foreground truncate">{{ row.email }}</span>
@@ -346,6 +359,9 @@ onMounted(() => {
                   <Badge variant="outline" :class="statusChip[row.status] || ''">
                     {{ row.status === 'active' ? '正常' : '已禁用' }}
                   </Badge>
+                </TableCell>
+                <TableCell class="tabular-nums">
+                  <span class="whitespace-nowrap">{{ formatCredits(row.points) }}</span>
                 </TableCell>
                 <TableCell class="max-w-[200px]">
                   <span v-if="row.admin_note" class="block truncate text-sm" :title="row.admin_note">{{ row.admin_note }}</span>
@@ -359,39 +375,19 @@ onMounted(() => {
                   <span :class="row.failed_count > 0 ? 'text-destructive' : 'text-muted-foreground/60'">{{ row.failed_count }}</span>
                 </TableCell>
                 <TableCell class="tabular-nums">{{ toBJMinute(row.last_login_at) }}</TableCell>
-                <TableCell>{{ formatCredits(row.points) }}</TableCell>
                 <TableCell class="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
-                      <Button variant="ghost" class="flex w-8">
-                        <Ellipsis class="size-4" />
-                        <span class="sr-only">打开操作菜单</span>
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" class="w-[160px]">
-                      <DropdownMenuLabel class="font-normal">
-                        {{ row.nickname || row.username }}
-                      </DropdownMenuLabel>
-                      <DropdownMenuItem @click="openPoints(row)">充值／扣减积分</DropdownMenuItem>
-                      <DropdownMenuItem @click="openEdit(row)">
-                        <Pencil class="text-muted-foreground/70 mr-2 size-4" />
-                        编辑资料
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        v-if="row.status === 'active'"
-                        class="text-destructive focus:text-destructive"
-                        @click="handleToggleStatus(row)"
-                      >
-                        <Ban class="mr-2 size-4" />
-                        禁用账号
-                      </DropdownMenuItem>
-                      <DropdownMenuItem v-else @click="handleToggleStatus(row)">
-                        <CircleCheck class="text-muted-foreground/70 mr-2 size-4" />
-                        启用账号
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <div class="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:justify-end">
+                    <Button variant="ghost" size="sm" @click="openPoints(row)">充值／扣减积分</Button>
+                    <Button variant="ghost" size="sm" @click="openEdit(row)">编辑资料</Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      :class="row.status === 'active' ? 'text-destructive hover:text-destructive' : ''"
+                      @click="handleToggleStatus(row)"
+                    >
+                      {{ row.status === 'active' ? '禁用账号' : '启用账号' }}
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             </template>
@@ -428,8 +424,69 @@ onMounted(() => {
       />
     </div>
 
+    <Dialog :open="!!pointsUser" @update:open="v => { if (!v && !pointsBusy) pointsUser = null }">
+      <DialogContent :show-close-button="!pointsBusy" @open-auto-focus.prevent="pointsAmountInput?.focus()">
+        <DialogHeader>
+          <div class="flex items-center gap-1 pr-6">
+            <DialogTitle class="min-w-0 break-words">积分调整 · {{ pointsUser?.nickname || pointsUser?.username }}</DialogTitle>
+            <FieldHint label="积分调整">选择增加或减少，再填写本次变动数量。1 积分＝1 元。</FieldHint>
+          </div>
+          <DialogDescription class="sr-only">为当前用户增加或减少积分。</DialogDescription>
+        </DialogHeader>
+        <form id="adjust-points-form" class="space-y-4" @submit.prevent="adjustPoints">
+          <fieldset :disabled="pointsBusy" class="space-y-2">
+            <legend class="mb-2 text-sm font-medium">调整方式</legend>
+            <RadioGroup v-model="pointsDirection" orientation="horizontal" class="flex gap-6" :disabled="pointsBusy" aria-label="调整方式">
+              <div class="flex items-center gap-2">
+                <RadioGroupItem id="points-increase" value="increase" />
+                <Label for="points-increase">增加积分</Label>
+              </div>
+              <div class="flex items-center gap-2">
+                <RadioGroupItem id="points-decrease" value="decrease" />
+                <Label for="points-decrease">减少积分</Label>
+              </div>
+            </RadioGroup>
+          </fieldset>
+          <div class="grid gap-2">
+            <div class="flex items-center gap-1">
+              <Label for="adjust-points">{{ pointsDirection === 'increase' ? '增加多少积分' : '减少多少积分' }}</Label>
+              <FieldHint label="积分数量">填写大于 0 的数量，最多两位小数。减少数量不能超过当前余额。</FieldHint>
+            </div>
+            <Input
+              id="adjust-points"
+              ref="pointsAmountInput"
+              v-model.number="pointsAmount"
+              type="number"
+              inputmode="decimal"
+              min="0.01"
+              step="0.01"
+              placeholder="请输入积分数量"
+              :disabled="pointsBusy"
+              :aria-invalid="!!pointsAmountError"
+              :aria-describedby="pointsAmountError ? 'adjust-points-error' : undefined"
+            />
+            <p v-if="pointsAmountError" id="adjust-points-error" role="alert" class="text-destructive text-xs">{{ pointsAmountError }}</p>
+          </div>
+          <div class="space-y-2 border-y py-3 text-sm tabular-nums">
+            <p>当前余额：{{ formatCredits(pointsUser?.points || 0) }}</p>
+            <p aria-live="polite" aria-atomic="true">调整后余额：<span class="font-medium">{{ pointsNextBalance === null ? '—' : formatCredits(pointsNextBalance) }}</span></p>
+          </div>
+          <div class="grid gap-2">
+            <Label for="adjust-points-note">备注</Label>
+            <Textarea id="adjust-points-note" v-model="pointsNote" :rows="2" maxlength="500" :disabled="pointsBusy" />
+          </div>
+        </form>
+        <DialogFooter>
+          <Button variant="outline" :disabled="pointsBusy" @click="pointsUser = null">取消</Button>
+          <Button type="submit" form="adjust-points-form" :disabled="!canAdjustPoints">
+            <LoaderCircle v-if="pointsBusy" class="animate-spin" />
+            {{ pointsDirection === 'increase' ? '确认增加' : '确认减少' }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
     <!-- Create User Dialog -->
-    <Dialog :open="!!pointsUser" @update:open="v => { if (!v) pointsUser = null }"><DialogContent><DialogHeader><DialogTitle>积分充值／扣减 · {{ pointsUser?.username }}</DialogTitle><DialogDescription>1 积分＝1 元。正数充值，负数扣减；扣减后余额不能为负。</DialogDescription></DialogHeader><p>当前余额：{{ formatCredits(pointsUser?.points || 0) }}</p><Label for="adjust-points">调整积分</Label><Input id="adjust-points" v-model.number="pointsAmount" type="number" step="0.01" /><Label for="adjust-points-note">备注</Label><Textarea id="adjust-points-note" v-model="pointsNote" :rows="2" maxlength="500" /><DialogFooter><Button variant="outline" @click="pointsUser = null">取消</Button><Button :disabled="pointsBusy || !pointsAmount" @click="adjustPoints">确认调整</Button></DialogFooter></DialogContent></Dialog>
     <Dialog :open="createVisible" @update:open="(v: boolean) => (createVisible = v)">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
