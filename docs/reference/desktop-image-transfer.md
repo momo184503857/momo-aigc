@@ -50,6 +50,8 @@ NSIS 明确设置 `deleteAppDataOnUninstall: false`。默认目录及自选目�
 
 手动下载继续走 Chromium DownloadItem，`will-download` 只设置 `setSaveDialogOptions` 的默认文件路径，不调用 `setSavePath`，因此每次显示另存为窗口；图片、画布导出 Blob 与 ZIP 使用相同规则。图片原生右键菜单的“下载图片”使用原始 `srcURL`，同样走另存为窗口。取消不创建文件，目标文件存在时由原生窗口确认覆盖。
 
+批量下载例外：结果页和任务面板一次选中多张时，渲染层把图片字节交给主进程的 `saveDownloads`，由 `downloads.saveFiles` 直接写入当前下载文件夹，不逐张弹另存为窗口；同名同内容视为已下载，同名不同内容追加序号，单批最多 200 张、单张 50MB。网页版仍逐张触发浏览器下载。
+
 ## 模块边界
 
 - `electron/renderer/imageTransfer.ts`：存储后端接口 `ImageStorageBackend` 及唯一本地实现。上层只交付文件或请求归档结果。

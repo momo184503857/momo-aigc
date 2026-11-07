@@ -99,6 +99,36 @@ test('right-click image menu downloads the original source through the same nati
   menu[0].click(); assert.deepEqual(downloaded, [url])
   menu = null; webContents.emit('context-menu', {}, { mediaType: 'image', srcURL: 'file:///private.txt' }); assert.equal(menu, null)
 })
+test('batch downloads write every image into the configured folder without save dialogs', async t => {
+  const f = fixture(t), directory = path.join(f.root, 'batch')
+  f.downloads.setDirectory(directory)
+  const second = Buffer.concat([PNG, Buffer.from([0])])
+  const result = await f.downloads.saveFiles([
+    { filename: 'task-1', mime: 'image/png', bytes: PNG },
+    { filename: 'task-2.png', bytes: second },
+    { filename: '../task-2.png', bytes: second },
+  ])
+  assert.equal(result.saved, 3)
+  assert.equal(result.folder, directory)
+  assert.deepEqual(fs.readFileSync(path.join(directory, 'task-1.png')), PNG)
+  assert.deepEqual(fs.readFileSync(path.join(directory, 'task-2.png')), second)
+  // The traversal attempt resolves to the same name; identical bytes count as already saved.
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['task-1.png', 'task-2.png'])
+  // Repeating the batch is idempotent instead of littering numbered copies.
+  assert.equal((await f.downloads.saveFiles([{ filename: 'task-1', mime: 'image/png', bytes: PNG }])).saved, 1)
+  assert.equal(fs.readdirSync(directory).length, 2)
+})
+test('batch downloads reject invalid payloads and keep saving after a single failure', async t => {
+  const f = fixture(t)
+  await assert.rejects(() => f.downloads.saveFiles([]), /没有可下载的图片/)
+  await assert.rejects(() => f.downloads.saveFiles([{ filename: 'bad.png', bytes: 'not bytes' }]), /图片内容无效/)
+  const result = await f.downloads.saveFiles([
+    { filename: 'bad.png', bytes: new Uint8Array() },
+    { filename: 'good.png', mime: 'image/png', bytes: PNG },
+  ])
+  assert.equal(result.saved, 1)
+  assert.deepEqual(fs.readFileSync(path.join(f.defaultDirectory, 'good.png')), PNG)
+})
 test('filenames cannot escape the selected folder or use Windows device names', () => {
   assert.equal(safeFilename('../../CON.png'), '_CON.png')
   assert.equal(safeFilename('abc?def', 'image/jpeg'), 'abc_def.jpg')

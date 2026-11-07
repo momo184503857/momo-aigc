@@ -31,6 +31,22 @@ export function isOssImageUrl(url: string): boolean {
   }
 }
 
+export interface DownloadItem { url: string; filename: string }
+
+/** 批量保存。网页版逐张触发浏览器下载，桌面版覆写为一次写入下载文件夹。 */
+export async function downloadBatch(items: DownloadItem[]): Promise<number> {
+  let count = 0
+  for (const item of items) {
+    try {
+      await downloadUrl(item.url, item.filename)
+      count++
+      // Small delay between downloads to avoid browser throttling
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    } catch { /* skip */ }
+  }
+  return count
+}
+
 export async function downloadUrl(url: string, filename: string): Promise<void> {
   if (!isOssImageUrl(url)) {
     throw new Error('结果图片尚未转存完成，无法下载')

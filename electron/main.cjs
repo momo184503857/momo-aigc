@@ -59,6 +59,7 @@ ipcMain.handle('easyai:storage', async (event, operation, input) => {
   if (operation === 'getSettings') return storageLocation.snapshot()
   if (operation === 'getDownloadSettings') return downloads.snapshot()
   if (operation === 'retryDownloadCopies') return downloads.retry()
+  if (operation === 'saveDownloads') return downloads.saveFiles(input)
   if (operation === 'selectDownloadFolder') {
     if (downloadDialogOpen) throw new Error('请选择当前打开的文件夹窗口')
     downloadDialogOpen = true

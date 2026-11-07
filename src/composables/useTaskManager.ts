@@ -12,7 +12,7 @@ import { pointsApi } from '@/services/pointsApi'
 import { taskApi } from '@/services/taskApi'
 import { submitTask } from '@/services/imageGeneration'
 import { translateError } from '@/utils/errors'
-import { downloadUrl } from '@/utils/download'
+import { downloadUrl, downloadBatch } from '@/utils/download'
 import { ossApi } from '@/services/ossApi'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
 import type { TaskItem } from '@/components/TaskList.vue'
@@ -784,16 +784,17 @@ export function useTaskManager() {
     if (selected.length === 0) { warning('所选任务没有可下载的图片'); return }
 
     loading.value = true
-    let count = 0
-    for (const task of selected) {
-      try {
-        await downloadUrl(task.result_image_urls[0], task.task_no || task.toapis_task_id || `任务${task.id}`)
-        count++
-        await new Promise((r) => setTimeout(r, 300))
-      } catch { /* skip */ }
+    try {
+      const count = await downloadBatch(selected.map((task) => ({
+        url: task.result_image_urls[0],
+        filename: task.task_no || task.toapis_task_id || `任务${task.id}`,
+      })))
+      success(`已下载 ${count} 张图片`)
+    } catch (e) {
+      error(e, '下载失败')
+    } finally {
+      loading.value = false
     }
-    loading.value = false
-    success(`已下载 ${count} 张图片`)
   }
 
   async function handleBatchPackDownload() {

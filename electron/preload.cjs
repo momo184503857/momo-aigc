@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('easyaiDesktop', {
   selectDownloadFolder: () => ipcRenderer.invoke('easyai:storage', 'selectDownloadFolder'),
   openDownloadFolder: () => ipcRenderer.invoke('easyai:storage', 'openDownloadFolder'),
   retryDownloadCopies: () => ipcRenderer.invoke('easyai:storage', 'retryDownloadCopies'),
+  saveDownloads: files => ipcRenderer.invoke('easyai:storage', 'saveDownloads', files),
   migrateFolder: () => ipcRenderer.invoke('easyai:storage', 'migrateFolder'),
   restartMigration: () => ipcRenderer.invoke('easyai:storage', 'restartMigration'),
   startCloudMigration: input => ipcRenderer.invoke('easyai:storage', 'startCloudMigration', input),

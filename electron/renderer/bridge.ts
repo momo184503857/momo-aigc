@@ -23,6 +23,7 @@ export interface DesktopBridge {
   selectDownloadFolder(): Promise<DesktopDownloadSettings>
   openDownloadFolder(): Promise<void>
   retryDownloadCopies(): Promise<DesktopDownloadSettings>
+  saveDownloads(files: Array<{ filename: string; mime?: string; bytes: Uint8Array }>): Promise<{ saved: number; folder: string }>
   migrateFolder(): Promise<DesktopStorageSettings>
   restartMigration(): Promise<void>
   startCloudMigration(input: { owner: string; token: string; prompts: boolean; templates: boolean; generations: boolean }): Promise<CloudMigrationState>

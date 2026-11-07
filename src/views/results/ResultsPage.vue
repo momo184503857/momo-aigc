@@ -28,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/design-system/primitives/dropdown-menu'
 import { taskApi } from '@/services/taskApi'
-import { downloadUrl } from '@/utils/download'
+import { downloadUrl, downloadBatch } from '@/utils/download'
 import { getFeatureLabel } from '@/configs/featureConfig'
 import { cn } from '@/lib/utils'
 import { toBJDate } from '@/utils/datetime'
@@ -177,17 +177,17 @@ async function handleBatchDownload() {
   if (selected.length === 0) { warning('所选结果没有可下载的图片'); return }
 
   loading.value = true
-  let count = 0
-  for (const task of selected) {
-    try {
-      await downloadUrl(task.result_image_urls[0], task.task_no || task.toapis_task_id || `任务${task.id}`)
-      count++
-      // Small delay between downloads to avoid browser throttling
-      await new Promise((r) => setTimeout(r, 300))
-    } catch { /* skip */ }
+  try {
+    const count = await downloadBatch(selected.map((task) => ({
+      url: task.result_image_urls[0],
+      filename: task.task_no || task.toapis_task_id || `任务${task.id}`,
+    })))
+    success(`已下载 ${count} 张图片`)
+  } catch (e) {
+    error(e instanceof Error ? e.message : '下载失败')
+  } finally {
+    loading.value = false
   }
-  loading.value = false
-  success(`已下载 ${count} 张图片`)
 }
 
 // 与 handleBatchDownload 行为一致（业务层未差异化），仅收进「更多」菜单

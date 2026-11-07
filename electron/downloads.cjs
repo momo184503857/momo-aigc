@@ -6,6 +6,9 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { hashFile } = require('./storage-location.cjs')
 
+const MAX_BATCH_FILES = 200
+const MAX_BATCH_BYTES = 50 * 1024 * 1024
+
 function safeFilename(value, mime = '') {
   let filename = String(value || '').split(/[\\/]/).pop().replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 160) || '图片'
   if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(filename)) filename = '_' + filename
@@ -105,11 +108,44 @@ function createDownloads({ configDirectory, defaultDirectory, managedDirectory, 
     save()
     return retry()
   }
+  async function writeBuffer(folder, filename, buffer) {
+    const ext = path.extname(filename), stem = path.basename(filename, ext)
+    const hash = crypto.createHash('sha256').update(buffer).digest('hex')
+    for (let i = 0; i < 100_000; i++) {
+      const destination = path.join(folder, i ? `${stem} (${i})${ext}` : filename)
+      if (fs.existsSync(destination)) {
+        // Same bytes already exported: treat as saved so repeated batch downloads stay idempotent.
+        if (fs.lstatSync(destination).isFile() && hashFile(destination) === hash) return
+        continue
+      }
+      try { await fs.promises.writeFile(destination, buffer, { flag: 'wx', mode: 0o600 }); return }
+      catch (error) { if (error.code === 'EEXIST') continue; throw error }
+    }
+    throw new Error('下载文件夹中同名文件过多')
+  }
+  // Batch exports write straight into the configured folder: one prompt for N images would be noise.
+  async function saveFiles(files) {
+    if (!Array.isArray(files) || !files.length) throw new Error('没有可下载的图片')
+    if (files.length > MAX_BATCH_FILES) throw new Error(`一次最多下载 ${MAX_BATCH_FILES} 张图片`)
+    const folder = ensureDirectory()
+    let saved = 0, failure = null
+    for (const file of files) {
+      try {
+        const bytes = file && file.bytes
+        if (!ArrayBuffer.isView(bytes) || !bytes.byteLength) throw new Error('图片内容无效')
+        if (bytes.byteLength > MAX_BATCH_BYTES) throw new Error('图片大小须在 50MB 以内')
+        await writeBuffer(folder, safeFilename(file.filename, file.mime), Buffer.from(bytes))
+        saved += 1
+      } catch (error) { failure = failure || error }
+    }
+    if (!saved) throw failure
+    return { saved, folder }
+  }
   function saveDialogOptions(filename, mime) {
     return { title: '另存为', defaultPath: path.join(ensureDirectory(), safeFilename(filename, mime)),
       properties: ['createDirectory', 'showOverwriteConfirmation'] }
   }
-  return { snapshot, setDirectory, ensureDirectory, enqueue, retry, saveDialogOptions, isBusy: () => !!running }
+  return { snapshot, setDirectory, ensureDirectory, enqueue, retry, saveFiles, saveDialogOptions, isBusy: () => !!running }
 }
 
 function attachDownloadDialogs(session, downloads, reportError) {
