@@ -42,6 +42,9 @@ export interface GenerationSubmitResult {
   tasks: Array<{ id: number; taskNo: string; status: string }>
   inputImageUrls: string[]
   callMode?: 'client_direct' | 'server_relay'
+  billingMode?: 'points'
+  balance?: number
+  totalCost?: number
 }
 
 export interface GenerationStatus {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pointsBilling, generationCostNote } from '@/services/billingMode'
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
@@ -218,10 +219,6 @@ async function resolveSlotUrl(img: SlotImage): Promise<string> {
   return img.dataUrl
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
 // ─── Generate ───
 
 async function handleGenerate() {
@@ -231,7 +228,7 @@ async function handleGenerate() {
 
   try {
     await confirmDialog(
-      `模特图：${count} 张\n衣服图：1 张\n任务数量：${count} 个\n费用由你的上游账号承担`,
+      `模特图：${count} 张\n衣服图：1 张\n任务数量：${count} 个\n${generationCostNote(modelCatalog.priceFor(selectedModel.value, resolution.value), count)}`,
       '确认提交',
       { confirmText: '确认提交', cancelText: '取消' }
     )
@@ -275,11 +272,6 @@ async function handleGenerate() {
         submitDone.value = submitted
         // Trigger global task list refresh
         window.dispatchEvent(new CustomEvent('canvas:task-created'))
-
-        // Delay between tasks
-        if (i < modelImages.value.length - 1) {
-          await sleep(3000)
-        }
       } catch (e: any) {
         submitFailedAt.value = i
         if (e?.response?.status === 402) {
@@ -432,6 +424,7 @@ onMounted(() => {
         v-model:model-id="selectedModelId"
         :models="generationModels"
         :channels="generationChannels"
+        :show-channels="!pointsBilling"
         :missing-key-reason="missingKeyReason"
         v-model:channel-key="channelKey"
         :models-loading="!modelCatalog.loaded"

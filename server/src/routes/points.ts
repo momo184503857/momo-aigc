@@ -15,7 +15,7 @@ pointsRouter.get('/me', authMiddleware, (req: AuthRequest, res) => {
 
   const stats = db.prepare(`
     SELECT
-      COALESCE(SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END), 0) AS total_spent,
+      COALESCE(SUM(CASE WHEN reason = 'generation' AND amount < 0 THEN ABS(amount) ELSE 0 END), 0) AS total_spent,
       COALESCE(SUM(CASE WHEN reason = 'admin_recharge' THEN amount ELSE 0 END), 0) AS total_recharged
     FROM points_transactions WHERE user_id = ?
   `).get(req.user!.userId) as any

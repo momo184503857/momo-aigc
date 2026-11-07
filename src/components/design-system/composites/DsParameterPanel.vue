@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatCredits } from '@/types/adapter'
 import { computed } from 'vue'
 import DsActionBar from './DsActionBar.vue'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../primitives/select'
@@ -6,13 +7,14 @@ import { aspectUsage, resolutionLabel } from '@/configs/aspectPresets'
 const props = withDefaults(defineProps<{
   label: string; busyLabel?: string; disabled?: boolean; busy?: boolean; reason?: string
   reasonTone?: 'default' | 'error'; reasonDisplay?: 'inline' | 'tooltip'
-  modelId?: number; models?: { value: number; label: string; description?: string; prices?: Record<string, string> }[]; modelsLoading?: boolean
+  modelId?: number; models?: { value: number; label: string; description?: string; prices?: Record<string, string>; unitPrices?: Record<string, number> }[]; modelsLoading?: boolean
   channels?: { value: string; label: string }[]; channelKey?: string
   aspectRatio?: string; aspectRatios?: string[]; count?: number; countOptions?: number[]
-  taskCount?: number; resolution?: string; resolutions?: string[]
+  estimatedImageCount?: number; taskCount?: number; resolution?: string; resolutions?: string[]
+  showChannels?: boolean
   missingKeyReason?: string
 }>(), {
-  reasonDisplay: 'tooltip', models: () => [], aspectRatios: () => [], resolutions: () => [],
+  showChannels: true, reasonDisplay: 'tooltip', models: () => [], aspectRatios: () => [], resolutions: () => [],
   countOptions: () => [1, 2, 3, 4, 5], count: 1,
 })
 const emit = defineEmits<{
@@ -21,6 +23,10 @@ const emit = defineEmits<{
   'update:aspectRatio': [value: string]; 'update:count': [value: number]
   'update:resolution': [value: string]; 'resolution-change': [value: string]
 }>()
+const actionLabel = computed(() => {
+  const price = props.models.find(m => m.value === props.modelId)?.unitPrices?.[props.resolution || '']
+  return price === undefined ? props.label : `${props.label} · ${formatCredits(price * (props.estimatedImageCount ?? props.taskCount ?? props.count))}`
+})
 const missingChannel = computed(() => !!props.channels && props.channels.length === 0)
 const missingKeyText = computed(() => props.missingKeyReason || '请先在个人设置填写 ToAPIs Key')
 const channelLabel = computed(() => props.channels?.find((channel) => channel.value === props.channelKey)?.label || (props.channels?.length ? '选择渠道' : '未填写 Key'))
@@ -49,7 +55,7 @@ function selectResolution(value: string) {
   <div class="ds-parameter-host">
     <section class="ds-panel ds-parameters" aria-label="参数区">
       <div class="ds-parameter-grid">
-        <div v-if="channels" class="ds-parameter">
+        <div v-if="channels && showChannels" class="ds-parameter">
           <Select :model-value="channelKey || ''" :disabled="!channels.length" @update:model-value="emit('update:channelKey', String($event))">
             <SelectTrigger aria-label="渠道"><span class="ds-parameter-key">渠道</span><span class="ds-parameter-text">{{ channelLabel }}</span></SelectTrigger>
             <SelectContent position="popper" align="start">
@@ -95,7 +101,7 @@ function selectResolution(value: string) {
           </Select>
         </div>
       </div>
-      <DsActionBar full-width :label="label" :busy-label="busyLabel" :busy="busy" :disabled="disabled || missingChannel" :reason="reason || (missingChannel ? missingKeyText : undefined)" :reason-tone="reasonTone" :reason-display="reasonDisplay" @submit="emit('submit')" />
+      <DsActionBar full-width :label="actionLabel" :busy-label="busyLabel" :busy="busy" :disabled="disabled || missingChannel" :reason="reason || (missingChannel ? missingKeyText : undefined)" :reason-tone="reasonTone" :reason-display="reasonDisplay" @submit="emit('submit')" />
       <div v-if="$slots.after" class="ds-parameter-after"><slot name="after" /></div>
     </section>
   </div>

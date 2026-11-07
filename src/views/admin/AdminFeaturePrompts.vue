@@ -130,7 +130,7 @@ onMounted(() => load())
 </script>
 
 <template>
-  <PageLayout
+  <PageLayout show-heading
     title="功能提示词管理"
     subtitle="每个功能一条系统提示词，对所有生图模型生效；{user_prompt} 为用户补充输入的占位符。"
     :show-footer="!loading"

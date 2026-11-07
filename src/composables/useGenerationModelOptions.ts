@@ -1,3 +1,4 @@
+import { pointsBilling, formatGenerationPrice } from '@/services/billingMode'
 import { computed } from 'vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { toapisModelPriceDescription, toapisPriceLabels } from '@/services/userFacingChannels'
@@ -6,9 +7,11 @@ export function useGenerationModelOptions() {
   const catalog = useModelCatalogStore()
   return computed(() => catalog.flatImageModels.map(model => {
     const resolutions = model.capabilities?.resolutions ?? []
-    const prices = toapisPriceLabels(resolutions, model.pricing)
+    const prices = pointsBilling
+      ? Object.fromEntries(resolutions.filter(r => model.pricing?.[r] !== undefined).map(r => [r, formatGenerationPrice(model.pricing![r]!)]))
+      : toapisPriceLabels(resolutions, model.pricing)
     const priced = toapisModelPriceDescription(resolutions, prices)
     const description = priced || (resolutions.length ? resolutions.join(' · ') : '分辨率以后台目录为准')
-    return { value: model.id, label: model.displayName, description, prices }
+    return { value: model.id, label: model.displayName, description, prices, unitPrices: pointsBilling ? model.pricing ?? undefined : undefined }
   }))
 }

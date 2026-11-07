@@ -45,7 +45,7 @@ async function save(id: string) {
 }
 </script>
 <template>
-  <DsScrollPage title="工具介绍图" description="配置批量工具的介绍图，前台按 4:3 比例居中裁切。建议上传 4:3 图片；未配置时显示“无图片介绍”。">
+  <DsScrollPage show-heading title="工具介绍图" description="配置批量工具的介绍图，前台按 4:3 比例居中裁切。建议上传 4:3 图片；未配置时首页使用内置示例图。">
     <DsFileInput ref="fileInput" accept="image/jpeg,image/png,image/webp,image/gif" @change="upload" />
     <p v-if="loading" role="status">正在加载配置…</p>
     <div v-else-if="loadError" role="alert">配置加载失败。<Button variant="outline" @click="load">重新加载</Button></div>

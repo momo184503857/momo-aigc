@@ -1,11 +1,12 @@
 import path from 'node:path'
+import { initEditableGenerationPrompts } from './editableGenerationPrompts.js'
 import { initImageRetentionSchema } from '../utils/imageRetentionSchema.js'
 import { initByokSchema } from './byokSchema.js'
 import { initCallModeSchema } from './callModeSchema.js'
 import { initChannelPrices, seedVerifiedToapisCreditPrices } from './channelPrices.js'
 import { db } from './index.js'
 import { config } from '../config.js'
-import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedYilianChannel } from './seedApiProviders.js'
+import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBananaProModelId, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedYilianChannel } from './seedApiProviders.js'
 import { initAiProviderMigration } from './migrateAiProvider.js'
 import { seedCanonicalLogicalModelPricing, syncCanonicalLogicalModels } from './logicalModels.js'
 
@@ -1090,6 +1091,9 @@ export function initSchema(): void {
   // ToAPIs 指定逻辑模型切换到 VIP 上游模型名（原地迁移，保留历史关联）。
   migrateToapisVipModelIds()
 
+  // ToAPIs 下线 vip 版 banana pro 上游模型名，渠道回落到标准模型名。
+  migrateToapisBananaProModelId()
+
   // 中国大陆主入口统一使用 toapis.cn。
   migrateToapisBaseUrl()
 
@@ -1101,5 +1105,6 @@ export function initSchema(): void {
   initCallModeSchema(db)
   initChannelPrices(db)
   seedVerifiedToapisCreditPrices(db)
+  initEditableGenerationPrompts(db)
   console.log('[DB] Schema initialized')
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pointsBilling } from '@/services/billingMode'
 import DsThumbnail from '@/components/design-system/composites/DsThumbnail.vue'
 import { useGenerationModelOptions } from '@/composables/useGenerationModelOptions'
 import { useGenerationChannel } from '@/composables/useGenerationChannel'
@@ -8,12 +9,13 @@ const { channels: generationChannels, channelKey, missingKeyReason } = useGenera
  * PhotographyForm — AI摄影表单
  *
  * 点击元素格直接上传或从已上传图片中选；图片池 → 元素区拖拽保留为补充方式，一图可多用（复制语义）。
- * 元素与每模型提示词固定在代码中，前端直接读取生产环境快照。
+ * 网页读取后台维护的元素与提示词；Windows 保留内置配置。
  */
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onActivated } from 'vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import type { CatalogModel } from '@/stores/modelCatalog'
 import { useServerStatusStore } from '@/stores/serverStatus'
+import { photographyApi } from '@/services/photographyApi'
 import { PHOTOGRAPHY_ELEMENTS } from '@/configs/generationPrompts'
 import type { PhotographyElementConfig as ElementDef } from '@/configs/generationPrompts'
 import { useUiFeedback } from '@/composables/useUiFeedback'
@@ -43,8 +45,18 @@ const emit = defineEmits<{
   }): void
 }>()
 
-// ─── 固定摄影元素，与兼容旧客户端的只读接口共用同一份生产配置 ───
-const photoElements = PHOTOGRAPHY_ELEMENTS
+// ─── 网页加载后台元素；内置配置供 Windows 与请求失败时使用 ───
+const photoElements = ref<ElementDef[]>([...PHOTOGRAPHY_ELEMENTS])
+async function loadElements() {
+  if (!pointsBilling) return
+  try {
+    photoElements.value = (await photographyApi.getElements()).data.data
+    elementAssignments.value = Object.fromEntries(photoElements.value.map(el =>
+      [el.id, (elementAssignments.value[el.id] || []).slice(0, el.max_images)]))
+  } catch { /* 请求失败时保留当前摄影配置。 */ }
+}
+onMounted(loadElements)
+onActivated(loadElements)
 
 function getElementPrompt(el: ElementDef, modelId: string): string {
   return el.prompts[modelId] ?? ''
@@ -239,7 +251,7 @@ function handleElemDragLeave(elementId: number, e: DragEvent) {
 
 /** 分配一张池内图片到元素（上限 / 去重校验），成功返回 true */
 function assignToElement(elementId: number, poolImageId: string): boolean {
-  const el = photoElements.find(e => e.id === elementId)
+  const el = photoElements.value.find(e => e.id === elementId)
   if (!el) return false
   if (!poolImages.value.some(p => p.id === poolImageId)) return false
   const currentIds = elementAssignments.value[elementId] || []
@@ -264,7 +276,7 @@ async function addFilesToElement(elementId: number, files: File[]) {
 const openPickerFor = ref<number | null>(null)
 
 function remainingFor(elementId: number): number {
-  const el = photoElements.find(e => e.id === elementId)
+  const el = photoElements.value.find(e => e.id === elementId)
   return el ? Math.max(0, el.max_images - getAssignedCount(elementId)) : 0
 }
 
@@ -319,7 +331,7 @@ function buildPrompt(): { systemPrompt: string; finalPrompt: string } {
   const modelId = promptKey.value
 
   // Collect elements that have assigned images, ordered by sort_order
-  const activeElements = photoElements
+  const activeElements = photoElements.value
     .filter(el => getAssignedCount(el.id) > 0)
     .sort((a, b) => a.sort_order - b.sort_order)
 
@@ -384,7 +396,7 @@ function handleGenerate() {
   const refImages: Array<{ url?: string; file?: File }> = []
   const supplementaryImages: Array<{ name: string; url?: string; file?: File }> = []
 
-  const activeElements = photoElements
+  const activeElements = photoElements.value
     .filter(el => getAssignedCount(el.id) > 0)
     .sort((a, b) => a.sort_order - b.sort_order)
 
@@ -471,7 +483,7 @@ function restoreFromSupplementary(images: { name: string; url: string }[]) {
   // 2. Match element labels → element IDs → restore assignments
   const newAssignments: Record<number, string[]> = {}
   for (const img of images) {
-    const el = photoElements.find(e => e.label === img.name)
+    const el = photoElements.value.find(e => e.label === img.name)
     if (!el) continue
     const poolId = urlToPoolId.get(img.url)
     if (!poolId) continue
@@ -630,6 +642,7 @@ defineExpose({ setParams })
       v-model:model-id="selectedModelId"
       :models="generationModels"
       :channels="generationChannels"
+      :show-channels="!pointsBilling"
       :missing-key-reason="missingKeyReason"
       v-model:channel-key="channelKey"
       :models-loading="!modelCatalog.loaded"

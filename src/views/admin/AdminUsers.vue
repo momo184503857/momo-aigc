@@ -1,5 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'AdminUsers' })
+import { formatCredits } from '@/types/adapter'
 import { computed, onMounted, ref } from 'vue'
 import {
   Ban,
@@ -66,6 +67,7 @@ import {
 
 interface UserItem {
   id: number
+  points: number
   username: string
   email: string | null
   nickname: string | null
@@ -244,13 +246,27 @@ const statusChip: Record<string, string> = {
   disabled: 'border-neutral-300 bg-neutral-300/40',
 }
 
+const pointsUser = ref<UserItem | null>(null)
+const pointsAmount = ref<number>(0)
+const pointsNote = ref('')
+const pointsBusy = ref(false)
+function openPoints(row: UserItem) { pointsUser.value = row; pointsAmount.value = 0; pointsNote.value = '' }
+async function adjustPoints() {
+  if (!pointsUser.value) return
+  pointsBusy.value = true
+  try {
+    await adminApi.adjustPoints(pointsUser.value.id, pointsAmount.value, pointsNote.value)
+    success('积分已更新'); pointsUser.value = null; await loadUsers()
+  } catch (e) { error(e, '积分调整失败') } finally { pointsBusy.value = false }
+}
+
 onMounted(() => {
   loadUsers()
 })
 </script>
 
 <template>
-  <BasicPage title="用户管理" description="账户状态与产出汇总。积分已停用，这里不能充值或扣减。" sticky>
+  <BasicPage title="用户管理" description="管理账户与积分。1 积分＝1 元，正数充值，负数扣减。" sticky>
     <template #actions>
       <Button  variant="outline" :disabled="loading" @click="loadUsers">
         <RefreshCw :class="loading ? 'animate-spin' : ''" />
@@ -305,7 +321,7 @@ onMounted(() => {
                   @sort="applySort('last_login_at', $event)"
                 />
               </TableHead>
-              <TableHead class="w-12" />
+              <TableHead>积分余额</TableHead><TableHead class="w-12" />
             </TableRow>
           </TableHeader>
 
@@ -343,6 +359,7 @@ onMounted(() => {
                   <span :class="row.failed_count > 0 ? 'text-destructive' : 'text-muted-foreground/60'">{{ row.failed_count }}</span>
                 </TableCell>
                 <TableCell class="tabular-nums">{{ toBJMinute(row.last_login_at) }}</TableCell>
+                <TableCell>{{ formatCredits(row.points) }}</TableCell>
                 <TableCell class="text-right">
                   <DropdownMenu>
                     <DropdownMenuTrigger as-child>
@@ -355,6 +372,7 @@ onMounted(() => {
                       <DropdownMenuLabel class="font-normal">
                         {{ row.nickname || row.username }}
                       </DropdownMenuLabel>
+                      <DropdownMenuItem @click="openPoints(row)">充值／扣减积分</DropdownMenuItem>
                       <DropdownMenuItem @click="openEdit(row)">
                         <Pencil class="text-muted-foreground/70 mr-2 size-4" />
                         编辑资料
@@ -379,7 +397,7 @@ onMounted(() => {
             </template>
 
             <TableRow v-else>
-              <TableCell colspan="7" class="h-24 text-center">
+              <TableCell colspan="8" class="h-24 text-center">
                 <Empty>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
@@ -411,6 +429,7 @@ onMounted(() => {
     </div>
 
     <!-- Create User Dialog -->
+    <Dialog :open="!!pointsUser" @update:open="v => { if (!v) pointsUser = null }"><DialogContent><DialogHeader><DialogTitle>积分充值／扣减 · {{ pointsUser?.username }}</DialogTitle><DialogDescription>1 积分＝1 元。正数充值，负数扣减；扣减后余额不能为负。</DialogDescription></DialogHeader><p>当前余额：{{ formatCredits(pointsUser?.points || 0) }}</p><Label for="adjust-points">调整积分</Label><Input id="adjust-points" v-model.number="pointsAmount" type="number" step="0.01" /><Label for="adjust-points-note">备注</Label><Textarea id="adjust-points-note" v-model="pointsNote" :rows="2" maxlength="500" /><DialogFooter><Button variant="outline" @click="pointsUser = null">取消</Button><Button :disabled="pointsBusy || !pointsAmount" @click="adjustPoints">确认调整</Button></DialogFooter></DialogContent></Dialog>
     <Dialog :open="createVisible" @update:open="(v: boolean) => (createVisible = v)">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>

@@ -333,26 +333,6 @@ export function isQuotaRotateSignal(e: unknown): boolean {
   return false
 }
 
-/** 文字代理等旧出站路径的统一拒绝文案。不读取、不回传库内 Key。 */
-export const PLATFORM_KEY_RETIRED_MESSAGE =
-  '平台不再使用库内 API Key 调用模型。请在个人设置保存自己的 Key，由浏览器直连上游。'
-
-export function refusePlatformKey(): never {
-  throw new ProviderContextError(PLATFORM_KEY_RETIRED_MESSAGE, 410)
-}
-
-/**
- * 旧的平台 Key 轮换入口。现在直接拒绝，避免静默取出 api_provider_keys 里的历史 Key 出站。
- * 生图已经改为浏览器 BYOK，不再调用本函数。
- */
-export async function withKeyFailover<T>(
-  _providerId: number,
-  _kind: 'image' | 'chat',
-  _fn: (ctx: ProviderRuntimeConfig) => Promise<T>,
-): Promise<T> {
-  refusePlatformKey()
-}
-
 /** 定价 JSON 解析：{"1K":3,"2K":4} */
 export function parsePricing(json: string | null | undefined): Record<string, number> | null {
   if (!json) return null
@@ -367,5 +347,14 @@ export function parsePricing(json: string | null | undefined): Record<string, nu
     return out
   } catch {
     return null
+  }
+}
+
+/** 文字与识图使用平台优先 Key。生图跨渠道调度由 generations 编排。 */
+export async function withPlatformKey<T>(providerId: number, kind: 'image' | 'chat', fn: (ctx: ProviderRuntimeConfig) => Promise<T>): Promise<T> {
+  const ctx = resolveProviderContext(providerId, kind)
+  try { return await fn(ctx.config) } catch (error: any) {
+    if (typeof error?.message === 'string') error.message = error.message.split(ctx.config.apiKey).join('***')
+    throw error
   }
 }

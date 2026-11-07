@@ -9,12 +9,11 @@ import { diagnostics } from '../utils/diagnostics.js'
 import type { ImageGenRequest, GeneratedImage } from '../providers/types.js'
 import { saveImage, importResultFromUrl, isStoredUrl } from '../utils/storage.js'
 import { findSecretField } from '../utils/noApiKey.js'
-import { resolveClientChannel } from '../utils/clientChannel.js'
-import { CLIENT_DIRECT_GENERATION_INSERT_SQL, SERVER_RELAY_GENERATION_INSERT_SQL, clientDirectGenerationInsertArgs, serverRelayGenerationInsertArgs } from '../utils/generationTaskInsert.js'
-import { CALL_MODE_SERVER, MISSING_SERVER_KEY, providerIdFromKeyRef, readCallMode, redactSecretText, releaseIdleRelayKeys, resolveUserRelayContext, userHasRelayKey } from '../utils/generationCallMode.js'
+import { redactSecretText, releaseIdleRelayKeys, resolveUserRelayContext } from '../utils/generationCallMode.js'
 import { bindClientDirectProviderTask, failStuckClientDirectTasks } from '../utils/clientDirectOrphan.js'
 import { bjDateRangeClause } from '../utils/datetime.js'
-import { roundCredits } from '../utils/credits.js'
+import { roundCredits, isCreditAmount } from '../utils/credits.js'
+import { pointsMaintenance } from '../utils/pointsMaintenance.js'
 import { userRateLimit } from '../middleware/userRateLimit.js'
 import { parseTaskListRow, positiveInt, TASK_PAGE_MAX, taskListSelect, USER_TASK_PAGE_SIZE_MAX } from '../utils/taskList.js'
 import { TaskSubmissionValidationError, validateReferenceImageUrls, validateSupplementaryImages } from '../utils/taskSubmission.js'
@@ -114,11 +113,12 @@ const TASK_NOT_EXIST_GRACE_MIN = 10
 
 /** 失败退款：非终态 → failed 且已扣费则全额退款（completed 不回退，防套退） */
 function failTaskAndRefund(taskId: number | string, errorCode: string, errorMessage: string): void {
-  const task = loadTask(taskId)
-  if (!task || TERMINAL.includes(task.status)) return
-  const refund = Number(task.points_cost) || 0
-
+  let refunded = 0
   const tx = db.transaction(() => {
+    const task = loadTask(taskId)
+    if (!task || TERMINAL.includes(task.status)) return
+    const refund = Number(task.points_cost) || 0
+    refunded = refund
     if (refund > 0) {
       const user = db.prepare(`SELECT points FROM users WHERE id = ?`).get(task.user_id) as any
       if (user) {
@@ -143,8 +143,9 @@ function failTaskAndRefund(taskId: number | string, errorCode: string, errorMess
     `).run(errorCode, errorMessage, task.id)
   })
   tx()
-  if (task.user_relay) releaseIdleRelayKeys(task.user_id)
-  console.log(`[generations] 任务 ${task.task_no || task.id} 失败${refund > 0 ? `，退款 ${refund} 积分` : ''}：${errorMessage}`)
+  const task = loadTask(taskId)
+  if (task?.user_relay) releaseIdleRelayKeys(task.user_id)
+  console.log(`[generations] 任务 ${taskId} 失败${refunded > 0 ? `，退款 ${refunded} 积分` : ''}：${errorMessage}`)
 }
 
 // ── 转存（服务端统一执行，D12；direct=落本机磁盘，oss=经 Worker，见 utils/storage.ts）──
@@ -373,9 +374,11 @@ async function runRoutedTask(taskId: number): Promise<void> {
     }
 
     let attemptId: number | null = null
+    let platformKey = ''
     try {
-      // 同一渠道只使用优先级最高的启用 Key；失败后直接跨渠道，不调用 withKeyFailover。
+      // 同一渠道只使用优先级最高的启用 Key；失败后直接跨渠道，不轮换同渠道其他 Key。
       const ctx = resolveProviderContext(cm.p_id, 'image')
+      platformKey = ctx.config.apiKey
       attemptId = startRouteAttempt(task.id, cm, ctx.config.keyId ?? null)
       db.prepare(`
         UPDATE generation_tasks SET status = 'in_progress', provider_code = ?,
@@ -400,7 +403,7 @@ async function runRoutedTask(taskId: number): Promise<void> {
       finishRouteAttempt(attemptId, 'succeeded')
       return
     } catch (e: any) {
-      lastError = e?.message || String(e)
+      lastError = redactSecretText(e?.message || String(e), platformKey)
       if (attemptId === null) attemptId = startRouteAttempt(task.id, cm, null)
       finishRouteAttempt(attemptId, 'failed', e instanceof ProviderContextError ? 'KEY_UNAVAILABLE' : 'UPSTREAM_ERROR', lastError)
       clearCurrentRoute(task.id)
@@ -449,7 +452,7 @@ function parseJsonArray(v: any): string[] {
 
 // ── POST /api/generations（提交）──
 
-generationsRouter.post('/', (req: AuthRequest, res) => {
+generationsRouter.post('/', pointsMaintenance, (req: AuthRequest, res) => {
   const userId = req.user!.userId
   const {
     logicalModelId, channelModelId, prompt, userPrompt, systemPrompt,
@@ -502,66 +505,71 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
   if (findSecretField(req.body)) {
     res.status(400).json({ success: false, error: 'API Key 不能提交到服务器' }); return
   }
-  if (readCallMode(userId) === CALL_MODE_SERVER) {
-    createServerRelayTasks(req, res, {
-      userId, resolvedLogicalId, logical, finalPrompt, effRatio, effResolution,
-      templateImageIds, refUrls, featureId, userPrompt, safeSupplementaryImages,
-      promptSegments, negativePrompt, suiteId, pointIndex, clientBusinessId,
-    })
-    return
+  const salePricing = parseParams(logical.sale_pricing) as Record<string, number> | null
+  const unitPrice = salePricing?.[effResolution]
+  if (typeof unitPrice !== 'number' || !isCreditAmount(unitPrice) || unitPrice < 0) {
+    res.status(400).json({ success: false, error: `该模型未配置 ${effResolution} 分辨率售卖价，请联系管理员` }); return
   }
-  const channelRef = String(req.body?.channelRef || '').trim()
-  if (!channelRef) {
-    res.status(400).json({ success: false, error: '请先在个人设置填写本地 API Key，并选择可直连的渠道' }); return
+  const candidateProbe = {
+    id: -1, logical_model_id: resolvedLogicalId, resolution: effResolution, aspect_ratio: effRatio,
+    input_image_urls: refUrls, prompt: finalPrompt,
   }
-  let clientChannel
-  try {
-    clientChannel = resolveClientChannel(userId, channelRef, resolvedLogicalId)
-  } catch (error: any) {
-    res.status(error?.status || 400).json({ success: false, error: error?.message || '渠道不可用' }); return
+  if (eligibleChannelModels(candidateProbe).length === 0) {
+    res.status(400).json({ success: false, error: '当前模型与参数没有可用渠道，请联系管理员' }); return
   }
-  const count = Math.max(1, Math.min(5, Number(n) || 1))
+  const count = n === undefined ? 1 : Number(n)
+  if (!Number.isInteger(count) || count < 1 || count > 5) {
+    res.status(400).json({ success: false, error: '生成数量必须是 1 到 5 的整数' }); return
+  }
 
+  let finalBalance = 0
   let created: Array<{ id: number; taskNo: string }>
   try {
     const tx = db.transaction(() => {
       imageRetention().assertAvailable([...refUrls, ...safeSupplementaryImages.map(image => image.url)])
-      const user = db.prepare(`SELECT id FROM users WHERE id = ?`).get(userId) as any
+      const user = db.prepare(`SELECT points FROM users WHERE id = ?`).get(userId) as any
       if (!user) throw { status: 404, error: '用户不存在' }
-      const insert = db.prepare(CLIENT_DIRECT_GENERATION_INSERT_SQL)
+      const currentBalance = Number(user.points) || 0
+      const totalCost = roundCredits(unitPrice * count)
+      if (currentBalance < totalCost) throw {
+        status: 402,
+        error: `积分不足，需要 ${totalCost} 积分，当前仅有 ${roundCredits(currentBalance)} 积分`,
+        data: { required: totalCost, available: roundCredits(currentBalance) },
+      }
+      const insert = db.prepare(`
+        INSERT INTO generation_tasks (
+          task_no, user_id, toapis_task_id, client_business_id, model, prompt, size, resolution, aspect_ratio, n,
+          template_image_ids, input_image_urls, status, progress, feature_id, user_prompt, user_prompt_source,
+          points_cost, points_balance_after, supplementary_images, prompt_segments, negative_prompt,
+          suite_id, point_index, logical_model_id
+        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, 1, ?, ?, 'submitted', 0, ?, ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      const deduct = db.prepare(`UPDATE users SET points = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+      const txnLog = db.prepare(`
+        INSERT INTO points_transactions (user_id, amount, balance_after, reason, reference_type, reference_id, note, created_at)
+        VALUES (?, ?, ?, 'generation', 'generation_task', ?, '', CURRENT_TIMESTAMP)
+      `)
       const rows: Array<{ id: number; taskNo: string }> = []
+      let balance = currentBalance
       for (let i = 0; i < count; i++) {
+        const cost = roundCredits(unitPrice)
+        balance = roundCredits(balance - cost)
         const no = generateTaskNo()
-        const result = insert.run(...clientDirectGenerationInsertArgs({
-          taskNo: no,
-          userId,
-          clientBusinessId: clientBusinessId || null,
-          model: clientChannel.logicalCode || logical.code,
-          prompt: finalPrompt,
-          size: effRatio,
-          resolution: effResolution,
-          aspectRatio: effRatio,
-          templateImageIdsJson: templateImageIds ? JSON.stringify(templateImageIds) : null,
-          inputImageUrlsJson: JSON.stringify(refUrls),
-          featureId: featureId || null,
-          userPrompt: userPrompt ?? ((!featureId || featureId === 'free-gen') ? finalPrompt : ''),
-          supplementaryImagesJson: JSON.stringify(safeSupplementaryImages),
-          promptSegmentsJson: JSON.stringify(promptSegments || {}),
-          negativePrompt: negativePrompt || '',
-          suiteId: suiteId ? Number(suiteId) : null,
-          pointIndex: pointIndex !== undefined && pointIndex !== null ? Number(pointIndex) : null,
-          logicalModelId: resolvedLogicalId,
-          channelRef: clientChannel.channelRef,
-          keyRef: clientChannel.keyRef,
-          baseUrl: clientChannel.baseUrl,
-          adapter: clientChannel.adapter,
-          upstreamModel: clientChannel.upstreamModel,
-          logicalCode: clientChannel.logicalCode,
-          channelModelId: clientChannel.channelModelId,
-        }))
-        rows.push({ id: Number(result.lastInsertRowid), taskNo: no })
+        const result = insert.run(
+          no, userId, clientBusinessId || null, logical.code, finalPrompt, effRatio, effResolution, effRatio,
+          templateImageIds ? JSON.stringify(templateImageIds) : null, JSON.stringify(refUrls),
+          featureId || null, userPrompt ?? ((!featureId || featureId === 'free-gen') ? finalPrompt : ''), cost, balance,
+          JSON.stringify(safeSupplementaryImages), JSON.stringify(promptSegments || {}), negativePrompt || '',
+          suiteId ? Number(suiteId) : null,
+          pointIndex !== undefined && pointIndex !== null ? Number(pointIndex) : null,
+          resolvedLogicalId,
+        )
+        const id = Number(result.lastInsertRowid)
+        if (cost > 0) { deduct.run(balance, userId); txnLog.run(userId, -cost, balance, id) }
+        rows.push({ id, taskNo: no })
       }
       imageRetention().touch([...refUrls, ...safeSupplementaryImages.map(image => image.url)])
+      finalBalance = balance
       return rows
     })
     created = tx() as Array<{ id: number; taskNo: string }>
@@ -571,106 +579,9 @@ generationsRouter.post('/', (req: AuthRequest, res) => {
     throw e
   }
 
-  res.json({ success: true, data: { tasks: created.map((t) => ({ ...t, status: 'submitted' })), inputImageUrls: refUrls, callMode: 'client_direct' } })
+  for (const task of created) dispatchRoutedTask(task.id, userId)
+  res.json({ success: true, data: { tasks: created.map((t) => ({ ...t, status: loadTask(t.id)?.status ?? 'submitted' })), inputImageUrls: refUrls, callMode: 'server_relay', billingMode: 'points', balance: finalBalance, totalCost: roundCredits(unitPrice * count) } })
 })
-
-function createServerRelayTasks(req: AuthRequest, res: any, input: {
-  userId: number
-  resolvedLogicalId: number
-  logical: any
-  finalPrompt: string
-  effRatio: string
-  effResolution: string
-  templateImageIds: unknown
-  refUrls: string[]
-  featureId: unknown
-  userPrompt: unknown
-  safeSupplementaryImages: Array<{ name: string; url: string }>
-  promptSegments: unknown
-  negativePrompt: unknown
-  suiteId: unknown
-  pointIndex: unknown
-  clientBusinessId: unknown
-}) {
-  const channelRef = String(req.body?.channelRef || '').trim()
-  if (!channelRef) {
-    res.status(400).json({
-      success: false,
-      error: userHasRelayKey(input.userId) ? '请选择 ToAPIs 渠道' : MISSING_SERVER_KEY,
-    })
-    return
-  }
-  let clientChannel
-  try {
-    clientChannel = resolveClientChannel(input.userId, channelRef, input.resolvedLogicalId)
-  } catch (error: any) {
-    res.status(error?.status || 400).json({ success: false, error: error?.message || '渠道不可用' })
-    return
-  }
-  const providerId = providerIdFromKeyRef(clientChannel.keyRef)
-  const channelModelId = clientChannel.channelModelId
-  if (!providerId || !channelModelId) {
-    res.status(400).json({ success: false, error: '当前只开放平台 ToAPIs' })
-    return
-  }
-  if (!userHasRelayKey(input.userId, providerId)) {
-    res.status(400).json({ success: false, error: MISSING_SERVER_KEY })
-    return
-  }
-  const count = Math.max(1, Math.min(5, Number(req.body?.n) || 1))
-  let created: Array<{ id: number; taskNo: string }>
-  try {
-    const tx = db.transaction(() => {
-      imageRetention().assertAvailable([...input.refUrls, ...input.safeSupplementaryImages.map(image => image.url)])
-      const user = db.prepare(`SELECT id FROM users WHERE id = ?`).get(input.userId) as any
-      if (!user) throw { status: 404, error: '用户不存在' }
-      const insert = db.prepare(SERVER_RELAY_GENERATION_INSERT_SQL)
-      const rows: Array<{ id: number; taskNo: string }> = []
-      for (let i = 0; i < count; i++) {
-        const no = generateTaskNo()
-        const result = insert.run(...serverRelayGenerationInsertArgs({
-          taskNo: no,
-          userId: input.userId,
-          clientBusinessId: input.clientBusinessId ? String(input.clientBusinessId) : null,
-          model: clientChannel.logicalCode || input.logical.code,
-          prompt: input.finalPrompt,
-          size: input.effRatio,
-          resolution: input.effResolution,
-          aspectRatio: input.effRatio,
-          templateImageIdsJson: input.templateImageIds ? JSON.stringify(input.templateImageIds) : null,
-          inputImageUrlsJson: JSON.stringify(input.refUrls),
-          featureId: input.featureId ? String(input.featureId) : null,
-          userPrompt: String(input.userPrompt ?? ((!input.featureId || input.featureId === 'free-gen') ? input.finalPrompt : '')),
-          supplementaryImagesJson: JSON.stringify(input.safeSupplementaryImages),
-          promptSegmentsJson: JSON.stringify(input.promptSegments || {}),
-          negativePrompt: String(input.negativePrompt || ''),
-          suiteId: input.suiteId ? Number(input.suiteId) : null,
-          pointIndex: input.pointIndex !== undefined && input.pointIndex !== null ? Number(input.pointIndex) : null,
-          logicalModelId: input.resolvedLogicalId,
-          channelModelId,
-          channelProviderId: providerId,
-        }))
-        rows.push({ id: Number(result.lastInsertRowid), taskNo: no })
-      }
-      imageRetention().touch([...input.refUrls, ...input.safeSupplementaryImages.map(image => image.url)])
-      return rows
-    })
-    created = tx() as Array<{ id: number; taskNo: string }>
-  } catch (error: any) {
-    if (error?.status && error?.message) { res.status(error.status).json({ success: false, error: error.message }); return }
-    if (error?.status && error?.error) { res.status(error.status).json({ success: false, error: error.error, data: error.data }); return }
-    throw error
-  }
-  for (const task of created) dispatchRoutedTask(task.id, input.userId)
-  res.json({
-    success: true,
-    data: {
-      tasks: created.map((task) => ({ ...task, status: 'submitted' })),
-      inputImageUrls: input.refUrls,
-      callMode: 'server_relay',
-    },
-  })
-}
 
 function logicalCodeOf(cm: any): string | undefined {
   if (!cm.logical_model_id) return undefined
@@ -845,7 +756,7 @@ async function advanceServerGenerationTaskOnce(taskId: number): Promise<void> {
       // 但必须用任务提交时的 Key 查询：toapis 任务按 Key 隔离，用错 Key 会得到 task_not_exist。
       // 服务器中转用该用户保存在服务器上的 Key，不读平台 Key 池。
       const ctx = taskProviderContext(task, cm.p_id)
-      relayKey = task.user_relay ? ctx.config.apiKey : ''
+      relayKey = ctx.config.apiKey
       const adapter = getImageAdapter(cm.p_adapter)
       const result = await diagnostics.operation('poll', { taskNo: task.task_no, providerId: task.channel_provider_id },
         () => adapter.queryImageTask(task.provider_task_id, ctx.config))
@@ -880,7 +791,7 @@ async function advanceServerGenerationTaskOnce(taskId: number): Promise<void> {
     } catch (e: any) {
       const safe = redactSecretText(e?.message || String(e), relayKey)
       if (e instanceof ProviderContextError) {
-        failCurrentRouteAndContinue(task, 'CHANNEL_UNAVAILABLE', safe)
+        failTaskAndRefund(task.id, 'CHANNEL_UNAVAILABLE', safe)
         return
       }
       // 上游明确表示任务不存在：多为上游集群故障把任务弄丢（三入口均查不到），
@@ -1006,7 +917,7 @@ generationsRouter.post('/:id/reimport', async (req: AuthRequest, res) => {
     try {
       const cm = loadChannelModel(task.channel_model_id)
       const ctx = taskProviderContext(task, cm.p_id)
-      relayKey = task.user_relay ? ctx.config.apiKey : ''
+      relayKey = ctx.config.apiKey
       const adapter = getImageAdapter(cm.p_adapter)
       const result = await diagnostics.operation('poll', { taskNo: task.task_no, providerId: task.channel_provider_id },
         () => adapter.queryImageTask(task.provider_task_id, ctx.config))
@@ -1138,7 +1049,6 @@ export async function sweepUserRelayTasks(now = Date.now()): Promise<{ checked: 
     const row = db.prepare(`
       SELECT id, status, updated_at FROM generation_tasks
       WHERE id = ?
-        AND COALESCE(user_relay, 0) = 1
         AND COALESCE(client_direct, 0) = 0
     `).get(id) as { id: number; status: string; updated_at: string } | undefined
     if (!row || !ACTIVE_PRE_IMPORT.includes(row.status) || String(row.updated_at) !== owned.updatedAt) {
@@ -1151,8 +1061,7 @@ export async function sweepUserRelayTasks(now = Date.now()): Promise<{ checked: 
 
   const stale = db.prepare(`
     SELECT id, status FROM generation_tasks
-    WHERE COALESCE(user_relay, 0) = 1
-      AND COALESCE(client_direct, 0) = 0
+    WHERE COALESCE(client_direct, 0) = 0
       AND status IN ('submitted', 'queued', 'in_progress')
       AND datetime(updated_at) <= datetime('now', ?)
     ORDER BY updated_at ASC
@@ -1247,7 +1156,7 @@ export function sweepOrphanTasks(): void {
       db.prepare(`UPDATE generation_tasks SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(t.id)
     } else {
       const task = loadTask(t.id)
-      if (task?.logical_model_id) failCurrentRouteAndContinue(task, 'RESTART_LOST', '服务重启导致当前渠道结果丢失')
+      if (task?.logical_model_id) failTaskAndRefund(task.id, 'RESTART_LOST', '服务重启导致当前渠道结果丢失，已自动退款')
       else failTaskAndRefund(t.id, 'RESTART_LOST', '服务重启导致结果丢失，已自动退款')
     }
   }
@@ -1285,11 +1194,12 @@ export function sweepOrphanTasks(): void {
         SELECT id FROM generation_route_attempts
         WHERE task_id = ? AND status = 'started' LIMIT 1
       `).get(task.id)
-      if (task.user_relay && !started) {
+      if (!started) {
         dispatchRoutedTask(task.id, task.user_id)
         orphanResumed++
-      } else if (task.channel_model_id) {
-        failCurrentRouteAndContinue(task, 'RESTART_LOST', '服务重启导致当前渠道调用中断')
+      } else if (started) {
+        finishRouteAttempt((started as any).id, 'failed', 'RESTART_UNCONFIRMED', '重启前请求已发出，无法确认上游是否受理')
+        failTaskAndRefund(task.id, 'RESTART_UNCONFIRMED', '服务重启后无法确认上游状态，已退款；为避免重复计费不重新提交')
         orphanFailed++
       } else {
         dispatchRoutedTask(task.id, task.user_id)

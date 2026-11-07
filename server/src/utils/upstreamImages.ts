@@ -12,7 +12,7 @@ import { postForm, joinUrl, extractErrorMessage, ProviderCallError } from '../pr
  *      其余协议      → 读取本地文件转 data:base64 URL 塞 image 数组
  *                     （OpenAI 兼容中转普遍接受 data URL；火山 Ark 官方支持 base64）
  *
- *  必须在 withKeyFailover 回调内调用（toapis 上传消耗渠道 Key，402/欠费要走 Key 轮换）。
+ *  在服务端渠道上下文内调用；使用与该次生图提交相同的平台 Key。
  *  DB input_image_urls 始终存原始 URL，转换结果仅本次派发生效（重试重新转换）。
  */
 

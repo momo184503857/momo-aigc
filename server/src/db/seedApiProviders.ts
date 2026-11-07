@@ -324,6 +324,37 @@ export function migrateToapisVipModelIds(): void {
   console.log('[DB] Migrated ToAPIs image2 / banana pro channel models to VIP ids')
 }
 
+/** ToAPIs 已下线 gemini-3-pro-image-preview-vip，banana pro 渠道回落到标准模型名。 */
+export function migrateToapisBananaProModelId(): void {
+  const flag = db.prepare(`SELECT value FROM system_config WHERE key = 'migrate_toapis_banana_pro_model_id_v1'`).get() as { value: string } | undefined
+  if (flag?.value === 'done') return
+
+  const provider = db.prepare(`SELECT id FROM api_providers WHERE code = 'toapis' AND owner_user_id IS NULL`).get() as { id: number } | undefined
+  if (!provider) {
+    console.warn('[DB] migrateToapisBananaProModelId skipped：toapis 渠道不存在')
+    return
+  }
+
+  db.transaction(() => {
+    const preview = db.prepare(`SELECT id FROM ai_models WHERE provider_id = ? AND model_id = 'gemini-3-pro-image-preview'`).get(provider.id) as { id: number } | undefined
+    if (preview) {
+      // 标准模型名已存在时只停用 vip 行，避免撞 (provider_id, model_id) 唯一约束。
+      db.prepare(`UPDATE ai_models SET status = 'disabled', updated_at = CURRENT_TIMESTAMP WHERE provider_id = ? AND model_id = 'gemini-3-pro-image-preview-vip'`).run(provider.id)
+    } else {
+      db.prepare(`
+        UPDATE ai_models
+        SET model_id = 'gemini-3-pro-image-preview', display_name = 'Gemini 3 Pro Image',
+            remark = 'ToAPIs 异步版（vip 模型已下线，回落标准模型名）', updated_at = CURRENT_TIMESTAMP
+        WHERE provider_id = ? AND model_id = 'gemini-3-pro-image-preview-vip'
+      `).run(provider.id)
+    }
+    db.prepare(`INSERT INTO system_config (key, value) VALUES ('migrate_toapis_banana_pro_model_id_v1', 'done')
+                ON CONFLICT(key) DO UPDATE SET value = 'done'`).run()
+  })()
+
+  console.log('[DB] Migrated ToAPIs banana pro channel model to gemini-3-pro-image-preview')
+}
+
 /** 将存量 ToAPIs 平台渠道的中国大陆入口切换为 toapis.cn。 */
 export function migrateToapisBaseUrl(): void {
   const flag = db.prepare(`SELECT value FROM system_config WHERE key = 'migrate_toapis_base_url_cn_v1'`).get() as { value: string } | undefined

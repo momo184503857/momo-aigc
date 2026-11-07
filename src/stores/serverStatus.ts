@@ -6,7 +6,7 @@ import { useModelCatalogStore } from '@/stores/modelCatalog'
  * 服务状态 store（fixed-channels 后瘦身）。
  *
  * 是否可生图由模型目录决定（任一可用生图模型即可）。
- * 生图费用由用户的 ToAPIs 账号承担；目录 pricing 只用于展示。
+ * 网页使用平台积分售价；Windows 构建继续使用上游报价。
  */
 export const useServerStatusStore = defineStore('serverStatus', () => {
   const catalog = useModelCatalogStore()

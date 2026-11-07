@@ -1,3 +1,4 @@
+import { pointsBilling } from '@/services/billingMode'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import http from '@/services/http'
@@ -23,7 +24,7 @@ export interface CatalogModel {
   displayName: string
   logicalCode: string | null
   capabilities: ModelCapabilities | null
-  /** 生图：平台 ToAPIs 积分（分辨率→每张积分），未设置为 null。文字模型不带价。 */
+  /** 生图：网页为平台积分／张，Windows 为 ToAPIs 积分／张；文字模型不带价。 */
   pricing: Record<string, number> | null
   kind: 'image' | 'text'
   /** 浏览器直连所需的渠道壳，不含 Key */
@@ -115,7 +116,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     loading.value = true
     try {
       const [imgRes, txtRes] = await Promise.all([
-        http.get('/models/catalog', { params: { kind: 'image' } }),
+        http.get('/models/catalog', { params: { kind: 'image', ...(pointsBilling ? { billing: 'points' } : {}) } }),
         http.get('/models/catalog', { params: { kind: 'text' } }),
       ])
       imageGroups.value = normalize(imgRes.data.data, 'image')
@@ -209,7 +210,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     return caps.aspectRatios ?? []
   }
 
-  /** 当前分辨率的 ToAPIs 积分。这一档没标价就返回 null，不借用其他档。 */
+  /** 当前构建目录中的每张价格。这一档没标价就返回 null，不借用其他档。 */
   function priceFor(model: CatalogModel | undefined, resolution: string): number | null {
     const price = model?.pricing?.[resolution]
     return typeof price === 'number' && Number.isFinite(price) ? price : null

@@ -40,7 +40,14 @@
     "test:generation-call-mode": "tsx scripts/test-generation-call-mode.ts",
     "test:user-relay-sweep": "tsx scripts/test-user-relay-sweep.ts",
     "test:client-direct-orphan": "node --import tsx --test scripts/test-client-direct-orphan.ts",
-    "test:traffic:browser": "node scripts/test-traffic-browser.cjs"
+    "test:traffic:browser": "node scripts/test-traffic-browser.cjs",
+    "points:reset": "tsx scripts/reset-points-balances.ts",
+    "test:points": "tsx scripts/test-platform-points.ts",
+    "dev:points-sandbox": "tsx scripts/dev-points-sandbox.ts",
+    "test:points:browser": "node scripts/test-points-browser.cjs",
+    "test:points:desktop-browser": "node scripts/test-points-desktop-browser.cjs",
+    "test:admin-content": "node --import tsx --test scripts/test-fixed-prompts.ts",
+    "test:admin-pages:browser": "node scripts/test-admin-pages-browser.cjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

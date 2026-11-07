@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { BRAND_NAME } from '@/configs/branding'
-import { routeMetaMap, retiredAdminPaths } from '@/configs/navigation'
+import { routeMetaMap } from '@/configs/navigation'
 import { useAuthStore } from '@/stores/auth'
 
 const router = createRouter({
@@ -156,6 +156,7 @@ const router = createRouter({
       redirect: '/admin/users',
       meta: { requiresAuth: true, requiresAdmin: true },
     },
+    { path: '/admin/toolbox', name: 'AdminToolbox', component: () => import('@/views/admin/AdminToolbox.vue'), meta: { title: '工具介绍图', requiresAuth: true, requiresAdmin: true } },
     {
       path: '/admin/ui-components',
       name: 'AdminUiComponents',
@@ -168,11 +169,51 @@ const router = createRouter({
       component: () => import('@/views/admin/AdminUsers.vue'),
       meta: { title: '用户管理', requiresAuth: true, requiresAdmin: true },
     },
-    ...retiredAdminPaths.map(path => ({
-      path: `/admin/${path}`,
-      redirect: '/admin/users',
+    {
+      path: '/admin/consumption',
+      name: 'AdminConsumption',
+      component: () => import('@/views/admin/AdminConsumption.vue'),
+      meta: { title: '用户消耗', requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/dashboard',
+      name: 'AdminDashboard',
+      component: () => import('@/views/admin/AdminDashboard.vue'),
+      meta: { title: '生图日志', requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/tasks',
+      redirect: '/admin/dashboard',
       meta: { requiresAuth: true, requiresAdmin: true },
-    })),
+    },
+    {
+      path: '/admin/stats',
+      redirect: '/admin/dashboard',
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/points/transactions',
+      redirect: '/admin/dashboard',
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/templates',
+      name: 'AdminTemplates',
+      component: () => import('@/views/admin/AdminTemplates.vue'),
+      meta: { title: '模板管理', requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/feature-prompts',
+      name: 'AdminFeaturePrompts',
+      component: () => import('@/views/admin/AdminFeaturePrompts.vue'),
+      meta: { title: '功能提示词', requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/photography',
+      name: 'AdminPhotography',
+      component: () => import('@/views/admin/AdminPhotography.vue'),
+      meta: { title: 'AI摄影配置', requiresAuth: true, requiresAdmin: true },
+    },
     {
       path: '/admin/ai-config',
       name: 'AdminAiConfig',

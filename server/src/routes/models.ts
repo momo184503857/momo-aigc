@@ -1,9 +1,9 @@
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
-import { attachUserChannelRoutes, buildImageModels } from '../utils/imageCatalog.js'
+import { attachUserChannelRoutes, buildImageModels, buildPointsImageModels } from '../utils/imageCatalog.js'
 
-/** 用户模型目录：生图返回逻辑模型、平台 ToAPIs 积分和直连路由，不含 Key。 */
+/** 用户目录：billing=points 返回网页积分售价；默认保留 Windows 的 ToAPIs 价格和直连路由，均不含 Key。 */
 export const modelsRouter = Router()
 modelsRouter.use(authMiddleware)
 
@@ -47,7 +47,7 @@ modelsRouter.get('/catalog', (req: AuthRequest, res) => {
   res.json({
     success: true,
     data: kind === 'image'
-      ? { models: attachUserChannelRoutes(buildImageModels(), req.user!.userId) }
+      ? { models: req.query.billing === 'points' ? buildPointsImageModels() : attachUserChannelRoutes(buildImageModels(), req.user!.userId) }
       : { platform: buildTextGroups() },
   })
 })

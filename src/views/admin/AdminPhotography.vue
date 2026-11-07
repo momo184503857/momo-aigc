@@ -220,7 +220,7 @@ onMounted(() => load())
 </script>
 
 <template>
-  <PageLayout
+  <PageLayout show-heading
     title="AI摄影配置"
     subtitle="为每个元素设置各模型下的系统提示词。生成时系统按元素顺序拼接提示词，并自动附加参考图映射说明。"
   >

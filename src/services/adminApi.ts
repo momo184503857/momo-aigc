@@ -2,6 +2,9 @@ import http from './http'
 import type { ConsumptionFilter, ConsumptionOverview, ConsumptionPage, ConsumptionUser, ConsumptionUsersQuery, ConsumptionRecords, ConsumptionRecordsQuery } from './consumptionTypes'
 
 export const adminApi = {
+  adjustPoints(id: number, amount: number, note: string) {
+    return http.post(`/admin/users/${id}/points`, { amount, note })
+  },
   // Users
   listUsers(params?: { page?: number; pageSize?: number; search?: string; sort?: string; order?: 'asc' | 'desc'; status?: string }) {
     return http.get('/admin/users', { params })
