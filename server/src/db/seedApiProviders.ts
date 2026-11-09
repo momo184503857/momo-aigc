@@ -1,4 +1,5 @@
 import { db } from './index.js'
+import { saveImageModelOrder, sortImageModels } from '../utils/imageModelOrder.js'
 
 /**
  * 种子数据：AI 服务商目录（api_providers / ai_models）。
@@ -199,6 +200,46 @@ export function seedToapisGptImage25(): void {
   })()
 
   console.log('[DB] Seeded ToAPIs gpt-image-2.5-sunburst channel model')
+}
+
+/**
+ * image2.6 普通异步版。参数依据 ToAPIs GPT-Image-2.6 generation 文档；
+ * 2026-11-09 模型页报价为 3.6/4.8/6 ToAPIs 积分（¥0.126/0.168/0.21）。
+ * 成本按平台两位小数保存；只初始化缺失配置，后续由管理员维护。
+ * 需在金额迁移及 initChannelPrices 之后调用。
+ */
+export function seedToapisGptImage26(): void {
+  const marker = 'seed_toapis_gpt_image_26_v1'
+  const flag = db.prepare(`SELECT value FROM system_config WHERE key = ?`).get(marker) as { value: string } | undefined
+  if (flag?.value === 'done') return
+  const provider = db.prepare(`SELECT id FROM api_providers WHERE code = 'toapis' AND owner_user_id IS NULL`).get() as { id: number } | undefined
+  const logical = db.prepare(`SELECT id FROM ai_logical_models WHERE code = 'gpt-image-2.6' AND deleted_at IS NULL`).get() as { id: number } | undefined
+  if (!provider || !logical) return
+
+  const pricing = JSON.stringify({ '1K': 0.13, '2K': 0.17, '4K': 0.21 })
+  db.transaction(() => {
+    db.prepare(`
+      INSERT INTO ai_models
+        (provider_id, model_id, display_name, supports_vision, supports_image_gen, supports_chat,
+         logical_model_id, pricing, cost_pricing, status, remark)
+      VALUES (?, 'gpt-image-2.6-sunburst', 'GPT-Image-2.6 Sunburst', 1, 1, 0,
+              ?, ?, ?, 'active', 'ToAPIs 普通异步版；quality=high；最多 10 张参考图；按 resolution 计价')
+      ON CONFLICT(provider_id, model_id) DO NOTHING
+    `).run(provider.id, logical.id, pricing, pricing)
+    const insertPrice = db.prepare(`
+      INSERT INTO channel_model_prices (provider_id, logical_model_id, resolution, credits)
+      VALUES (?, ?, ?, ?) ON CONFLICT(provider_id, logical_model_id, resolution) DO NOTHING
+    `)
+    for (const [resolution, credits] of Object.entries({ '1K': 3.6, '2K': 4.8, '4K': 6 })) {
+      insertPrice.run(provider.id, logical.id, resolution, credits)
+    }
+    const models = db.prepare(`SELECT code FROM ai_logical_models WHERE kind = 'image' AND deleted_at IS NULL ORDER BY id`).all() as { code: string }[]
+    const codes = ['gpt-image-2.6', ...sortImageModels(models).map(model => model.code).filter(code => code !== 'gpt-image-2.6')]
+    const orderError = saveImageModelOrder(codes)
+    if (orderError) throw new Error(orderError)
+    db.prepare(`INSERT INTO system_config (key, value) VALUES (?, 'done')`).run(marker)
+  })()
+  console.log('[DB] Seeded ToAPIs gpt-image-2.6-sunburst channel model')
 }
 
 

@@ -56,6 +56,19 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
     },
   },
   {
+    code: 'gpt-image-2.6',
+    name: 'image2.6',
+    kind: 'image',
+    sale_pricing: { '1K': 0.13, '2K': 0.17, '4K': 0.21 },
+    default_params: {
+      resolutions: ['1K', '2K', '4K'],
+      aspectRatios: ASPECTS_10,
+      maxReferenceImages: 10,
+      // ToAPIs 未声明提示词长度上限，沿用平台通用保护上限。
+      maxPromptChars: 32000,
+    },
+  },
+  {
     code: 'gpt_web',
     name: 'gpt_web',
     kind: 'image',

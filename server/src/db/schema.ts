@@ -6,7 +6,7 @@ import { initCallModeSchema } from './callModeSchema.js'
 import { initChannelPrices, seedVerifiedToapisCreditPrices } from './channelPrices.js'
 import { db } from './index.js'
 import { config } from '../config.js'
-import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBananaProModelId, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedYilianChannel } from './seedApiProviders.js'
+import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBananaProModelId, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedToapisGptImage26, seedYilianChannel } from './seedApiProviders.js'
 import { initAiProviderMigration } from './migrateAiProvider.js'
 import { seedCanonicalLogicalModelPricing, syncCanonicalLogicalModels } from './logicalModels.js'
 
@@ -1105,6 +1105,7 @@ export function initSchema(): void {
   initCallModeSchema(db)
   initChannelPrices(db)
   seedVerifiedToapisCreditPrices(db)
+  seedToapisGptImage26()
   initEditableGenerationPrompts(db)
   console.log('[DB] Schema initialized')
 }

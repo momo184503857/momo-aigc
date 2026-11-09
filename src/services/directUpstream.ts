@@ -123,7 +123,7 @@ function toapisBody(input: {
   resolution: string
   imageUrls: string[]
 }) {
-  if (input.logicalCode === 'gpt-image-2' || input.logicalCode === 'gpt-image-2.5') {
+  if (input.logicalCode === 'gpt-image-2' || input.logicalCode === 'gpt-image-2.5' || input.logicalCode === 'gpt-image-2.6') {
     const body: Record<string, unknown> = {
       model: input.model,
       prompt: input.prompt,
@@ -136,6 +136,7 @@ function toapisBody(input: {
       body.quality = 'low'
     }
     if (input.logicalCode === 'gpt-image-2.5') body.quality = 'max'
+    if (input.logicalCode === 'gpt-image-2.6') body.quality = 'high'
     if (input.imageUrls.length) body.reference_images = input.imageUrls
     return body
   }
