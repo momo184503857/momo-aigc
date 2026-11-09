@@ -5,6 +5,7 @@ import { signToken } from '../utils/jwt.js'
 import { sendCode, verifyCode, isEmail, type CodePurpose } from '../utils/email-code.js'
 import { normalizeThemeColor } from '../utils/appearance.js'
 import { readGenerationPrefs } from '../utils/generationCallMode.js'
+import { recordUserActivity } from '../utils/userActivity.js'
 
 export const authRouter = Router()
 
@@ -51,6 +52,7 @@ authRouter.post('/login', (req, res) => {
 
   // Update last login time
   db.prepare('UPDATE users SET last_login_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(user.id)
+  recordUserActivity(user.id)
 
   const token = signToken({
     userId: user.id,
@@ -145,6 +147,7 @@ authRouter.post('/register', (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid) as any
 
   db.prepare('UPDATE users SET last_login_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(user.id)
+  recordUserActivity(user.id)
 
   const token = signToken({
     userId: user.id,
@@ -187,6 +190,7 @@ authRouter.post('/login-code', (req, res) => {
   }
 
   db.prepare('UPDATE users SET last_login_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(user.id)
+  recordUserActivity(user.id)
 
   const token = signToken({
     userId: user.id,

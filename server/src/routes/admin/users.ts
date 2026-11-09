@@ -46,7 +46,7 @@ adminUsersRouter.get('/', (req: AuthRequest, res) => {
   `
 
   // 排序：白名单校验，防止 SQL 注入
-  const SORTABLE = new Set(['points', 'total_spent', 'total_recharged', 'last_login_at'])
+  const SORTABLE = new Set(['points', 'total_spent', 'total_recharged', 'last_login_at', 'last_active_at'])
   const sortField = typeof sort === 'string' && SORTABLE.has(sort) ? sort : null
   const sortOrder = order === 'asc' ? 'ASC' : 'DESC'
   const orderBy = sortField

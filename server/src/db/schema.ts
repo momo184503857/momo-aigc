@@ -9,6 +9,7 @@ import { config } from '../config.js'
 import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBananaProModelId, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedToapisGptImage26, seedYilianChannel } from './seedApiProviders.js'
 import { initAiProviderMigration } from './migrateAiProvider.js'
 import { seedCanonicalLogicalModelPricing, syncCanonicalLogicalModels } from './logicalModels.js'
+import { initUserActivitySchema } from '../utils/userActivity.js'
 
 export function initSchema(): void {
   db.exec(`
@@ -19,6 +20,7 @@ export function initSchema(): void {
       role VARCHAR(20) NOT NULL DEFAULT 'user',
       status VARCHAR(20) NOT NULL DEFAULT 'active',
       last_login_at TIMESTAMP NULL,
+      last_active_at TIMESTAMP NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -97,6 +99,8 @@ export function initSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_gallery_tags_user_id ON gallery_tags(user_id);
     CREATE INDEX IF NOT EXISTS idx_template_image_tags_image ON template_image_tags(template_image_id);
   `)
+
+  initUserActivitySchema(db)
 
   // Migration: prompt_library 改为用户私有 + 收藏置顶
   // 历史上该表无 user_id、无登录校验，导致所有用户共享同一份提示词（隔离 bug）。

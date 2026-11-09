@@ -24,6 +24,7 @@
 | points | REAL DEFAULT 0 | 新积分余额，1 积分 = ¥1 |
 | tags | TEXT DEFAULT '[]' | 用户标签 JSON 数组（历史字段，标签映射另见 `user_tag_mappings`） |
 | last_login_at | TIMESTAMP NULL | UTC |
+| last_active_at | TIMESTAMP NULL | 最近一次登录或有效访问，UTC；每个账号最多每 5 分钟更新一次，历史空值不回填 |
 | created_at | TIMESTAMP DEFAULT CURRENT_TIMESTAMP | UTC |
 | updated_at | TIMESTAMP DEFAULT CURRENT_TIMESTAMP | UTC |
 

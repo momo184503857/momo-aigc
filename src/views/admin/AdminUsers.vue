@@ -67,6 +67,7 @@ interface UserItem {
   failed_count: number
   last_submitted_at: string | null
   last_login_at: string | null
+  last_active_at: string | null
   created_at: string
   admin_note: string | null
 }
@@ -79,7 +80,7 @@ const statusFilter = ref('active')
 const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
-// 后端排序状态（最近登录）；初始不排序，沿用后端默认顺序
+// 后端排序状态；初始不排序，沿用后端默认顺序
 const sortField = ref<string>('')
 const sortOrder = ref<'asc' | 'desc'>('asc')
 
@@ -337,6 +338,18 @@ onMounted(() => {
                   @sort="applySort('last_login_at', $event)"
                 />
               </TableHead>
+              <TableHead class="whitespace-nowrap">
+                <div class="flex items-center gap-1">
+                  <DataTableColumnHeader
+                    label="最近活跃"
+                    sort-key="last_active_at"
+                    :active-key="sortField"
+                    :active-order="sortOrder"
+                    @sort="applySort('last_active_at', $event)"
+                  />
+                  <FieldHint label="最近活跃">最近一次登录或有效访问，每 5 分钟最多更新一次；未记录时显示“—”。</FieldHint>
+                </div>
+              </TableHead>
               <TableHead class="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -375,6 +388,7 @@ onMounted(() => {
                   <span :class="row.failed_count > 0 ? 'text-destructive' : 'text-muted-foreground/60'">{{ row.failed_count }}</span>
                 </TableCell>
                 <TableCell class="tabular-nums">{{ toBJMinute(row.last_login_at) }}</TableCell>
+                <TableCell class="whitespace-nowrap tabular-nums">{{ row.last_active_at ? toBJMinute(row.last_active_at) : '—' }}</TableCell>
                 <TableCell class="text-right">
                   <div class="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:justify-end">
                     <Button variant="ghost" size="sm" @click="openPoints(row)">充值／扣减积分</Button>
@@ -393,7 +407,7 @@ onMounted(() => {
             </template>
 
             <TableRow v-else>
-              <TableCell colspan="8" class="h-24 text-center">
+              <TableCell colspan="9" class="h-24 text-center">
                 <Empty>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">

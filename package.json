@@ -29,6 +29,7 @@
     "test:ui:auth": "node scripts/test-ui-auth.cjs",
     "test:ui:prompts": "node scripts/test-ui-prompts.cjs",
     "test:appearance": "tsx scripts/test-user-appearance.ts",
+    "test:user-activity": "tsx scripts/test-user-activity.ts",
     "test:appearance:browser": "node scripts/test-theme-accent-browser.cjs",
     "test:images": "tsx scripts/test-thumbnails.ts",
     "test:images:browser": "tsx scripts/test-images-browser.ts",
