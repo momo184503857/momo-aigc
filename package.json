@@ -33,6 +33,7 @@
     "test:image26": "tsx scripts/test-image26.ts",
     "test:user-relay-sweep": "tsx scripts/test-user-relay-sweep.ts",
     "test:video": "tsx scripts/test-video-generation.ts",
+    "test:permissions": "tsx scripts/test-generation-permissions.ts",
     "test:random-id": "node --import tsx --test scripts/test-random-id.ts",
     "test:client-direct-orphan": "node --import tsx --test scripts/test-client-direct-orphan.ts",
     "test:traffic:browser": "node scripts/test-traffic-browser.cjs",

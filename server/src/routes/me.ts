@@ -5,11 +5,12 @@ import { hashPassword, comparePassword } from '../utils/password.js'
 import { sendCode, verifyCode, isEmail, type CodePurpose } from '../utils/email-code.js'
 import { isThemeColor, normalizeThemeColor } from '../utils/appearance.js'
 import { readGenerationPrefs } from '../utils/generationCallMode.js'
+import { generationFlags } from '../db/generationPermissions.js'
 
 export const meRouter = Router()
 
 meRouter.get('/', authMiddleware, (req: AuthRequest, res) => {
-  const user = db.prepare('SELECT id, username, email, nickname, points, theme_color FROM users WHERE id = ?').get(req.user!.userId) as any
+  const user = db.prepare('SELECT id, username, email, nickname, points, theme_color, image_enabled, video_enabled FROM users WHERE id = ?').get(req.user!.userId) as any
   res.json({
     success: true,
     data: {
@@ -20,6 +21,7 @@ meRouter.get('/', authMiddleware, (req: AuthRequest, res) => {
       role: req.user!.role,
       points: user?.points ?? 0,
       theme_color: normalizeThemeColor(user?.theme_color),
+      ...generationFlags(user),
       ...readGenerationPrefs(req.user!.userId),
     },
   })

@@ -7,5 +7,11 @@ declare module 'vue-router' {
     helpKey?: string
     /** 视频等独立结果页不让出生图任务面板占住右侧 */
     hideTaskPanel?: boolean
+    requiresAuth?: boolean
+    requiresAdmin?: boolean
+    /** 图片生成。关闭后隐藏入口并拒绝生图接口。 */
+    requiresImage?: boolean
+    /** 视频生成。与管理员角色无关。 */
+    requiresVideo?: boolean
   }
 }

@@ -9,10 +9,10 @@ export const adminApi = {
   listUsers(params?: { page?: number; pageSize?: number; search?: string; sort?: string; order?: 'asc' | 'desc'; status?: string }) {
     return http.get('/admin/users', { params })
   },
-  createUser(username: string, password: string) {
-    return http.post('/admin/users', { username, password })
+  createUser(username: string, password: string, permissions?: { image_enabled?: boolean; video_enabled?: boolean }) {
+    return http.post('/admin/users', { username, password, ...permissions })
   },
-  updateUser(id: number, data: { status?: string; role?: string; note?: string }) {
+  updateUser(id: number, data: { status?: string; role?: string; note?: string; image_enabled?: boolean; video_enabled?: boolean }) {
     return http.put(`/admin/users/${id}`, data)
   },
   updateUserStatus(userId: number, status: string) {

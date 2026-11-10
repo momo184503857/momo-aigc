@@ -6,6 +6,7 @@ import { sendCode, verifyCode, isEmail, type CodePurpose } from '../utils/email-
 import { normalizeThemeColor } from '../utils/appearance.js'
 import { readGenerationPrefs } from '../utils/generationCallMode.js'
 import { recordUserActivity } from '../utils/userActivity.js'
+import { generationFlags } from '../db/generationPermissions.js'
 
 export const authRouter = Router()
 
@@ -19,6 +20,7 @@ function publicUser(user: any) {
     role: user.role,
     points: user.points || 0,
     theme_color: normalizeThemeColor(user.theme_color),
+    ...generationFlags(user),
     ...readGenerationPrefs(user.id),
   }
 }

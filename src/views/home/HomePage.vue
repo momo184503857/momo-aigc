@@ -21,6 +21,7 @@ import { toolboxTools, imageCorrectionTool } from '@/configs/toolbox'
 import { TOOLBOX_DEMOS } from '@/configs/toolboxDemos'
 import { toolboxApi } from '@/services/toolboxApi'
 import { taskApi } from '@/services/taskApi'
+import { useAuthStore } from '@/stores/auth'
 
 defineOptions({ name: 'Home' })
 
@@ -28,6 +29,7 @@ interface Scene { title: string; description: string; icon: Component; to: strin
 
 const router = useRouter()
 const route = useRoute()
+const auth = useAuthStore()
 const toolImages = ref<Record<string, string>>({})
 async function loadToolImages() {
   try { toolImages.value = await toolboxApi.images() } catch { /* 保留内置介绍图 */ }
@@ -87,12 +89,14 @@ const groups: { id: string; name: string; icon: Component; scenes: Scene[] }[] =
     scenes: [toolScene(imageCorrectionTool, Droplets)],
   },
 ]
-const activeCategory = computed(() => groups.some(group => group.id === route.query.category) ? String(route.query.category) : 'all')
+const imageGenGroupIds = new Set(['dressing', 'product', 'model', 'buyer-show', 'batch'])
+const availableGroups = computed(() => auth.canImage ? groups : groups.filter(group => !imageGenGroupIds.has(group.id)))
+const activeCategory = computed(() => availableGroups.value.some(group => group.id === route.query.category) ? String(route.query.category) : 'all')
 const categoryItems = computed(() => [
   { path: '/home', title: '全部工具', icon: LayoutGrid, active: activeCategory.value === 'all' },
-  ...groups.map(group => ({ path: `/home?category=${group.id}`, title: group.name, icon: group.icon, active: activeCategory.value === group.id })),
+  ...availableGroups.value.map(group => ({ path: `/home?category=${group.id}`, title: group.name, icon: group.icon, active: activeCategory.value === group.id })),
 ])
-const visibleGroups = computed(() => activeCategory.value === 'all' ? groups : groups.filter(group => group.id === activeCategory.value))
+const visibleGroups = computed(() => activeCategory.value === 'all' ? availableGroups.value : availableGroups.value.filter(group => group.id === activeCategory.value))
 
 // ─── 最近生成 ───
 interface RecentTask { id: number; user_prompt?: string; user_prompt_source?: string; feature_id?: string; result_image_urls?: string[] }

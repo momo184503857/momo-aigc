@@ -5,7 +5,7 @@ const item = (path: string, title: string, icon: Component, componentName: strin
 /** 一级创作入口：面向服饰卖家按「要出什么图」平铺，不再藏在悬停菜单里。 */
 export const homeItem = item('/home','首页',House,'Home')
 export const freeGenItem = item('/free-gen','自由生图',PenLine,'FreeGen')
-/** 仅管理员侧栏挂载。不要放进 navigationItems，避免普通用户菜单扫到。 */
+/** 有视频权限时才挂到侧栏。不要放进 navigationItems，避免无权限用户菜单扫到。 */
 export const videoItem = item('/video','视频生成',Clapperboard,'Video')
 export const photographyItem = item('/photography','AI摄影',Camera,'Photography')
 export const buyerShowItem = item('/buyer-show','买家秀',ShoppingBag,'BuyerShow')

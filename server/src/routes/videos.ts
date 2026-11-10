@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, type AuthRequest } from '../middleware/auth.js'
-import { adminMiddleware } from '../middleware/admin.js'
+import { requireVideoPermission } from '../middleware/generationAccess.js'
 import { resolveKeyPlain } from '../utils/crypto.js'
 import { yuanFromCredits } from '../db/channelPrices.js'
 import { roundCredits } from '../utils/credits.js'
@@ -14,7 +14,7 @@ import {
 } from '../providers/videoProtocol.js'
 
 export const videosRouter = Router()
-videosRouter.use(authMiddleware, adminMiddleware)
+videosRouter.use(authMiddleware, requireVideoPermission)
 
 interface VideoCaps {
   resolutions?: string[]
@@ -402,7 +402,7 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
     }
     const mode = parseMode(body.mode)
     if (!mode) {
-      res.status(400).json({ success: false, error: '只支持图生视频或参考生视频' })
+      res.status(400).json({ success: false, error: '只支持图生视频、全模态参考生视频或全能参考生视频' })
       return
     }
     const prompt = String(body.prompt || '')

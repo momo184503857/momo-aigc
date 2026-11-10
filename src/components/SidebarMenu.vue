@@ -25,9 +25,9 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
 // 自由生图在前；AI画布和生图智能体独立排列在我的资产上方。
 const menuItems = computed(() => [
   { ...homeItem, active: isHomePath(route.path) },
-  ...creationModes.map(item => ({ ...item, active: isActive(item.path) })),
-  ...(auth.isAdmin ? [{ ...videoItem, active: isActive(videoItem.path) }] : []),
-  ...designItems.map(item => ({ ...item, active: isActive(item.path) || (item.path === '/canvas-projects' && route.path.startsWith('/ai-canvas/')) })),
+  ...(auth.canImage ? creationModes.map(item => ({ ...item, active: isActive(item.path) })) : []),
+  ...(auth.canVideo ? [{ ...videoItem, active: isActive(videoItem.path) }] : []),
+  ...(auth.canImage ? designItems.map(item => ({ ...item, active: isActive(item.path) || (item.path === '/canvas-projects' && route.path.startsWith('/ai-canvas/')) })) : []),
   { ...assetItem, path: assetTabs[0]!.path, active: isAssetPath(route.path) },
 ])
 function navigate(path: string) { router.push(path) }

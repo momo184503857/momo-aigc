@@ -40,19 +40,19 @@ const router = createRouter({
       path: '/free-gen',
       name: 'FreeGen',
       component: () => import('@/views/free-gen/FreeGenPage.vue'),
-      meta: { title: '自由生图', requiresAuth: true },
+      meta: { title: '自由生图', requiresAuth: true, requiresImage: true },
     },
     {
       path: '/video',
       name: 'Video',
       component: () => import('@/views/video/VideoPage.vue'),
-      meta: { title: '视频生成', requiresAuth: true, requiresAdmin: true, hideTaskPanel: true },
+      meta: { title: '视频生成', requiresAuth: true, requiresVideo: true, hideTaskPanel: true },
     },
     {
       path: '/workspace',
       name: 'Workspace',
       component: () => import('@/views/workspace/WorkspacePage.vue'),
-      meta: { title: '快速生图', requiresAuth: true },
+      meta: { title: '快速生图', requiresAuth: true, requiresImage: true },
     },
     { path: '/assets', redirect: '/assets/results' },
     { path: '/image-tools', redirect: '/home' },
@@ -89,26 +89,26 @@ const router = createRouter({
       path: '/canvas-projects',
       name: 'CanvasProjects',
       component: () => import('@/views/canvas/ProjectsPage.vue'),
-      meta: { title: 'AI画布', requiresAuth: true },
+      meta: { title: 'AI画布', requiresAuth: true, requiresImage: true },
     },
     {
       path: '/design',
       name: 'DesignProjects',
       component: () => import('@/modules/design-canvas/views/DesignProjectsPage.vue'),
-      meta: { title: '生图智能体', requiresAuth: true },
+      meta: { title: '生图智能体', requiresAuth: true, requiresImage: true },
     },
     {
       path: '/design/:projectId(\\d+)',
       name: 'DesignEditor',
       component: () => import('@/modules/design-canvas/views/DesignEditorPage.vue'),
       // immersive：全屏编辑器，不渲染主框架侧栏
-      meta: { title: '生图智能体', requiresAuth: true, hideInMenu: true, immersive: true },
+      meta: { title: '生图智能体', requiresAuth: true, requiresImage: true, hideInMenu: true, immersive: true },
     },
     {
       path: '/photography',
       name: 'Photography',
       component: () => import('@/views/photography/PhotographyPage.vue'),
-      meta: { title: 'AI摄影', requiresAuth: true },
+      meta: { title: 'AI摄影', requiresAuth: true, requiresImage: true },
     },
 
     {
@@ -119,7 +119,7 @@ const router = createRouter({
       path: '/buyer-show',
       name: 'BuyerShow',
       component: () => import('@/views/buyer-show/BuyerShowPage.vue'),
-      meta: { title: 'AI买家秀', requiresAuth: true },
+      meta: { title: 'AI买家秀', requiresAuth: true, requiresImage: true },
     },
     {
       path: '/settings',
@@ -131,31 +131,31 @@ const router = createRouter({
       path: '/toolbox/batch-clothes-swap',
       name: 'BatchClothesSwap',
       component: () => import('@/views/tools/BatchClothesSwapPage.vue'),
-      meta: { title: '批量换姿势', requiresAuth: true },
+      meta: { title: '批量换姿势', requiresAuth: true, requiresImage: true },
     },
     {
       path: '/toolbox/batch-pose-swap',
       name: 'BatchPoseSwap',
       component: () => import('@/views/tools/BatchPoseSwapPage.vue'),
-      meta: { title: '批量换衣服', requiresAuth: true },
+      meta: { title: '批量换衣服', requiresAuth: true, requiresImage: true },
     },
     {
       path: '/toolbox/batch-spreadsheet',
       name: 'BatchSpreadsheet',
       component: () => import('@/views/tools/BatchSpreadsheetPage.vue'),
-      meta: { title: '表格批量生图', requiresAuth: true },
+      meta: { title: '表格批量生图', requiresAuth: true, requiresImage: true },
     },
     {
       path: '/toolbox/batch-face-swap',
       name: 'BatchFaceSwap',
       component: () => import('@/views/tools/BatchFaceSwapPage.vue'),
-      meta: { title: '批量换脸', requiresAuth: true },
+      meta: { title: '批量换脸', requiresAuth: true, requiresImage: true },
     },
     {
       path: '/ai-canvas/:projectId',
       name: 'AICanvas',
       component: () => import('@/views/canvas/AICanvasPage.vue'),
-      meta: { title: 'AI画布', requiresAuth: true, hideInMenu: true },
+      meta: { title: 'AI画布', requiresAuth: true, requiresImage: true, hideInMenu: true },
     },
     {
       path: '/admin',
@@ -270,6 +270,16 @@ router.beforeEach(async (to, _from, next) => {
   }
 
   if (to.meta.requiresAdmin && !auth.isAdmin) {
+    next('/home')
+    return
+  }
+
+  if (to.meta.requiresVideo && !auth.canVideo) {
+    next('/home')
+    return
+  }
+
+  if (to.meta.requiresImage && !auth.canImage) {
     next('/home')
     return
   }

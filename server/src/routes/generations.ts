@@ -3,6 +3,7 @@ import { imageReferenceGate } from '../utils/imageReferenceGate.js'
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
+import { requireImagePermission } from '../middleware/generationAccess.js'
 import { getImageAdapter } from '../providers/index.js'
 import { ProviderCallError } from '../providers/http.js'
 import { diagnostics } from '../utils/diagnostics.js'
@@ -454,7 +455,7 @@ function parseJsonArray(v: any): string[] {
 
 // ── POST /api/generations（提交）──
 
-generationsRouter.post('/', pointsMaintenance, (req: AuthRequest, res) => {
+generationsRouter.post('/', requireImagePermission, pointsMaintenance, (req: AuthRequest, res) => {
   const userId = req.user!.userId
   const {
     logicalModelId, channelModelId, prompt, userPrompt, systemPrompt,
@@ -633,7 +634,7 @@ function loadOwnedClientTask(req: AuthRequest, res: any) {
   return task
 }
 
-generationsRouter.post('/:id/client-progress', (req: AuthRequest, res) => {
+generationsRouter.post('/:id/client-progress', requireImagePermission, (req: AuthRequest, res) => {
   const task = loadOwnedClientTask(req, res)
   if (!task) return
   const progress = Math.max(0, Math.min(99, Number(req.body?.progress) || 0))
@@ -672,7 +673,7 @@ generationsRouter.post('/:id/client-fail', (req: AuthRequest, res) => {
   res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
 })
 
-generationsRouter.post('/:id/client-bind', (req: AuthRequest, res) => {
+generationsRouter.post('/:id/client-bind', requireImagePermission, (req: AuthRequest, res) => {
   const task = loadOwnedClientTask(req, res)
   if (!task) return
   const result = bindClientDirectProviderTask(db, task.id, req.user!.userId, req.body?.providerTaskId)
@@ -683,7 +684,7 @@ generationsRouter.post('/:id/client-bind', (req: AuthRequest, res) => {
   res.json({ success: true, data: clientStatusData(parseTaskRow(loadTask(task.id))) })
 })
 
-generationsRouter.post('/:id/client-complete', (req: AuthRequest, res) => {
+generationsRouter.post('/:id/client-complete', requireImagePermission, (req: AuthRequest, res) => {
   const task = loadOwnedClientTask(req, res)
   if (!task) return
   const urls = Array.isArray(req.body?.resultUrls) ? req.body.resultUrls.map((url: unknown) => String(url)) : []

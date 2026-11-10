@@ -12,6 +12,7 @@ import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBanan
 import { initAiProviderMigration } from './migrateAiProvider.js'
 import { seedCanonicalLogicalModelPricing, syncCanonicalLogicalModels } from './logicalModels.js'
 import { initUserActivitySchema } from '../utils/userActivity.js'
+import { migrateGenerationPermissions } from './generationPermissions.js'
 
 export function initSchema(): void {
   db.exec(`
@@ -160,6 +161,9 @@ export function initSchema(): void {
   try {
     db.exec(`ALTER TABLE users ADD COLUMN theme_color TEXT NOT NULL DEFAULT 'orange'`)
   } catch { /* column already exists */ }
+
+  // 图片默认可用，视频默认关闭。已有账号同样处理，不因管理员角色自动开通视频。
+  migrateGenerationPermissions(db)
 
   // email 唯一索引（部分索引：仅非空行参与，保证旧账号 email=NULL 不冲突）
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL`)

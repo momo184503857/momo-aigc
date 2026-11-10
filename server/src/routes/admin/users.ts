@@ -5,7 +5,14 @@ import { adminMiddleware } from '../../middleware/admin.js'
 import { roundCredits, isCreditAmount } from '../../utils/credits.js'
 import { pointsMaintenance } from '../../utils/pointsMaintenance.js'
 import { hashPassword } from '../../utils/password.js'
+import { generationFlags } from '../../db/generationPermissions.js'
 export const adminUsersRouter = Router()
+
+function parseFlag(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value
+  if (value === 0 || value === 1) return value === 1
+  return null
+}
 
 adminUsersRouter.use(authMiddleware, adminMiddleware)
 
@@ -53,9 +60,10 @@ adminUsersRouter.get('/', (req: AuthRequest, res) => {
     ? ` ORDER BY ${sortField} ${sortOrder}`
     : ' ORDER BY u.created_at DESC'
 
-  const users = db
+  const users = (db
     .prepare(listSql + orderBy + ' LIMIT ? OFFSET ?')
-    .all(...params, pageSize, (page - 1) * pageSize)
+    .all(...params, pageSize, (page - 1) * pageSize) as any[])
+    .map((row) => ({ ...row, ...generationFlags(row) }))
 
   res.json({ success: true, data: { list: users, total, page, pageSize } })
 })
@@ -75,17 +83,39 @@ adminUsersRouter.post('/', (req: AuthRequest, res) => {
     return
   }
 
+  let imageEnabled = true
+  let videoEnabled = false
+  if (req.body.image_enabled !== undefined) {
+    const parsed = parseFlag(req.body.image_enabled)
+    if (parsed === null) {
+      res.status(400).json({ success: false, error: '图片权限值无效' })
+      return
+    }
+    imageEnabled = parsed
+  }
+  if (req.body.video_enabled !== undefined) {
+    const parsed = parseFlag(req.body.video_enabled)
+    if (parsed === null) {
+      res.status(400).json({ success: false, error: '视频权限值无效' })
+      return
+    }
+    videoEnabled = parsed
+  }
+
   const hash = hashPassword(password)
   const result = db.prepare(
-    'INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)'
-  ).run(username, hash, 'user')
+    'INSERT INTO users (username, password_hash, role, image_enabled, video_enabled) VALUES (?, ?, ?, ?, ?)'
+  ).run(username, hash, 'user', imageEnabled ? 1 : 0, videoEnabled ? 1 : 0)
 
-  res.json({ success: true, data: { id: result.lastInsertRowid, username } })
+  res.json({
+    success: true,
+    data: { id: result.lastInsertRowid, username, image_enabled: imageEnabled, video_enabled: videoEnabled },
+  })
 })
 
 // Edit user (status / role / admin note)
 adminUsersRouter.put('/:id', (req: AuthRequest, res) => {
-  const { status, role, note } = req.body
+  const { status, role, note, image_enabled, video_enabled } = req.body
   const userId = req.params.id
 
   const user = db.prepare('SELECT id FROM users WHERE id = ?').get(userId) as any
@@ -113,6 +143,26 @@ adminUsersRouter.put('/:id', (req: AuthRequest, res) => {
     }
     updates.push('role = ?')
     params.push(role)
+  }
+
+  if (image_enabled !== undefined) {
+    const parsed = parseFlag(image_enabled)
+    if (parsed === null) {
+      res.status(400).json({ success: false, error: '图片权限值无效' })
+      return
+    }
+    updates.push('image_enabled = ?')
+    params.push(parsed ? 1 : 0)
+  }
+
+  if (video_enabled !== undefined) {
+    const parsed = parseFlag(video_enabled)
+    if (parsed === null) {
+      res.status(400).json({ success: false, error: '视频权限值无效' })
+      return
+    }
+    updates.push('video_enabled = ?')
+    params.push(parsed ? 1 : 0)
   }
 
   if (note !== undefined) {

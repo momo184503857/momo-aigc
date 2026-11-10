@@ -13,6 +13,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isLoggedIn = computed(() => !!token.value && !!user.value)
   const isAdmin = computed(() => user.value?.role === 'admin')
+  const canImage = computed(() => user.value?.image_enabled !== false)
+  const canVideo = computed(() => user.value?.video_enabled === true)
   // 展示名优先级：nickname > username > email
   const displayName = computed(() => user.value?.nickname || user.value?.username || user.value?.email || '')
 
@@ -103,5 +105,5 @@ export const useAuthStore = defineStore('auth', () => {
     return res.data.data.theme_color
   }
 
-  return { token, user, loading, isLoggedIn, isAdmin, displayName, login, register, loginWithCode, fetchUser, logout, clear, updateThemeColor, applyGenerationPrefs }
+  return { token, user, loading, isLoggedIn, isAdmin, canImage, canVideo, displayName, login, register, loginWithCode, fetchUser, logout, clear, updateThemeColor, applyGenerationPrefs }
 })

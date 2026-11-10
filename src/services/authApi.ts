@@ -9,6 +9,8 @@ export interface UserInfo {
   nickname?: string
   role: string
   points: number
+  image_enabled?: boolean
+  video_enabled?: boolean
   theme_color?: ThemeAccent
   generation_call_mode?: GenerationCallMode
   server_key_refs?: string[]

@@ -50,6 +50,7 @@ const assets = ref<Asset[]>([])
 const promptBox = ref<{ parts: () => PromptPart[] } | null>(null)
 
 const current = computed(() => models.value.find((item) => item.id === modelId.value) ?? null)
+const referenceLabel = computed(() => current.value?.family === 'kling' ? '全能参考生视频' : '全模态参考生视频')
 const pending = computed(() => tasks.value.some((task) => ['submitted', 'queued', 'in_progress'].includes(task.status)))
 const priceText = computed(() => {
   const credits = current.value?.credits?.[resolution.value]
@@ -278,7 +279,7 @@ onUnmounted(() => window.clearInterval(timer))
     <template #header>
       <div class="flex items-center gap-1">
         <h1>视频生成</h1>
-        <FieldHint label="视频生成">仅管理员。结果为 MP4，关闭页面后仍会在后台更新。</FieldHint>
+        <FieldHint label="视频生成">结果为 MP4，关闭页面后仍会在后台更新。</FieldHint>
       </div>
     </template>
     <div class="grid items-start gap-4 lg:grid-cols-[32rem_minmax(0,1fr)]">
@@ -295,11 +296,11 @@ onUnmounted(() => window.clearInterval(timer))
             </Select>
           </div>
           <div class="flex items-center gap-2">
-            <ToggleGroup type="single" variant="outline" :model-value="mode" @update:model-value="(v) => { if (v === 'image' || v === 'reference') mode = v }">
+            <ToggleGroup type="single" variant="outline" class="max-w-full flex-wrap" :model-value="mode" @update:model-value="(v) => { if (v === 'image' || v === 'reference') mode = v }">
+              <ToggleGroupItem value="reference">{{ referenceLabel }}</ToggleGroupItem>
               <ToggleGroupItem value="image">图生视频</ToggleGroupItem>
-              <ToggleGroupItem value="reference">参考生视频</ToggleGroupItem>
             </ToggleGroup>
-            <FieldHint label="生成方式">图生视频用首帧和可选尾帧。参考生视频用多张参考图或参考视频，两者不能混在一次请求里。</FieldHint>
+            <FieldHint label="生成方式">图生视频用首帧和可选尾帧。万相叫全模态参考生视频，可灵叫全能参考生视频，用参考图或参考视频。两者不能混在一次请求里。</FieldHint>
           </div>
           <template v-if="mode === 'image'">
           <Textarea v-model="prompt" :rows="4" maxlength="20000" placeholder="画面描述" aria-label="提示词" />

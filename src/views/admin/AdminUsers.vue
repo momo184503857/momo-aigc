@@ -38,6 +38,7 @@ import {
   DialogTitle,
 } from '@/components/design-system/primitives/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/design-system/primitives/radio-group'
+import { Switch } from '@/components/design-system/primitives/switch'
 import {
   Table,
   TableBody,
@@ -70,6 +71,8 @@ interface UserItem {
   last_active_at: string | null
   created_at: string
   admin_note: string | null
+  image_enabled: boolean
+  video_enabled: boolean
 }
 
 const users = ref<UserItem[]>([])
@@ -105,6 +108,8 @@ function applySort(key: string, order: 'asc' | 'desc' | null) {
 const createVisible = ref(false)
 const createUsername = ref('')
 const createPassword = ref('')
+const createImage = ref(true)
+const createVideo = ref(false)
 const showCreatePassword = ref(false)
 const createLoading = ref(false)
 
@@ -114,7 +119,10 @@ const editUser = ref<UserItem | null>(null)
 const editStatus = ref('')
 const editRole = ref('')
 const editNote = ref('')
+const editImage = ref(true)
+const editVideo = ref(false)
 const editLoading = ref(false)
+const permissionBusy = ref('')
 
 async function loadUsers() {
   loading.value = true
@@ -130,7 +138,11 @@ async function loadUsers() {
       params.order = sortOrder.value
     }
     const res = await adminApi.listUsers(params)
-    users.value = res.data.data.list || []
+    users.value = (res.data.data.list || []).map((row: UserItem) => ({
+      ...row,
+      image_enabled: !!row.image_enabled,
+      video_enabled: !!row.video_enabled,
+    }))
     total.value = res.data.data.total || 0
     // 若当前页已超出总页数（如搜索后数据变少），回退到最后一页
     const maxPage = Math.max(1, Math.ceil(total.value / pageSize.value))
@@ -173,6 +185,15 @@ function resetFilters() {
   reloadFromFirstPage()
 }
 
+function openCreate() {
+  createUsername.value = ''
+  createPassword.value = ''
+  createImage.value = true
+  createVideo.value = false
+  showCreatePassword.value = false
+  createVisible.value = true
+}
+
 async function handleCreate() {
   if (!createUsername.value || !createPassword.value) {
     warning('请输入用户名和密码')
@@ -180,16 +201,37 @@ async function handleCreate() {
   }
   createLoading.value = true
   try {
-    await adminApi.createUser(createUsername.value, createPassword.value)
+    await adminApi.createUser(createUsername.value, createPassword.value, {
+      image_enabled: createImage.value,
+      video_enabled: createVideo.value,
+    })
     success('创建成功')
     createVisible.value = false
     createUsername.value = ''
     createPassword.value = ''
+    createImage.value = true
+    createVideo.value = false
     await loadUsers()
   } catch (e: any) {
     error(e.response?.data?.error || '创建失败')
   } finally {
     createLoading.value = false
+  }
+}
+
+async function setPermission(row: UserItem, key: 'image_enabled' | 'video_enabled', value: boolean) {
+  if (row[key] === value) return
+  const token = `${row.id}:${key}`
+  const previous = row[key]
+  row[key] = value
+  permissionBusy.value = token
+  try {
+    await adminApi.updateUser(row.id, { [key]: value })
+  } catch (e: any) {
+    row[key] = previous
+    error(e.response?.data?.error || '保存权限失败')
+  } finally {
+    if (permissionBusy.value === token) permissionBusy.value = ''
   }
 }
 
@@ -209,6 +251,8 @@ function openEdit(user: UserItem) {
   editStatus.value = user.status
   editRole.value = user.role
   editNote.value = user.admin_note || ''
+  editImage.value = !!user.image_enabled
+  editVideo.value = !!user.video_enabled
   editVisible.value = true
 }
 
@@ -219,6 +263,8 @@ async function handleEdit() {
       status: editStatus.value,
       role: editRole.value,
       note: editNote.value,
+      image_enabled: editImage.value,
+      video_enabled: editVideo.value,
     })
     success('保存成功')
     editVisible.value = false
@@ -283,12 +329,12 @@ onMounted(() => {
 <template>
   <BasicPage title="用户管理" sticky>
     <template #actions>
-      <FieldHint label="用户管理">管理账户，增加或减少用户积分。1 积分＝1 元。</FieldHint>
+      <FieldHint label="用户管理">管理账户，增加或减少用户积分。1 积分＝1 元。图片权限默认开启，视频权限默认关闭。</FieldHint>
       <Button  variant="outline" :disabled="loading" @click="loadUsers">
         <RefreshCw :class="loading ? 'animate-spin' : ''" />
         刷新
       </Button>
-      <Button  @click="createVisible = true">
+      <Button  @click="openCreate">
         <UserRoundPlus />
         创建用户
       </Button>
@@ -325,6 +371,8 @@ onMounted(() => {
               <TableHead class="min-w-[170px]">用户</TableHead>
               <TableHead class="min-w-[180px]">邮箱</TableHead>
               <TableHead class="w-[92px]">状态</TableHead>
+              <TableHead class="w-[88px]">图片权限</TableHead>
+              <TableHead class="w-[88px]">视频权限</TableHead>
               <TableHead class="whitespace-nowrap">积分余额</TableHead>
               <TableHead class="min-w-[150px]">备注</TableHead>
               <TableHead class="w-[120px]" title="提交 / 成功 / 失败">产出</TableHead>
@@ -373,6 +421,24 @@ onMounted(() => {
                     {{ row.status === 'active' ? '正常' : '已禁用' }}
                   </Badge>
                 </TableCell>
+                <TableCell>
+                  <Switch
+                    size="sm"
+                    :model-value="row.image_enabled"
+                    :disabled="permissionBusy === `${row.id}:image_enabled`"
+                    :aria-label="`${row.username} 图片权限`"
+                    @update:model-value="(v: boolean) => setPermission(row, 'image_enabled', v)"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Switch
+                    size="sm"
+                    :model-value="row.video_enabled"
+                    :disabled="permissionBusy === `${row.id}:video_enabled`"
+                    :aria-label="`${row.username} 视频权限`"
+                    @update:model-value="(v: boolean) => setPermission(row, 'video_enabled', v)"
+                  />
+                </TableCell>
                 <TableCell class="tabular-nums">
                   <span class="whitespace-nowrap">{{ formatCredits(row.points) }}</span>
                 </TableCell>
@@ -407,7 +473,7 @@ onMounted(() => {
             </template>
 
             <TableRow v-else>
-              <TableCell colspan="9" class="h-24 text-center">
+              <TableCell colspan="11" class="h-24 text-center">
                 <Empty>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
@@ -533,6 +599,14 @@ onMounted(() => {
               </Button>
             </div>
           </div>
+          <div class="flex items-center justify-between gap-3">
+            <Label for="create-image">图片权限</Label>
+            <Switch id="create-image" v-model="createImage" aria-label="图片权限" />
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <Label for="create-video">视频权限</Label>
+            <Switch id="create-video" v-model="createVideo" aria-label="视频权限" />
+          </div>
         </form>
         <DialogFooter>
           <Button variant="outline" @click="createVisible = false">取消</Button>
@@ -577,6 +651,14 @@ onMounted(() => {
                 <Label for="edit-role-admin" class="font-normal">管理员</Label>
               </div>
             </RadioGroup>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <Label for="edit-image">图片权限</Label>
+            <Switch id="edit-image" v-model="editImage" aria-label="图片权限" />
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <Label for="edit-video">视频权限</Label>
+            <Switch id="edit-video" v-model="editVideo" aria-label="视频权限" />
           </div>
           <div class="grid gap-2">
             <Label for="edit-note">备注</Label>

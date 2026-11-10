@@ -107,7 +107,10 @@ assert.equal(protocol.resolveKlingBase(''), 'https://api-beijing.klingai.com')
 assert.equal(protocol.resolveKlingBase('https://api-singapore.klingai.com'), 'https://api-singapore.klingai.com')
 
 db.exec(`
-  CREATE TABLE users (id INTEGER PRIMARY KEY, points REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', last_active_at TEXT);
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY, points REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', last_active_at TEXT,
+    image_enabled INTEGER NOT NULL DEFAULT 1, video_enabled INTEGER NOT NULL DEFAULT 0
+  );
   CREATE TABLE ai_logical_models (id INTEGER PRIMARY KEY, code TEXT, name TEXT, kind TEXT, default_params TEXT, status TEXT, deleted_at TEXT);
   CREATE TABLE api_providers (id INTEGER PRIMARY KEY, code TEXT, name TEXT, base_url TEXT, adapter TEXT, status TEXT);
   CREATE TABLE channel_model_prices (
@@ -122,7 +125,7 @@ db.exec(`
     id INTEGER PRIMARY KEY, provider_id INTEGER, model_id TEXT, logical_model_id INTEGER,
     supports_video INTEGER, status TEXT, route_enabled INTEGER, route_priority INTEGER
   );
-  INSERT INTO users (id, points) VALUES (2, 100);
+  INSERT INTO users (id, points, video_enabled) VALUES (1, 0, 0), (2, 100, 0), (3, 100, 1);
   INSERT INTO ai_logical_models (id, code, name, kind, status, default_params) VALUES (
     1, 'wan3.0-video', '万相 3.0', 'video', 'active',
     '{"resolutions":["480P","720P","1080P"],"aspectRatios":["adaptive","16:9"],"durationMin":2,"durationMax":30,"smartDuration":true,"audio":true,"maxPromptChars":20000}'
@@ -141,6 +144,7 @@ await new Promise<void>((resolve) => server.once('listening', () => resolve()))
 const port = (server.address() as { port: number }).port
 const userToken = signToken({ userId: 1, username: 'employee', role: 'user' })
 const adminToken = signToken({ userId: 2, username: 'admin', role: 'admin' })
+const videoUserToken = signToken({ userId: 3, username: 'editor', role: 'user' })
 
 async function call(pathname: string, token: string, method = 'GET', body?: unknown) {
   const response = await fetch(`http://127.0.0.1:${port}${pathname}`, {
@@ -157,37 +161,52 @@ try {
   const deniedPost = await call('/api/videos', userToken, 'POST', { logicalModelId: 1, prompt: 'x' })
   assert.equal(deniedGet.status, 403)
   assert.equal(deniedPost.status, 403)
-  const listed = await call('/api/videos', adminToken)
+  assert.match(deniedGet.json.error || '', /无视频权限/)
+  const adminDenied = await call('/api/videos', adminToken)
+  const adminDeniedPost = await call('/api/videos', adminToken, 'POST', { logicalModelId: 1, prompt: 'x' })
+  assert.equal(adminDenied.status, 403)
+  assert.equal(adminDeniedPost.status, 403)
+  const listed = await call('/api/videos', videoUserToken)
   assert.equal(listed.status, 200)
   assert.deepEqual(listed.json.data, [])
-  const textGone = await call('/api/videos', adminToken, 'POST', {
+  const textGone = await call('/api/videos', videoUserToken, 'POST', {
     logicalModelId: 1, prompt: '小猫在屋顶跑', mode: 'text', resolution: '480P', ratio: '16:9', duration: 5,
   })
   assert.equal(textGone.status, 400)
-  assert.match(textGone.json.error || '', /图生视频|参考生视频/)
-  const missingKey = await call('/api/videos', adminToken, 'POST', {
+  assert.match(textGone.json.error || '', /图生视频/)
+  assert.match(textGone.json.error || '', /全模态参考生视频/)
+  assert.match(textGone.json.error || '', /全能参考生视频/)
+  const missingKey = await call('/api/videos', videoUserToken, 'POST', {
     logicalModelId: 1, prompt: '小猫在屋顶跑', mode: 'image', resolution: '480P', ratio: '16:9', duration: 5,
     firstFrameUrl: '/api/files/inputs/1/a.png',
   })
   assert.equal(missingKey.status, 400)
   assert.match(missingKey.json.error || '', /API Key/)
   assert.doesNotMatch(missingKey.json.error || '', /BAILIAN_API_KEY|KLING_API_KEY|环境变量/)
-  const models = await call('/api/videos/models', adminToken)
+  const models = await call('/api/videos/models', videoUserToken)
   assert.equal(models.json.data[0].code, 'wan3.0-video')
   assert.equal(models.json.data[0].ready, false)
   const sidebar = fs.readFileSync(path.resolve('src/components/SidebarMenu.vue'), 'utf8')
   const router = fs.readFileSync(path.resolve('src/router/index.ts'), 'utf8')
-  assert.match(sidebar, /auth\.isAdmin/)
+  assert.match(sidebar, /canVideo/)
   assert.match(sidebar, /videoItem/)
-  assert.match(router, /requiresAdmin: true/)
-  assert.match(router, /path: '\/video'/)
+  assert.doesNotMatch(sidebar, /auth\.isAdmin/)
+  const videoRoute = router.slice(router.indexOf("path: '/video'"), router.indexOf("path: '/workspace'"))
+  assert.match(videoRoute, /requiresVideo: true/)
+  assert.doesNotMatch(videoRoute, /requiresAdmin/)
   const example = fs.readFileSync(path.resolve('.env.example'), 'utf8')
   assert.doesNotMatch(example, /BAILIAN_API_KEY=/)
   assert.doesNotMatch(example, /KLING_API_KEY=/)
   assert.doesNotMatch(example, /DASHSCOPE_API_KEY=/)
   const page = fs.readFileSync(path.resolve('src/views/video/VideoPage.vue'), 'utf8')
   assert.doesNotMatch(page, /文生视频/)
-  console.log('Video generation checks passed: protocol, pricing, admin gate, missing key')
+  assert.doesNotMatch(page, />参考生视频</)
+  assert.match(page, /全模态参考生视频/)
+  assert.match(page, /全能参考生视频/)
+  const referenceTab = page.indexOf('value="reference"')
+  const imageTab = page.indexOf('value="image"')
+  assert.ok(referenceTab !== -1 && imageTab !== -1 && referenceTab < imageTab)
+  console.log('Video generation checks passed: protocol, pricing, permission gate, missing key')
 } finally {
   await new Promise<void>((resolve) => server.close(() => resolve()))
   db.close()

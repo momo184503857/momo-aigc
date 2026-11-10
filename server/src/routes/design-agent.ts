@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
+import { requireImagePermission } from '../middleware/generationAccess.js'
 import { userRateLimit } from '../middleware/userRateLimit.js'
 import { getAdapter } from '../providers/index.js'
 import type { ChatImage } from '../providers/types.js'
@@ -22,7 +23,7 @@ import { safeJson } from './design.js'
  */
 
 export const designAgentRouter = Router()
-designAgentRouter.use(authMiddleware)
+designAgentRouter.use(authMiddleware, requireImagePermission)
 
 const MAX_IMAGES_PER_TURN = 8
 const MAX_ACTIONS = 8
