@@ -40,6 +40,7 @@ import { resolveNodeInputs } from '@/modules/workflow/engine/basicRunner'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { UiImagePreview } from '@/components/design-system'
 import { useImagePreview } from '@/composables/useImagePreview'
+import { randomUUID } from '@/utils/randomId'
 
 const props = defineProps<NodeProps<WorkflowCanvasNodeData>>()
 const store = useWorkflowStore()
@@ -61,7 +62,7 @@ async function onNodeImageUpload(event: Event) {
   const file = input.files?.[0]
   if (!file) return
   const url = await readFileAsDataUrl(file)
-  const image = { id: crypto.randomUUID(), fileName: file.name, localPath: url, previewUrl: url }
+  const image = { id: randomUUID(), fileName: file.name, localPath: url, previewUrl: url }
   store.updateNodeConfig(workflowNode.value.id, { images: [image] })
   input.value = ''
 }

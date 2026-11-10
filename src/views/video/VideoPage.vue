@@ -17,6 +17,7 @@ import { UiNumberInput } from '@/components/design-system'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { ossApi } from '@/services/ossApi'
 import { formatRmbFromCredits } from '@/services/userFacingChannels'
+import { randomUUID } from '@/utils/randomId'
 import { videoApi, type VideoModelOption, type VideoTask } from '@/services/videoApi'
 
 defineOptions({ name: 'Video' })
@@ -185,7 +186,7 @@ async function addReferences(files: File[]) {
     uploading.value = 'mixed'
     try {
       const stored = await ossApi.upload(file, 'inputs')
-      assets.value = [...assets.value, { id: crypto.randomUUID(), kind, url: stored.publicUrl, preview, duration }]
+      assets.value = [...assets.value, { id: randomUUID(), kind, url: stored.publicUrl, preview, duration }]
     } catch (e) {
       error(e, '上传失败')
     } finally {

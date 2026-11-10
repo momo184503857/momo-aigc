@@ -5,6 +5,7 @@ import { ref } from 'vue'
 import { UiEmptyState } from '@/components/design-system'
 import { Button } from '@/components/design-system/primitives/button'
 import type { WorkflowNode, LocalImageAsset } from '@/modules/workflow/types/workflow'
+import { randomUUID } from '@/utils/randomId'
 
 const props = defineProps<{ node: WorkflowNode }>()
 const emit = defineEmits<{ update: [patch: Record<string, unknown>] }>()
@@ -30,7 +31,7 @@ async function handleFiles(event: Event) {
   for (const file of files) {
     const previewUrl = await readFileAsDataUrl(file)
     newImages.push({
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       fileName: file.name,
       localPath: previewUrl,
       previewUrl,

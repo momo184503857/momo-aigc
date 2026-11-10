@@ -25,16 +25,12 @@ import type { RunnerCallbacks } from '@/modules/workflow/engine/executor'
 import { canvasApi } from '@/services/canvasApi'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useUiFeedback } from '@/composables/useUiFeedback'
+import { randomUUID } from '@/utils/randomId'
 
 type CanvasNode = Node<WorkflowCanvasNodeData>
 type CanvasEdge = Edge<WorkflowCanvasEdgeData>
 
-const createId = (prefix: string): string => {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return `${prefix}_${crypto.randomUUID()}`
-  }
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-}
+const createId = (prefix: string): string => `${prefix}_${randomUUID()}`
 
 const deepClone = <T>(obj: T): T => {
   try {

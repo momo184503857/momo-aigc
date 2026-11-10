@@ -4,6 +4,7 @@ import { resolveNodeInputs } from '@/modules/workflow/engine/basicRunner'
 import { collectImageAssets } from '@/modules/workflow/utils/imageAssets'
 import { canvasApi } from '@/services/canvasApi'
 import { ossApi } from '@/services/ossApi'
+import { randomUUID } from '@/utils/randomId'
 
 const PRESET_RATIOS: Record<string, [number, number]> = {
   '1:1': [1, 1],
@@ -121,7 +122,7 @@ const imageCrop: NodeModule = {
         })
         const uploaded = await ossApi.upload(file, 'inputs')
         const outAsset: LocalImageAsset = {
-          id: crypto.randomUUID(),
+          id: randomUUID(),
           fileName: file.name,
           localPath: uploaded.publicUrl,
           previewUrl: uploaded.publicUrl,

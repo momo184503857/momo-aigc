@@ -5,6 +5,7 @@ import { collectImageAssets, assetUrl } from '@/modules/workflow/utils/imageAsse
 import { canvasApi } from '@/services/canvasApi'
 import { generateImage } from '@/services/imageGeneration'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
+import { randomUUID } from '@/utils/randomId'
 
 const imageAi: NodeModule = {
   type: 'image-ai',
@@ -125,7 +126,7 @@ const imageAi: NodeModule = {
 
       // 构建图片资源列表
       const imageList: LocalImageAsset[] = result.resultUrls.map((url, idx) => ({
-        id: crypto.randomUUID(),
+        id: randomUUID(),
         fileName: `${result.taskNo || 'canvas'}-${idx + 1}.png`,
         localPath: url,
         previewUrl: url,
