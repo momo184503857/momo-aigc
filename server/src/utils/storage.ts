@@ -86,6 +86,20 @@ export async function saveImage(opts: {
   return { url, objectKey, bucket: cfg.oss.bucket }
 }
 
+/** 视频结果转存。扩展名固定 mp4，避免被图片后缀规则改成 png。 */
+export async function importVideoFromUrl(opts: {
+  userId: number
+  taskNo: string
+  sourceUrl: string
+}): Promise<{ url: string; objectKey: string }> {
+  const resp = await fetch(opts.sourceUrl, { signal: AbortSignal.timeout(180_000) })
+  if (!resp.ok) throw new Error(`下载视频失败（HTTP ${resp.status}）`)
+  const buffer = Buffer.from(await resp.arrayBuffer())
+  if (buffer.length === 0) throw new Error('视频内容为空')
+  const stored = await saveImage({ scope: 'results', userId: opts.userId, buffer, mimeType: 'video/mp4', ext: 'mp4' })
+  return { url: stored.url, objectKey: stored.objectKey }
+}
+
 /** 结果图转存：direct=服务端直接下载落盘（无需 FC Worker）；oss=经 Worker 流式转存 */
 export async function importResultFromUrl(opts: {
   userId: number

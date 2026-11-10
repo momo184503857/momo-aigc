@@ -16,7 +16,9 @@ const route = useRoute()
 
 const narrowScreen = useMediaQuery('(max-width: 1023px)')
 const { canvasMode, composerWidth, panelWidth } = useStudioCanvas()
+const hideTaskPanel = computed(() => route.meta.hideTaskPanel === true)
 const contentStyle = computed(() => {
+  if (hideTaskPanel.value) return {}
   // 创作页：表单定宽，右侧由任务面板的结果画布铺满。
   if (canvasMode.value) return { flex: `0 0 ${composerWidth.value}px`, width: composerWidth.value + 'px' }
   if (taskPanel.isSideBySide && !narrowScreen.value) {
@@ -48,7 +50,7 @@ onMounted(() => {
     </SidebarInset>
 
     <!-- Task Panel (global) -->
-    <TaskPanel />
+    <TaskPanel v-if="!hideTaskPanel" />
 
     <!-- Help Drawer (global, user-facing pages only) -->
     <HelpDrawer />

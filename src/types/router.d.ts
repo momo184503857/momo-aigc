@@ -5,5 +5,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** 当前页面对应的帮助文档 key（helpRegistry 中的键） */
     helpKey?: string
+    /** 视频等独立结果页不让出生图任务面板占住右侧 */
+    hideTaskPanel?: boolean
   }
 }

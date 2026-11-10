@@ -34,6 +34,24 @@ export async function postJson(
   }
 }
 
+export async function getJson(
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs = 60_000,
+): Promise<PostJsonResult> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(url, { method: 'GET', headers, signal: controller.signal })
+    const text = await res.text()
+    let json: any = null
+    try { json = text ? JSON.parse(text) : null } catch { /* 非 JSON 响应 */ }
+    return { status: res.status, json, text }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** multipart 表单 POST（不设 content-type，由 fetch 自动带 boundary）；响应解析与 postJson 一致 */
 export async function postForm(
   url: string,

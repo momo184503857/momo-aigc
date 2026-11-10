@@ -27,8 +27,9 @@ http.interceptors.request.use((config) => {
 http.interceptors.response.use(
   (res) => {
     const url = String(res.config.url || '')
-    if ((res.config.method === 'post' && url === '/generations') ||
-      (/\/generations\/[^/]+\/status$/.test(url) && ['completed', 'failed'].includes(res.data?.data?.status))) {
+    if ((res.config.method === 'post' && (url === '/generations' || url === '/videos')) ||
+      (/\/generations\/[^/]+\/status$/.test(url) && ['completed', 'failed'].includes(res.data?.data?.status)) ||
+      (url.startsWith('/videos') && ['completed', 'failed'].includes(res.data?.data?.status))) {
       window.dispatchEvent(new Event('momo-points-changed'))
     }
     return res

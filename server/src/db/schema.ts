@@ -4,6 +4,8 @@ import { initImageRetentionSchema } from '../utils/imageRetentionSchema.js'
 import { initByokSchema } from './byokSchema.js'
 import { initCallModeSchema } from './callModeSchema.js'
 import { initChannelPrices, seedVerifiedToapisCreditPrices } from './channelPrices.js'
+import { initVideoSchema } from './videoSchema.js'
+import { seedVideoChannels } from './seedVideoChannels.js'
 import { db } from './index.js'
 import { config } from '../config.js'
 import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBananaProModelId, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedToapisGptImage26, seedYilianChannel } from './seedApiProviders.js'
@@ -1109,6 +1111,8 @@ export function initSchema(): void {
   initCallModeSchema(db)
   initChannelPrices(db)
   seedVerifiedToapisCreditPrices(db)
+  initVideoSchema(db)
+  seedVideoChannels()
   seedToapisGptImage26()
   initEditableGenerationPrompts(db)
   console.log('[DB] Schema initialized')

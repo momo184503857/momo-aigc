@@ -5,6 +5,8 @@ import { toapisImageAdapter } from './toapisImage.js'
 import { openaiImageAdapter } from './openaiImage.js'
 import { volcengineImageAdapter } from './volcengineImage.js'
 import { geminiImageAdapter } from './geminiImage.js'
+import { bailianVideoAdapter } from './bailianVideo.js'
+import { klingVideoAdapter } from './klingVideo.js'
 
 /**
  * 适配器注册表：api_providers.adapter 列的值 → 适配器实例。
@@ -23,6 +25,8 @@ register(toapisImageAdapter)        // toapis：生图（异步任务式）+ 文
 register(openaiImageAdapter)        // openai_image：生图（同步）
 register(volcengineImageAdapter)    // volcengine_image：火山 Ark 生图（同步）
 register(geminiImageAdapter)        // gemini_image：Gemini 原生生图（同步，/v1beta generateContent）
+register(bailianVideoAdapter)       // bailian_video：阿里云百炼万相视频
+register(klingVideoAdapter)         // kling_video：可灵官方视频
 
 export function getAdapter(code: string): ProviderAdapter {
   const adapter = adapters.get(code)

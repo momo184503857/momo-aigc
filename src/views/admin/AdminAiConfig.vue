@@ -384,6 +384,11 @@ async function saveDefaultVision(value: string) {
 
 // ── 逻辑模型（代码内置清单 server/src/db/logicalModels.ts；仅显示名可改）──
 const allLogicalModels = ref<LogicalModelRow[]>([])
+const logicalKind = ref<'image' | 'video' | 'text'>('image')
+const visibleLogicalModels = computed(() => allLogicalModels.value.filter((row) => row.kind === logicalKind.value))
+function setLogicalKind(value: unknown) {
+  if (value === 'image' || value === 'video' || value === 'text') logicalKind.value = value
+}
 const modelOrderOpen = ref(false)
 const modelCatalog = useModelCatalogStore()
 async function modelOrderSaved() {
@@ -444,9 +449,16 @@ async function commitRename(row: LogicalModelRow) {
   }
 }
 
+function kindLabel(kind: LogicalModelRow['kind']): string {
+  if (kind === 'image') return '图片'
+  if (kind === 'video') return '视频'
+  return '文字'
+}
+
 function catalogSaleSummary(row: LogicalModelRow): string {
+  if (row.kind === 'video') return '标价在渠道价格'
   const resolutions = row.defaultParams.resolutions ?? []
-  if (!resolutions.length) return '无分辨率目录'
+  if (!resolutions.length) return '无分辨率'
   return resolutions.map((resolution) => {
     const price = row.salePricing?.[resolution]
     return typeof price === 'number' ? `${resolution} ${fmtCost(price)}` : `${resolution} 未登记`
@@ -459,7 +471,8 @@ function logicalCapabilitySummary(row: LogicalModelRow): string {
   const parts: string[] = []
   if (p.resolutions?.length) parts.push(p.resolutions.join('/'))
   const ratioCount = p.aspectRatios?.length ?? Object.values(p.aspectRatiosByResolution ?? {})[0]?.length ?? 0
-  if (ratioCount) parts.push(`${ratioCount} 种宽高比`)
+  if (ratioCount) parts.push(`${ratioCount} 种比例`)
+  if (row.kind === 'video' && p.durationMin) parts.push(`${p.durationMin}–${p.durationMax} 秒`)
   if (p.maxReferenceImages !== undefined) parts.push(`参考图≤${p.maxReferenceImages}`)
   return parts.join(' · ') || '—'
 }
@@ -536,7 +549,9 @@ async function saveRouteConfig() {
   if (!routeEditing.value) return
   routeSaving.value = true
   try {
-    await aiConfigApi.updateLogicalModel(routeEditing.value.id, { sale_pricing: saleDraft.value })
+    if (routeEditing.value.kind !== 'video') {
+      await aiConfigApi.updateLogicalModel(routeEditing.value.id, { sale_pricing: saleDraft.value })
+    }
     if (routeDraft.value.length) await aiConfigApi.updateLogicalModelRouteConfig(
       routeEditing.value.id,
       routeDraft.value.map((route) => ({ channelModelId: route.channelModelId, enabled: route.routeEnabled })),
@@ -804,6 +819,7 @@ onMounted(() => {
                         </TableCell>
                         <TableCell class="text-center">
                           <Badge v-if="row.supports_image_gen" variant="warning">生图</Badge>
+                          <Badge v-else-if="row.supports_video" variant="secondary">视频</Badge>
                           <span v-else class="text-muted-foreground/60">—</span>
                         </TableCell>
                         <TableCell class="text-center">
@@ -856,73 +872,57 @@ onMounted(() => {
         </div>
       </TabsContent>
 
-      <!-- ═══ Tab 2：逻辑模型（代码内置清单，仅显示名可改）═══ -->
       <TabsContent value="logical">
         <section class="rounded-lg border bg-card p-4">
-          <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div class="mb-3 flex flex-wrap items-center gap-2">
             <h3 class="text-sm font-semibold">逻辑模型</h3>
-            <ModelFieldHelp label="逻辑模型">标准模型能力由平台代码定义。管理员维护显示名。按模型和分辨率设置统一积分售价，与渠道成本独立。</ModelFieldHelp>
-            <Button variant="outline" size="sm" class="ml-auto" :disabled="!allLogicalModels.some(model => model.kind === 'image')" @click="modelOrderOpen = true"><GripVertical class="size-4" />模型排序</Button>
+            <ModelFieldHelp label="逻辑模型">能力由代码定义。这里改显示名、渠道开关和图片售价。视频标价在「渠道价格」。</ModelFieldHelp>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              :model-value="logicalKind"
+              @update:model-value="setLogicalKind"
+            >
+              <ToggleGroupItem value="image">图片</ToggleGroupItem>
+              <ToggleGroupItem value="video">视频</ToggleGroupItem>
+              <ToggleGroupItem value="text">文字</ToggleGroupItem>
+            </ToggleGroup>
+            <Button v-if="logicalKind === 'image'" variant="outline" size="sm" class="ml-auto" :disabled="!allLogicalModels.some(model => model.kind === 'image')" @click="modelOrderOpen = true"><GripVertical class="size-4" />排序</Button>
           </div>
-          <!-- 滚动盒必须是 Table 自带的 table-container：外层 div 滚动时 sticky 表头会被内层 overflow-x-auto 容器吃掉 -->
-          <div class="overflow-hidden rounded-lg border ">
-            <Table >
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Code</TableHead>
-                  <TableHead>显示名</TableHead>
-                  <TableHead class="w-20 text-center">类型</TableHead>
-                  <TableHead>能力定义</TableHead>
-                  <TableHead class="min-w-80"><span class="inline-flex items-center gap-1">积分售价<ModelFieldHelp label="积分售价">1 积分＝1 元，按生成张数计费。</ModelFieldHelp></span></TableHead>
-                  <TableHead class="w-28 text-center">关联渠道模型</TableHead>
-                  <TableHead class="w-40 text-center">操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow v-for="row in allLogicalModels" :key="row.id">
-                  <TableCell class="max-w-56 truncate" :title="row.code">{{ row.code }}</TableCell>
-                  <TableCell>
+          <div v-if="visibleLogicalModels.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <article v-for="row in visibleLogicalModels" :key="row.id" class="flex flex-col gap-2 rounded-lg border p-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex min-w-0 items-center gap-1">
                     <Input
                       v-if="renamingId === row.id"
-                      v-model="renamingValue"  maxlength="100"
+                      v-model="renamingValue"
+                      maxlength="100"
+                      :aria-label="`${row.code} 显示名`"
                       @keyup.enter="commitRename(row)"
                       @keyup.esc="renamingId = null"
                       @blur="commitRename(row)"
                     />
-                    <div v-else class="flex min-h-6 items-center gap-1.5">
-                      <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
-                      <Button variant="ghost" size="sm"  @click="startRename(row)"><Pencil />改名</Button>
-                    </div>
-                  </TableCell>
-                  <TableCell class="text-center">
-                    <Badge :variant="row.kind === 'image' ? 'warning' : 'secondary'">
-                      {{ row.kind === 'image' ? '生图' : '文字' }}
-                    </Badge>
-                  </TableCell>
-                  <TableCell><ModelFieldHelp :label="`${row.name} 能力定义`">{{ logicalCapabilitySummary(row) }}</ModelFieldHelp></TableCell>
-                  <TableCell>
-                    <div v-if="row.kind === 'image'" class="text-xs leading-relaxed">{{ catalogSaleSummary(row) }}</div>
-                    <span v-else class="text-muted-foreground/60">—</span>
-                  </TableCell>
-                  <TableCell class="text-center">{{ row.modelCount }}</TableCell>
-                  <TableCell class="text-center">
-                    <div class="flex items-center justify-center gap-1">
-                      <Button v-if="row.kind === 'image'" variant="ghost" size="sm" @click="openRouteEditor(row)">
-                        <Pencil />编辑
-                      </Button>
-                      <Button variant="ghost" size="sm" class="text-destructive hover:text-destructive" :disabled="deletingLogicalId !== null" :aria-label="`删除逻辑模型 ${row.name}`" @click="deleteLogicalModel(row)">
-                        <LoaderCircle v-if="deletingLogicalId === row.id" class="animate-spin" />
-                        <Trash2 v-else />删除
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-                <TableEmpty v-if="!allLogicalModels.length" :colspan="7">
-                  <UiEmptyState title="暂无数据" />
-                </TableEmpty>
-              </TableBody>
-            </Table>
+                    <span v-else class="truncate font-medium">{{ row.name }}</span>
+                    <ModelFieldHelp :label="row.name">{{ logicalCapabilitySummary(row) }}</ModelFieldHelp>
+                  </div>
+                  <div class="text-muted-foreground truncate text-xs">{{ row.code }}</div>
+                </div>
+                <Badge :variant="row.kind === 'image' ? 'warning' : 'secondary'">{{ kindLabel(row.kind) }}</Badge>
+              </div>
+              <p class="text-muted-foreground text-xs">{{ catalogSaleSummary(row) }}</p>
+              <p class="text-muted-foreground text-xs">{{ row.modelCount }} 个渠道</p>
+              <div class="mt-auto flex flex-wrap gap-1">
+                <Button v-if="renamingId !== row.id" variant="ghost" size="sm" @click="startRename(row)"><Pencil />改名</Button>
+                <Button v-if="row.kind !== 'text'" variant="ghost" size="sm" @click="openRouteEditor(row)"><Pencil />渠道</Button>
+                <Button variant="ghost" size="sm" class="text-destructive hover:text-destructive" :disabled="deletingLogicalId !== null" :aria-label="`删除逻辑模型 ${row.name}`" @click="deleteLogicalModel(row)">
+                  <LoaderCircle v-if="deletingLogicalId === row.id" class="animate-spin" />
+                  <Trash2 v-else />删除
+                </Button>
+              </div>
+            </article>
           </div>
+          <UiEmptyState v-else title="这一类还没有模型" />
         </section>
       </TabsContent>
 
@@ -1267,11 +1267,18 @@ onMounted(() => {
           <DialogTitle>{{ `编辑逻辑模型 · ${routeEditing?.name || ''}` }}</DialogTitle>
         </DialogHeader>
         <div v-if="routeDialog">
-          <div class="mb-4 space-y-3"><p class="text-sm">统一售价（积分／张），1 积分＝1 元</p><div v-for="r in routeEditing?.defaultParams.resolutions" :key="r" class="flex items-center gap-3"><Label :for="`sale-${r}`">{{ r }}</Label><Input :id="`sale-${r}`" v-model.number="saleDraft[r]" type="number" min="0" step="0.01" :aria-label="`${r} 积分售价`" /></div></div>
+          <div v-if="routeEditing?.kind === 'video'" class="mb-4 flex items-center gap-1 text-sm">
+            视频标价
+            <ModelFieldHelp label="视频标价">在「渠道价格」按积分填写。页面显示人民币，1000 积分＝¥35。留空则未定价，生成不扣积分。</ModelFieldHelp>
+          </div>
+          <div v-else class="mb-4 space-y-3">
+            <div class="flex items-center gap-1 text-sm">统一售价<ModelFieldHelp label="统一售价">1 积分＝1 元，按张计费。</ModelFieldHelp></div>
+            <div v-for="r in routeEditing?.defaultParams.resolutions" :key="r" class="flex items-center gap-3"><Label :for="`sale-${r}`">{{ r }}</Label><Input :id="`sale-${r}`" v-model.number="saleDraft[r]" type="number" min="0" step="0.01" :aria-label="`${r} 积分售价`" /></div>
+          </div>
           <div class="route-editor-intro">
             <div>
               <strong>{{ routeEditing?.code }}</strong>
-              <ModelFieldHelp label="渠道路由顺序">开启“参与路由”的渠道才会按下方顺序尝试；成本价只用于诊断，不参与排序。全分辨率共用同一路由顺序。</ModelFieldHelp>
+              <ModelFieldHelp label="渠道路由顺序">打开「参与路由」后按顺序尝试。成本价不参与排序。</ModelFieldHelp>
             </div>
           </div>
 
@@ -1335,7 +1342,7 @@ onMounted(() => {
               </div>
             </div>
           </div>
-          <UiEmptyState v-else title="该逻辑模型尚未接入生图渠道" />
+          <UiEmptyState v-else title="还没有渠道" />
         </div>
         <DialogFooter>
           <Button variant="outline" @click="routeDialog = false">取消</Button>

@@ -35,6 +35,7 @@ import { buyerShowRouter, adminBuyerShowRouter } from './routes/buyerShow.js'
 import { buyerShowBatchRouter } from './routes/buyerShowBatch.js'
 import { adminAiConfigRouter } from './routes/admin/aiConfig.js'
 import { generationsRouter, startClientDirectOrphanSweep, startUserRelaySweep, sweepOrphanTasks, waitForSyncTasks } from './routes/generations.js'
+import { videosRouter, startVideoSweep } from './routes/videos.js'
 import { modelsRouter } from './routes/models.js'
 import { myChannelsRouter } from './routes/myChannels.js'
 import { diagnostics } from './utils/diagnostics.js'
@@ -75,6 +76,7 @@ seed()
 sweepOrphanTasks()
 const stopClientDirectOrphanSweep = startClientDirectOrphanSweep()
 const stopUserRelaySweep = startUserRelaySweep()
+const stopVideoSweep = startVideoSweep()
 
 // Routes
 app.use('/api/auth', authRouter)
@@ -83,6 +85,7 @@ app.use('/api/oss', ossRouter)
 app.use('/api/templates', templatesRouter)
 app.use('/api/tasks', tasksRouter)
 app.use('/api/generations', generationsRouter)
+app.use('/api/videos', videosRouter)
 app.use('/api/models', modelsRouter)
 app.use('/api/my/channels', myChannelsRouter)
 app.use('/api/prompts', promptsRouter)
@@ -121,6 +124,7 @@ function shutdown() {
   console.log('[Server] Shutting down…')
   stopClientDirectOrphanSweep()
   stopUserRelaySweep()
+  stopVideoSweep()
   Promise.all([stopImageRetention(), waitForSyncTasks()]).finally(() => server.close(() => {
     void Promise.all([diagnostics.stop(), databaseProbe?.stop()]).finally(() => process.exit(0))
   }))

@@ -18,7 +18,7 @@ const ASPECTS_14 = ['1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3
 export interface LogicalModelSeed {
   code: string
   name: string
-  kind: 'image' | 'text'
+  kind: 'image' | 'text' | 'video'
   default_params: Record<string, unknown>
   /** 初始售卖价，单位为积分（1 积分 = ¥1）；后续由管理员维护。 */
   sale_pricing?: Record<string, number>
@@ -135,6 +135,50 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
       aspectRatios: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
       maxReferenceImages: 14,
       maxPromptChars: 1000,
+    },
+  },
+  // 视频售价不在代码里写死。管理员在「渠道价格」按分辨率填积分（1000 积分 = ¥35）。
+  // 单元格留空表示未定价：可以生成，不扣平台积分。正式价目确定后只改后台。
+  {
+    code: 'wan3.0-video',
+    name: '万相 3.0',
+    kind: 'video',
+    default_params: {
+      resolutions: ['480P', '720P', '1080P'],
+      aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+      durationMin: 2,
+      durationMax: 30,
+      smartDuration: true,
+      audio: true,
+      maxPromptChars: 20000,
+    },
+  },
+  {
+    code: 'wan3.0-video-prime',
+    name: '万相 3.0 高速',
+    kind: 'video',
+    default_params: {
+      resolutions: ['480P', '720P', '1080P'],
+      aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+      durationMin: 2,
+      durationMax: 30,
+      smartDuration: true,
+      audio: true,
+      maxPromptChars: 20000,
+    },
+  },
+  {
+    code: 'kling-4.0',
+    name: '可灵 4.0',
+    kind: 'video',
+    default_params: {
+      resolutions: ['720P', '1080P'],
+      aspectRatios: ['adaptive', '21:9', '16:9', '9:16', '1:1'],
+      durationMin: 3,
+      durationMax: 30,
+      smartDuration: false,
+      audio: false,
+      maxPromptChars: 11000,
     },
   },
   { code: 'gpt-5.5', name: 'GPT-5.5', kind: 'text', default_params: {} },

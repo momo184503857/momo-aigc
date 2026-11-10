@@ -1,10 +1,12 @@
 import type { Component } from 'vue'
-import { PenLine, Sparkles, Camera, ShoppingBag, Wrench, Workflow, LayoutTemplate, BookOpen, Image, Settings, Users, TrendingUp, ScrollText, Blocks, FolderOpen, Bot, House } from '@lucide/vue'
+import { PenLine, Sparkles, Camera, ShoppingBag, Wrench, Workflow, LayoutTemplate, BookOpen, Image, Settings, Users, TrendingUp, ScrollText, Blocks, FolderOpen, Bot, House, Clapperboard } from '@lucide/vue'
 export interface NavigationItem { path: string; title: string; icon: Component; componentName: string }
 const item = (path: string, title: string, icon: Component, componentName: string): NavigationItem => ({ path, title, icon, componentName })
 /** 一级创作入口：面向服饰卖家按「要出什么图」平铺，不再藏在悬停菜单里。 */
 export const homeItem = item('/home','首页',House,'Home')
 export const freeGenItem = item('/free-gen','自由生图',PenLine,'FreeGen')
+/** 仅管理员侧栏挂载。不要放进 navigationItems，避免普通用户菜单扫到。 */
+export const videoItem = item('/video','视频生成',Clapperboard,'Video')
 export const photographyItem = item('/photography','AI摄影',Camera,'Photography')
 export const buyerShowItem = item('/buyer-show','买家秀',ShoppingBag,'BuyerShow')
 export const creationModes = [

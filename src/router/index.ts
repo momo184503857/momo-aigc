@@ -43,6 +43,12 @@ const router = createRouter({
       meta: { title: '自由生图', requiresAuth: true },
     },
     {
+      path: '/video',
+      name: 'Video',
+      component: () => import('@/views/video/VideoPage.vue'),
+      meta: { title: '视频生成', requiresAuth: true, requiresAdmin: true, hideTaskPanel: true },
+    },
+    {
       path: '/workspace',
       name: 'Workspace',
       component: () => import('@/views/workspace/WorkspacePage.vue'),

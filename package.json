@@ -32,6 +32,7 @@
     "test:generation-call-mode": "tsx scripts/test-generation-call-mode.ts",
     "test:image26": "tsx scripts/test-image26.ts",
     "test:user-relay-sweep": "tsx scripts/test-user-relay-sweep.ts",
+    "test:video": "tsx scripts/test-video-generation.ts",
     "test:client-direct-orphan": "node --import tsx --test scripts/test-client-direct-orphan.ts",
     "test:traffic:browser": "node scripts/test-traffic-browser.cjs",
     "points:reset": "tsx scripts/reset-points-balances.ts",

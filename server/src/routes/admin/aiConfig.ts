@@ -82,6 +82,7 @@ function serializeProvider(row: any) {
     supports_vision: !!m.supports_vision,
     supports_image_gen: !!m.supports_image_gen,
     supports_chat: !!m.supports_chat,
+    supports_video: !!m.supports_video,
     cost_pricing: (() => { try { return m.cost_pricing ? JSON.parse(m.cost_pricing) : null } catch { return m.cost_pricing } })(),
     param_overrides: parseParams(m.param_overrides),
   }))
@@ -723,9 +724,10 @@ function serializeLogicalModel(row: any) {
              WHERE k.provider_id = p.id AND k.status = 'active'
            ) AS has_active_key
     FROM ai_models m JOIN api_providers p ON p.id = m.provider_id
-    WHERE m.logical_model_id = ? AND m.supports_image_gen = 1
+    WHERE m.logical_model_id = ?
+      AND ((? = 'image' AND m.supports_image_gen = 1) OR (? = 'video' AND m.supports_video = 1))
     ORDER BY m.route_priority ASC, m.id ASC
-  `).all(row.id) as any[]
+  `).all(row.id, row.kind, row.kind) as any[]
   return {
     id: row.id,
     code: row.code,
@@ -850,12 +852,11 @@ adminAiConfigRouter.put('/logical-models/:id/route-order', (req: AuthRequest, re
     const updated = db.transaction(() => {
       const logical = db.prepare(`SELECT * FROM ai_logical_models WHERE id = ? AND deleted_at IS NULL`).get(logicalId) as any
       if (!logical) throw Object.assign(new Error('逻辑模型不存在'), { status: 404 })
-      if (logical.kind !== 'image') throw Object.assign(new Error('文字逻辑模型不支持生图渠道排序'), { status: 400 })
-      const existing = db.prepare(`
-        SELECT id FROM ai_models
-        WHERE logical_model_id = ? AND supports_image_gen = 1
-        ORDER BY id ASC
-      `).all(logicalId) as Array<{ id: number }>
+      if (logical.kind !== 'image' && logical.kind !== 'video') throw Object.assign(new Error('文字逻辑模型不支持渠道路由'), { status: 400 })
+      const existing = (logical.kind === 'video'
+        ? db.prepare(`SELECT id FROM ai_models WHERE logical_model_id = ? AND supports_video = 1 ORDER BY id ASC`)
+        : db.prepare(`SELECT id FROM ai_models WHERE logical_model_id = ? AND supports_image_gen = 1 ORDER BY id ASC`)
+      ).all(logicalId) as Array<{ id: number }>
       const existingIds = existing.map((item) => item.id)
       const expected = [...existingIds].sort((a, b) => a - b)
       const received = [...channelModelIds].sort((a, b) => a - b)
@@ -906,21 +907,34 @@ function logicalResolutions(defaultParams: string | null): string[] {
   return Array.isArray(list) ? list.map(String) : []
 }
 
-// GET /api/admin/ai-config/channel-prices
-// 目录渠道 × 生图逻辑模型。单位是 ToAPIs 积分；空单元格表示未设置。
-adminAiConfigRouter.get('/channel-prices', (_req: AuthRequest, res) => {
-  const channels = db.prepare(`
-    SELECT id, code, name, display_name, adapter
-    FROM api_providers
-    WHERE owner_user_id IS NULL
-    ORDER BY id ASC
-  `).all() as any[]
+// GET /api/admin/ai-config/channel-prices?kind=image|video
+// 目录渠道 × 逻辑模型。单位是积分；空单元格表示未设置。
+adminAiConfigRouter.get('/channel-prices', (req: AuthRequest, res) => {
+  const kind = req.query.kind === 'video' ? 'video' : req.query.kind === 'image' || req.query.kind === undefined ? 'image' : ''
+  if (!kind) { res.status(400).json({ success: false, error: 'kind 仅支持 image 或 video' }); return }
+  const channels = (kind === 'video'
+    ? db.prepare(`
+        SELECT id, code, name, display_name, adapter
+        FROM api_providers
+        WHERE owner_user_id IS NULL AND (
+          adapter IN ('bailian_video', 'kling_video')
+          OR EXISTS (SELECT 1 FROM ai_models m WHERE m.provider_id = api_providers.id AND m.supports_video = 1)
+        )
+        ORDER BY id ASC
+      `)
+    : db.prepare(`
+        SELECT id, code, name, display_name, adapter
+        FROM api_providers
+        WHERE owner_user_id IS NULL
+        ORDER BY id ASC
+      `)
+  ).all() as any[]
   const models = db.prepare(`
     SELECT id, code, name, status, default_params
     FROM ai_logical_models
-    WHERE kind = 'image' AND deleted_at IS NULL
+    WHERE kind = ? AND deleted_at IS NULL
     ORDER BY id ASC
-  `).all() as any[]
+  `).all(kind) as any[]
   const prices = db.prepare(`
     SELECT provider_id, logical_model_id, resolution, credits
     FROM channel_model_prices
@@ -930,13 +944,23 @@ adminAiConfigRouter.get('/channel-prices', (_req: AuthRequest, res) => {
     data: {
       unit: 'credits',
       rmbPerThousandCredits: RMB_PER_THOUSAND_CREDITS,
-      note: '价格单位是 ToAPIs 积分。人民币只按 1000 积分 = 35 元换算展示，不另存。留空表示未设置，不是免费。',
-      channels: channels.map((row) => ({
-        id: row.id,
-        code: row.code,
-        name: row.display_name || row.name,
-        adapter: row.adapter,
-      })),
+      kind,
+      note: kind === 'video'
+        ? '视频价目尚未核定。单位仍是积分，页面按 1000 积分 = ¥35 换算。留空表示未定价，生成不扣积分。'
+        : '价格单位是 ToAPIs 积分。人民币只按 1000 积分 = 35 元换算展示，不另存。留空表示未设置，不是免费。',
+      channels: channels.map((row) => {
+        const linked = kind === 'video'
+          ? (db.prepare(`SELECT logical_model_id FROM ai_models WHERE provider_id = ? AND supports_video = 1 AND logical_model_id IS NOT NULL`).all(row.id) as Array<{ logical_model_id: number }>)
+            .map((item) => item.logical_model_id)
+          : undefined
+        return {
+          id: row.id,
+          code: row.code,
+          name: row.display_name || row.name,
+          adapter: row.adapter,
+          logicalModelIds: linked,
+        }
+      }),
       models: models.map((row) => ({
         id: row.id,
         code: row.code,
@@ -975,10 +999,10 @@ adminAiConfigRouter.put('/channel-prices', (req: AuthRequest, res) => {
   }
   const logical = db.prepare(`
     SELECT id, default_params FROM ai_logical_models
-    WHERE id = ? AND kind = 'image' AND deleted_at IS NULL
+    WHERE id = ? AND kind IN ('image', 'video') AND deleted_at IS NULL
   `).get(logicalModelId) as { id: number; default_params: string | null } | undefined
   if (!logical) {
-    res.status(404).json({ success: false, error: '生图模型不存在' })
+    res.status(404).json({ success: false, error: '模型不存在' })
     return
   }
   const allowed = new Set(logicalResolutions(logical.default_params))

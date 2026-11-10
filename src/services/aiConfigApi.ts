@@ -33,13 +33,17 @@ export interface LogicalModelRow {
   id: number
   code: string
   name: string
-  kind: 'image' | 'text'
+  kind: 'image' | 'text' | 'video'
   defaultParams: {
     resolutions?: string[]
     aspectRatiosByResolution?: Record<string, string[]>
     aspectRatios?: string[]
     maxReferenceImages?: number
     maxPromptChars?: number
+    durationMin?: number
+    durationMax?: number
+    smartDuration?: boolean
+    audio?: boolean
   }
   salePricing: Record<string, number> | null
   status: 'active' | 'disabled'
@@ -75,6 +79,7 @@ export interface ModelRow {
   supports_vision: boolean
   supports_image_gen: boolean
   supports_chat?: boolean
+  supports_video?: boolean
   logical_model_id?: number | null
   logical_code?: string | null
   logical_name?: string | null
@@ -212,14 +217,15 @@ export const aiConfigApi = {
     }),
 
   /** 渠道 × 模型积分。单位是 ToAPIs 积分，空值表示未设置。 */
-  getChannelPrices: () => http.get<{ data: {
+  getChannelPrices: (kind: 'image' | 'video' = 'image') => http.get<{ data: {
     unit: 'credits'
+    kind?: 'image' | 'video'
     rmbPerThousandCredits: number
     note: string
-    channels: Array<{ id: number; code: string; name: string; adapter: string }>
+    channels: Array<{ id: number; code: string; name: string; adapter: string; logicalModelIds?: number[] }>
     models: Array<{ id: number; code: string; name: string; status: string; resolutions: string[] }>
     prices: Array<{ providerId: number; logicalModelId: number; resolution: string; credits: number | null }>
-  } }>('/admin/ai-config/channel-prices'),
+  } }>('/admin/ai-config/channel-prices', { params: { kind } }),
   saveChannelPrices: (payload: { providerId: number; logicalModelId: number; credits: Record<string, number | null> }) =>
     http.put('/admin/ai-config/channel-prices', payload),
 

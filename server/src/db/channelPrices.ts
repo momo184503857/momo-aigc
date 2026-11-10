@@ -4,6 +4,13 @@ import { db } from './index.js'
 /** 与前端展示一致：1000 ToAPIs 积分 = 35 元。库内只存积分。 */
 export const RMB_PER_THOUSAND_CREDITS = 35
 
+/** 积分换算成人民币金额（元）。与前端 rmbCentsFromCredits 同一取整，避免 3 积分显示 ¥0.11 却扣 0.10。 */
+export function yuanFromCredits(credits: number): number {
+  const milliCredits = Math.round(credits * 1000)
+  const cents = Math.round(milliCredits * RMB_PER_THOUSAND_CREDITS / 10000)
+  return cents / 100
+}
+
 /**
  * 平台 ToAPIs 六个生图逻辑模型的积分（每张）。产品确认的价目，按逻辑模型 code 存储。
  * 不要把 gpt_web 或其他渠道写进来。

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { BRAND_NAME, BRAND_DOMAIN } from '@/configs/branding'
 import { useRoute, useRouter } from 'vue-router'
 import { Settings, LogOut, CircleHelp, Moon, Sun, Palette } from '@lucide/vue'
-import { homeItem, creationModes, assetTabs, assetItem, designItems, accountItems, isHomePath, isAssetPath } from '@/configs/navigation'
+import { homeItem, creationModes, assetTabs, assetItem, designItems, accountItems, isHomePath, isAssetPath, videoItem } from '@/configs/navigation'
 import { DsBrandLogo, DsNavigationDock, Button } from '@/components/design-system'
 import { Sidebar } from '@/components/design-system/primitives/sidebar'
 import { pointsBilling } from '@/services/billingMode'
@@ -26,6 +26,7 @@ const isActive = (path: string) => route.path === path || route.path.startsWith(
 const menuItems = computed(() => [
   { ...homeItem, active: isHomePath(route.path) },
   ...creationModes.map(item => ({ ...item, active: isActive(item.path) })),
+  ...(auth.isAdmin ? [{ ...videoItem, active: isActive(videoItem.path) }] : []),
   ...designItems.map(item => ({ ...item, active: isActive(item.path) || (item.path === '/canvas-projects' && route.path.startsWith('/ai-canvas/')) })),
   { ...assetItem, path: assetTabs[0]!.path, active: isAssetPath(route.path) },
 ])

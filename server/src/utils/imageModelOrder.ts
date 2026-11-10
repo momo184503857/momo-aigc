@@ -8,7 +8,13 @@ export function sortImageModels<T extends { code: string; kind?: string }>(rows:
   try { codes = JSON.parse(setting?.value || '[]') } catch { codes = [] }
   const order = new Map<string, number>()
   if (Array.isArray(codes)) codes.forEach((code, index) => { if (typeof code === 'string' && !order.has(code)) order.set(code, index) })
-  return [...rows].sort((a, b) => (a.kind === 'text' ? Infinity : order.get(a.code) ?? Infinity) - (b.kind === 'text' ? Infinity : order.get(b.code) ?? Infinity))
+  const group = (row: { kind?: string }) => row.kind === 'text' ? 2 : row.kind === 'video' ? 1 : 0
+  return [...rows].sort((a, b) => {
+    const delta = group(a) - group(b)
+    if (delta !== 0) return delta
+    if (group(a) !== 0) return 0
+    return (order.get(a.code) ?? Infinity) - (order.get(b.code) ?? Infinity)
+  })
 }
 
 /** Validate the complete list in a transaction, so a stale admin cannot drop new models. */

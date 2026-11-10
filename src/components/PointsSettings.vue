@@ -15,7 +15,7 @@ const page = ref(1)
 const total = ref(0)
 const loading = ref(false)
 const listError = ref('')
-const reasons: Record<string, string> = { generation: '图片生成', refund: '失败退款', admin_recharge: '管理员充值', admin_deduct: '管理员扣减', balance_reset: '历史余额清零' }
+const reasons: Record<string, string> = { generation: '图片生成', video_generation: '视频生成', refund: '失败退款', admin_recharge: '管理员充值', admin_deduct: '管理员扣减', balance_reset: '历史余额清零' }
 let latestRequest = 0
 async function load() {
   const requestId = ++latestRequest
