@@ -9,7 +9,7 @@ import { isLocalFileUrl, isStoredUrl, importVideoFromUrl, readLocalImage } from 
 import { getAdapter } from '../providers/index.js'
 import type { ProviderRuntimeConfig } from '../providers/types.js'
 import {
-  composePrompt, validateReferences,
+  composePrompt, klingProfile, referenceLimits, validateReferences,
   type PromptPart, type VideoGenRequest, type VideoMode, type VideoReference, type VideoTaskView,
 } from '../providers/videoProtocol.js'
 
@@ -327,6 +327,8 @@ videosRouter.get('/models', (_req, res) => {
         if (value !== null) credits[resolution] = value
       }
     }
+    const family = priced?.adapter === 'kling_video' || String(row.code).startsWith('kling-') ? 'kling' : 'wan'
+    const limits = referenceLimits(family, row.code)
     return {
       id: row.id,
       code: row.code,
@@ -338,9 +340,13 @@ videosRouter.get('/models', (_req, res) => {
       smartDuration: !!caps.smartDuration,
       audio: !!caps.audio,
       maxPromptChars: caps.maxPromptChars ?? 20000,
+      lastFrame: limits.lastFrame,
+      refVideoMin: limits.refVideoMin,
+      refVideoMax: limits.refVideoMax,
+      refVideoTotalMax: limits.refVideoTotalMax,
       credits,
       ready: routes.some((route) => route.key),
-      family: priced?.adapter === 'kling_video' ? 'kling' : 'wan',
+      family,
     }
   })
   res.json({ success: true, data: models })
@@ -414,6 +420,11 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
       res.status(400).json({ success: false, error: '请上传首帧' })
       return
     }
+    const profile = klingProfile(String(logical.code))
+    if (mode === 'image' && lastFrameUrl && !profile.lastFrame) {
+      res.status(400).json({ success: false, error: profile.lastFrameError })
+      return
+    }
     if (mode === 'reference' && (body.firstFrameUrl || body.lastFrameUrl)) {
       res.status(400).json({ success: false, error: '首尾帧不能和参考素材一起提交' })
       return
@@ -428,7 +439,7 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
     const family = channel.adapter === 'kling_video' ? 'kling' : 'wan'
     let officialPrompt = prompt.trim()
     if (mode === 'reference') {
-      const invalid = validateReferences(family, references)
+      const invalid = validateReferences(family, references, logical.code)
       if (invalid) { res.status(400).json({ success: false, error: invalid }); return }
       try {
         officialPrompt = composePrompt(family, parts.length ? parts : [{ type: 'text', text: prompt }])

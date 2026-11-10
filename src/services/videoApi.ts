@@ -12,6 +12,11 @@ export interface VideoModelOption {
   smartDuration: boolean
   audio: boolean
   maxPromptChars: number
+  /** 图生视频是否接受尾帧。可灵 4.0 Flash 为 false。 */
+  lastFrame: boolean
+  refVideoMin: number
+  refVideoMax: number
+  refVideoTotalMax: number
   /** 渠道积分。缺档表示未定价。1000 积分 = ¥35。 */
   credits: Record<string, number>
   ready: boolean

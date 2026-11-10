@@ -23,9 +23,10 @@ export function seedVideoChannels(): void {
     name: '可灵',
     baseUrl: resolveKlingBase(''),
     adapter: 'kling_video',
-    remark: '可灵官方 API。中国区默认北京节点。Key 只在本渠道填写。',
+    remark: '可灵官方 API。可灵 4.0 与 4.0 Flash 共用本渠道 Key。中国区默认北京节点。',
     models: [
       { modelId: 'kling-4.0', name: '可灵 4.0', logicalCode: 'kling-4.0' },
+      { modelId: 'kling-4.0-flash', name: '可灵 4.0 Flash', logicalCode: 'kling-4.0-flash' },
     ],
   })
 }

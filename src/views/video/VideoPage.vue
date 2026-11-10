@@ -51,6 +51,16 @@ const promptBox = ref<{ parts: () => PromptPart[] } | null>(null)
 
 const current = computed(() => models.value.find((item) => item.id === modelId.value) ?? null)
 const referenceLabel = computed(() => current.value?.family === 'kling' ? '全能参考生视频' : '全模态参考生视频')
+const allowsLastFrame = computed(() => current.value?.lastFrame !== false)
+const referenceBounds = computed(() => {
+  const model = current.value
+  if (model && Number.isFinite(model.refVideoMin) && Number.isFinite(model.refVideoMax) && Number.isFinite(model.refVideoTotalMax)) {
+    return { eachMin: model.refVideoMin, eachMax: model.refVideoMax, totalMax: model.refVideoTotalMax }
+  }
+  return model?.family === 'kling'
+    ? { eachMin: 3, eachMax: 30, totalMax: 30 }
+    : { eachMin: 1, eachMax: 15, totalMax: 15 }
+})
 const pending = computed(() => tasks.value.some((task) => ['submitted', 'queued', 'in_progress'].includes(task.status)))
 const priceText = computed(() => {
   const credits = current.value?.credits?.[resolution.value]
@@ -158,10 +168,8 @@ async function addMixed(files: File[]) {
 }
 
 async function addReferences(files: File[]) {
-  const family = current.value?.family === 'kling' ? 'kling' : 'wan'
-  const eachMax = family === 'kling' ? 30 : 15
-  const eachMin = family === 'kling' ? 3 : 1
-  const totalMax = family === 'kling' ? 30 : 15
+  const bounds = referenceBounds.value
+  const modelName = current.value?.name || (current.value?.family === 'kling' ? '可灵' : '万相')
   for (const file of files) {
     const kind = fileKind(file)
     if (!kind) continue
@@ -173,13 +181,13 @@ async function addReferences(files: File[]) {
     let duration: number | undefined
     if (kind === 'video') {
       try { duration = await readDuration(file) } catch (e) { error(e, '无法读取视频时长'); continue }
-      if (duration < eachMin || duration > eachMax) {
-        warning(family === 'kling' ? '可灵参考视频每段需在 3–30 秒' : '万相参考视频每段需在 1–15 秒')
+      if (duration < bounds.eachMin || duration > bounds.eachMax) {
+        warning(`${modelName}参考视频每段需在 ${bounds.eachMin}–${bounds.eachMax} 秒`)
         continue
       }
       const used = assets.value.filter((item) => item.kind === 'video').reduce((sum, item) => sum + (item.duration || 0), 0)
-      if (used + duration > totalMax) {
-        warning(family === 'kling' ? '可灵参考视频总时长不超过 30 秒' : '万相参考视频总时长不超过 15 秒')
+      if (used + duration > bounds.totalMax) {
+        warning(`${modelName}参考视频总时长不超过 ${bounds.totalMax} 秒`)
         continue
       }
     }
@@ -239,7 +247,7 @@ async function submit() {
       duration: smartDuration.value ? -1 : duration.value,
       audio: current.value.audio ? audio.value : undefined,
       firstFrameUrl: mode.value === 'image' ? firstFrameUrl.value : undefined,
-      lastFrameUrl: mode.value === 'image' ? lastFrameUrl.value || undefined : undefined,
+      lastFrameUrl: mode.value === 'image' && allowsLastFrame.value ? lastFrameUrl.value || undefined : undefined,
       references: mode.value === 'reference' ? assets.value.map((item) => ({ kind: item.kind, url: item.url, duration: item.duration })) : undefined,
     })
     success('已提交')
@@ -300,7 +308,7 @@ onUnmounted(() => window.clearInterval(timer))
               <ToggleGroupItem value="reference">{{ referenceLabel }}</ToggleGroupItem>
               <ToggleGroupItem value="image">图生视频</ToggleGroupItem>
             </ToggleGroup>
-            <FieldHint label="生成方式">图生视频用首帧和可选尾帧。万相叫全模态参考生视频，可灵叫全能参考生视频，用参考图或参考视频。两者不能混在一次请求里。</FieldHint>
+            <FieldHint label="生成方式">图生视频用首帧{{ allowsLastFrame ? '，尾帧可选' : '' }}。万相叫全模态参考生视频，可灵叫全能参考生视频，用参考图或参考视频。两者不能混在一次请求里。</FieldHint>
           </div>
           <template v-if="mode === 'image'">
           <Textarea v-model="prompt" :rows="4" maxlength="20000" placeholder="画面描述" aria-label="提示词" />
@@ -309,7 +317,7 @@ onUnmounted(() => window.clearInterval(timer))
               <DsUpload variant="tile" label="首帧" hint="必填" :multiple="false" :busy="uploading === 'first'" accept="image/png,image/jpeg,image/webp" @select="uploadFrame('first', $event)" />
               <img v-if="firstFrameUrl" :src="firstFrameUrl" alt="" class="mt-1 h-16 w-full object-cover" />
             </div>
-            <div>
+            <div v-if="allowsLastFrame">
               <DsUpload variant="tile" label="尾帧" hint="可选" :multiple="false" :busy="uploading === 'last'" accept="image/png,image/jpeg,image/webp" @select="uploadFrame('last', $event)" />
               <img v-if="lastFrameUrl" :src="lastFrameUrl" alt="" class="mt-1 h-16 w-full object-cover" />
             </div>
@@ -375,7 +383,7 @@ onUnmounted(() => window.clearInterval(timer))
             <div class="w-28">
               <UiNumberInput id="video-duration" :model-value="duration" :min="current.durationMin" :max="current.durationMax" :disabled="smartDuration" @update:model-value="(v) => { if (typeof v === 'number') duration = v }" />
             </div>
-            <span class="text-muted-foreground text-xs">秒</span>
+            <span class="text-muted-foreground text-xs">{{ current.durationMin }}–{{ current.durationMax }} 秒</span>
             <label v-if="current.smartDuration" class="flex items-center gap-2 text-sm">
               <Switch :model-value="smartDuration" @update:model-value="(v: boolean) => smartDuration = v" />
               智能

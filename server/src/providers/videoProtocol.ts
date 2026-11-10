@@ -1,5 +1,5 @@
 /**
- * 万相 3.0 / 可灵 4.0 的请求体与任务响应解析。
+ * 万相 3.0 / 可灵 4.0 / 可灵 4.0 Flash 的请求体与任务响应解析。
  * 不发网络请求，方便在没有 Key 时做单测。
  */
 
@@ -37,6 +37,72 @@ export interface VideoGenRequest {
 export const WAN_REF_IMAGE_MAX = 10
 export const WAN_REF_VIDEO_MAX = 5
 export const KLING_REF_COMBINED_MAX = 15
+export const KLING_FLASH_MODEL = 'kling-4.0-flash'
+
+interface ReferenceLimits {
+  lastFrame: boolean
+  refVideoMin: number
+  refVideoMax: number
+  refVideoTotalMax: number
+  refEachError: string
+  refTotalError: string
+}
+
+interface KlingProfile extends ReferenceLimits {
+  resolutions: Array<'720p' | '1080p'>
+  durationMin: number
+  durationMax: number
+  resolutionError: string
+  durationError: string
+  lastFrameError: string
+}
+
+const KLING_40: KlingProfile = {
+  resolutions: ['720p', '1080p'],
+  durationMin: 3,
+  durationMax: 30,
+  lastFrame: true,
+  refVideoMin: 3,
+  refVideoMax: 30,
+  refVideoTotalMax: 30,
+  resolutionError: '可灵 4.0 只支持 720P / 1080P',
+  durationError: '可灵 4.0 时长需在 3–30 秒',
+  lastFrameError: '',
+  refEachError: '可灵参考视频每段需在 3–30 秒',
+  refTotalError: '可灵参考视频总时长不超过 30 秒',
+}
+
+const KLING_FLASH: KlingProfile = {
+  resolutions: ['720p'],
+  durationMin: 3,
+  durationMax: 20,
+  lastFrame: false,
+  refVideoMin: 3,
+  refVideoMax: 20,
+  refVideoTotalMax: 20,
+  resolutionError: '可灵 4.0 Flash 只支持 720P',
+  durationError: '可灵 4.0 Flash 时长需在 3–20 秒',
+  lastFrameError: '可灵 4.0 Flash 只支持首帧',
+  refEachError: '可灵 4.0 Flash 参考视频每段需在 3–20 秒',
+  refTotalError: '可灵 4.0 Flash 参考视频总时长不超过 20 秒',
+}
+
+export function klingProfile(model: string): KlingProfile {
+  return model === KLING_FLASH_MODEL ? KLING_FLASH : KLING_40
+}
+
+/** 参考视频时长与尾帧。可灵 4.0 与 Flash 分开，避免把 30 秒 / 1080P / 尾帧套到 Flash。 */
+export function referenceLimits(adapter: 'wan' | 'kling', model?: string): ReferenceLimits {
+  if (adapter === 'kling') return klingProfile(model || 'kling-4.0')
+  return {
+    lastFrame: true,
+    refVideoMin: 1,
+    refVideoMax: 15,
+    refVideoTotalMax: 15,
+    refEachError: '万相参考视频每段需在 1–15 秒',
+    refTotalError: '万相参考视频总时长不超过 15 秒',
+  }
+}
 
 export interface VideoTaskView {
   status: 'queued' | 'in_progress' | 'completed' | 'failed'
@@ -78,7 +144,8 @@ export function composePrompt(adapter: 'wan' | 'kling', parts: PromptPart[]): st
 }
 
 /** 官方数量和时长。返回错误文案，通过则返回 null。 */
-export function validateReferences(adapter: 'wan' | 'kling', refs: VideoReference[]): string | null {
+export function validateReferences(adapter: 'wan' | 'kling', refs: VideoReference[], model?: string): string | null {
+  const limits = referenceLimits(adapter, model)
   const images = refs.filter((item) => item.kind === 'image')
   const videos = refs.filter((item) => item.kind === 'video')
   if (!images.length && !videos.length) return '请上传参考图或参考视频'
@@ -89,15 +156,10 @@ export function validateReferences(adapter: 'wan' | 'kling', refs: VideoReferenc
   for (const video of videos) {
     const duration = Number(video.duration)
     if (!Number.isFinite(duration) || duration <= 0) return '无法确认参考视频时长'
-    if (adapter === 'kling') {
-      if (duration < 3 || duration > 30) return '可灵参考视频每段需在 3–30 秒'
-    } else if (duration < 1 || duration > 15) {
-      return '万相参考视频每段需在 1–15 秒'
-    }
+    if (duration < limits.refVideoMin || duration > limits.refVideoMax) return limits.refEachError
     total += duration
   }
-  if (adapter === 'kling' && total > 30) return '可灵参考视频总时长不超过 30 秒'
-  if (adapter !== 'kling' && total > 15) return '万相参考视频总时长不超过 15 秒'
+  if (videos.length && total > limits.refVideoTotalMax) return limits.refTotalError
   return null
 }
 
@@ -175,18 +237,25 @@ export function parseWanQuery(json: any): VideoTaskView {
   return { status: 'queued', progress: 15 }
 }
 
-export function klingResolution(resolution: string): '720p' | '1080p' {
+export function klingResolution(resolution: string, model = 'kling-4.0'): '720p' | '1080p' {
+  const profile = klingProfile(model)
   const value = resolution.toLowerCase()
-  if (value === '720p') return '720p'
-  if (value === '1080p') return '1080p'
-  throw new Error('可灵 4.0 只支持 720P / 1080P')
+  if ((value === '720p' || value === '1080p') && profile.resolutions.includes(value)) return value
+  throw new Error(profile.resolutionError)
 }
 
 export function buildKlingRequest(req: VideoGenRequest): { path: string; body: Record<string, unknown> } {
-  const resolution = klingResolution(req.resolution)
+  if (req.mode !== 'image' && req.mode !== 'reference') {
+    throw new Error('只支持图生视频或全能参考生视频')
+  }
+  const profile = klingProfile(req.model)
+  const resolution = klingResolution(req.resolution, req.model)
+  if (!Number.isInteger(req.duration) || req.duration < profile.durationMin || req.duration > profile.durationMax) {
+    throw new Error(profile.durationError)
+  }
   if (req.mode === 'reference') {
     if (req.firstFrameUrl || req.lastFrameUrl) throw new Error('首尾帧不能和参考素材一起提交')
-    const error = validateReferences('kling', req.references || [])
+    const error = validateReferences('kling', req.references || [], req.model)
     if (error) throw new Error(error)
     const contents: Array<Record<string, string>> = [{ type: 'prompt', text: referencePrompt('kling', req) }]
     let imageIndex = 0
@@ -202,6 +271,8 @@ export function buildKlingRequest(req: VideoGenRequest): { path: string; body: R
     }
     const settings: Record<string, unknown> = { resolution, duration: req.duration }
     if (req.ratio) settings.aspect_ratio = req.ratio
+    // Flash 全能参考的官方默认是 native。4.0 页面没有对应开关，这里不另做控件，只显式带上默认值。
+    if (req.model === KLING_FLASH_MODEL) settings.audio = 'native'
     return {
       path: `/omni-video/${req.model}`,
       body: { contents, settings, options: { watermark_info: { enabled: false } } },
@@ -209,9 +280,12 @@ export function buildKlingRequest(req: VideoGenRequest): { path: string; body: R
   }
   if ((req.references || []).length) throw new Error('图生视频不能附带参考素材')
   if (!req.firstFrameUrl) throw new Error('请上传首帧')
+  if (req.lastFrameUrl && !profile.lastFrame) throw new Error(profile.lastFrameError)
   const contents: Array<Record<string, string>> = []
   if (req.prompt) contents.push({ type: 'prompt', text: req.prompt })
-  contents.push({ type: 'first_frame', url: req.firstFrameUrl, id: 'frame_1' })
+  const firstFrame: Record<string, string> = { type: 'first_frame', url: req.firstFrameUrl }
+  if (profile.lastFrame) firstFrame.id = 'frame_1'
+  contents.push(firstFrame)
   if (req.lastFrameUrl) contents.push({ type: 'last_frame', url: req.lastFrameUrl, id: 'frame_2' })
   return {
     path: `/image-to-video/${req.model}`,
