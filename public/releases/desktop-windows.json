@@ -1,9 +1,0 @@
-{
-  "platform": "windows",
-  "placeholder": true,
-  "available": false,
-  "version": "0.0.0",
-  "downloadUrl": "",
-  "notes": "示例清单，还没有可下载的安装包。发布时在服务器上替换此文件，并去掉 placeholder。",
-  "publishedAt": null
-}

@@ -1,6 +1,6 @@
 # 积分与 Key 计费体系
 
-> 2026-11-07：网页恢复平台积分制，当前规则见 [platform-points.md](./platform-points.md)。本文正文保留历史背景；Windows 继续使用本机 Key，网页不再采用下述 BYOK 规则。
+> 2026-11-07：网页恢复平台积分制，当前规则见 [platform-points.md](./platform-points.md)。本文正文保留历史背景。Windows 桌面客户端已取消，网页不再采用下述 BYOK 规则。
 
 > **状态：历史 / 已废止（2026-11-02）。** 新任务不再预扣积分，平台不再持 Key 代发。现行模型见 [`byok.md`](./byok.md)；CORS 见 [`../reference/byok-cors.md`](../reference/byok-cors.md)。余额与流水读接口仍可能返回历史账本，加减积分接口已返回 410。下文是废止前的计费规格，不要当作现行实现。
 

@@ -24,11 +24,6 @@ AGENTS.md
 # macOS 系统文件（所有目录）
 .DS_Store
 
-# Electron 壳：依赖、复制进去的 dist、Windows 打包产物
-electron/node_modules/
-electron/dist/
-electron/release/
-
 # 旧桌面端/订阅实现的本地产物与私有配置，不入库
 .desktop-dev/
 .desktop-private/

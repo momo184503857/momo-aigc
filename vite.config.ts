@@ -4,7 +4,6 @@ import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
 
 export default defineConfig({
-  define: { __MOMO_DESKTOP__: false },
   plugins: [vue(), tailwindcss(), {
     name: 'verify-production-ui-graph',
     apply: 'build',

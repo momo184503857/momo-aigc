@@ -3,7 +3,6 @@ import { Button, Input, DsField, DsPasswordInput, Tabs, TabsContent, TabsList, T
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { LoaderCircle } from '@lucide/vue'
-import WindowsClientCard from '@/components/WindowsClientCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiFeedback } from '@/composables/useUiFeedback'
 import { useCodeCountdown } from '@/composables/useCodeCountdown'
@@ -106,7 +105,6 @@ async function handleCodeLogin() {
     <div class="ds-auth-footer">
       <router-link to="/register" class="ds-link">注册账号</router-link>
       <router-link to="/forgot-password" class="ds-link">忘记密码？</router-link>
-      <WindowsClientCard variant="link" />
     </div>
   </div>
 </template>

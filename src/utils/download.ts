@@ -33,7 +33,7 @@ export function isOssImageUrl(url: string): boolean {
 
 export interface DownloadItem { url: string; filename: string }
 
-/** 批量保存。网页版逐张触发浏览器下载，桌面版覆写为一次写入下载文件夹。 */
+/** 批量保存。逐张触发浏览器下载。 */
 export async function downloadBatch(items: DownloadItem[]): Promise<number> {
   let count = 0
   for (const item of items) {

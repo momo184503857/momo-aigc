@@ -1,6 +1,6 @@
 # 用户自带 Key / 取消积分（byok）
 
-> 2026-11-07：网页恢复平台积分制，当前规则见 [platform-points.md](./platform-points.md)。本文正文保留历史背景；Windows 继续使用本机 Key，网页不再采用下述 BYOK 规则。
+> 2026-11-07：网页恢复平台积分制，当前规则见 [platform-points.md](./platform-points.md)。本文正文保留历史背景。Windows 桌面客户端已取消，网页不再采用下述 BYOK 规则。
 
 状态：草稿实现，现行规格。生图改为浏览器直连；平台不再为新任务持 Key 代发，也不再预扣积分。
 

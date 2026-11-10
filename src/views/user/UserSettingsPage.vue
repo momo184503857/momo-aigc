@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleCheck, Coins, Eye, EyeOff, Key, LoaderCircle, Lock, Monitor, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
-import WindowsClientCard from '@/components/WindowsClientCard.vue'
+import { CircleCheck, Coins, Eye, EyeOff, Key, LoaderCircle, Lock, ShieldCheck, TriangleAlert, User } from '@lucide/vue'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/services/authApi'
 import { useUiFeedback } from '@/composables/useUiFeedback'
@@ -31,7 +30,6 @@ const { success, warning, error } = useUiFeedback()
 const settingsSections = [
   { id: 'profile', title: '账号资料', icon: User },
   { id: 'keys', title: pointsBilling ? '我的积分' : 'API Key', icon: pointsBilling ? Coins : Key },
-  { id: 'client', title: '桌面版', icon: Monitor },
 ] as const
 
 type SectionId = (typeof settingsSections)[number]['id']
@@ -481,10 +479,6 @@ function togglePasswordReveal(field: PasswordFieldType) {
         <PointsSettings v-if="pointsBilling" />
         <GenerationCallModeSettings v-if="!pointsBilling" />
         <LocalKeySettings v-if="!pointsBilling" />
-      </TabsContent>
-
-      <TabsContent value="client" class="min-w-0">
-        <WindowsClientCard />
       </TabsContent>
     </Tabs>
   </PageLayout>

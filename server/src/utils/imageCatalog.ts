@@ -135,7 +135,7 @@ export function attachUserChannelRoutes<T extends { id: number; logicalCode: str
   return models
 }
 
-/** 网页积分目录。旧目录继续向已安装的 Windows 客户端提供 ToAPIs 价格与直连路由。 */
+/** 网页积分目录。无 billing 参数的旧目录仍返回渠道与直连路由。 */
 export function buildPointsImageModels() {
   const logical = db.prepare(`SELECT id, code, name, default_params, sale_pricing
     FROM ai_logical_models WHERE kind = 'image' AND status = 'active' AND deleted_at IS NULL`).all() as any[]
