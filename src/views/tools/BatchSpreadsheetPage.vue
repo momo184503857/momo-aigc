@@ -28,7 +28,9 @@ import {
   TriangleAlert,
 } from '@lucide/vue'
 import * as XLSX from 'xlsx'
+import { toBJDate } from '@/utils/datetime'
 import { downloadUrl } from '@/utils/download'
+import { downloadItemsAsZip } from '@/utils/imageZip'
 import { useUiFeedback, confirmDialog } from '@/composables/useUiFeedback'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { generationApi } from '@/services/generationApi'
@@ -443,8 +445,10 @@ async function retryFailed() {
 // ─── Download ───
 
 const downloadableRows = computed(() => tableData.value.filter(r => r.status === 'completed' && r.resultUrl && r.selected))
+const zipping = ref(false)
 
 async function downloadDirect() {
+  if (zipping.value) return
   if (downloadableRows.value.length === 0) {
     warning('没有可下载的结果')
     return
@@ -461,7 +465,29 @@ async function downloadDirect() {
 }
 
 async function downloadZip() {
-  await downloadDirect()
+  if (zipping.value) return
+  const rows = [...downloadableRows.value]
+  if (rows.length === 0) {
+    warning('没有可下载的结果')
+    return
+  }
+  const items = rows.map((row) => ({
+    url: row.resultUrl!,
+    filename: String(row.filename || Date.now()),
+  }))
+  zipping.value = true
+  try {
+    const ok = await downloadItemsAsZip(items, `表格批量生图_${toBJDate(new Date().toISOString())}.zip`)
+    if (ok === 0) {
+      error('下载失败，结果可能尚未转存完成')
+      return
+    }
+    success(`已打包 ${ok} 张图片`)
+  } catch (err) {
+    error(err, '打包下载失败')
+  } finally {
+    zipping.value = false
+  }
 }
 
 // ─── Helpers ───
@@ -587,15 +613,17 @@ onUnmounted(() => {
                 </span>
               </div>
               <div v-if="allDone" class="flex flex-wrap items-center gap-2">
-                <Button :disabled="downloadableRows.length === 0" @click="downloadDirect">
+                <Button :disabled="zipping || downloadableRows.length === 0" @click="downloadDirect">
                   <Download />直接下载 {{ downloadableRows.length ? `(${downloadableRows.length})` : '' }}
                 </Button>
                 <Button
                   variant="outline"
-                  :disabled="downloadableRows.length === 0"
+                  :disabled="zipping || downloadableRows.length === 0"
+                  :aria-busy="zipping"
                   @click="downloadZip"
                 >
-                  <Download />打包下载
+                  <LoaderCircle v-if="zipping" class="animate-spin" />
+                  <Download v-else />打包下载
                 </Button>
                 <Button
                   v-if="failedRows.length > 0"

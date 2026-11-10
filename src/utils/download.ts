@@ -33,6 +33,11 @@ export function isOssImageUrl(url: string): boolean {
 
 export interface DownloadItem { url: string; filename: string }
 
+export interface FetchedImage {
+  blob: Blob
+  contentType: string
+}
+
 /** 批量保存。逐张触发浏览器下载。 */
 export async function downloadBatch(items: DownloadItem[]): Promise<number> {
   let count = 0
@@ -47,30 +52,27 @@ export async function downloadBatch(items: DownloadItem[]): Promise<number> {
   return count
 }
 
-export async function downloadUrl(url: string, filename: string): Promise<void> {
-  if (!isOssImageUrl(url)) {
-    throw new Error('结果图片尚未转存完成，无法下载')
-  }
-
-  // ── 1) Cached fetch — use browser HTTP cache populated by the <img> tag ──
-  // `force-cache` returns the cached response even if stale, avoiding a
-  // network round-trip for images that were already displayed on the page.
+// ── 1) Cached fetch — use browser HTTP cache populated by the <img> tag ──
+// `force-cache` returns the cached response even if stale, avoiding a
+// network round-trip for images that were already displayed on the page.
+async function fetchCachedImage(url: string): Promise<(FetchedImage & { fromCache: string }) | null> {
   try {
     const resp = await fetch(url, { cache: 'force-cache' })
-    if (resp.ok) {
-      const blob = await resp.blob()
-      const fromCache = resp.headers.get('X-Cache') || (resp.redirected ? 'redirected' : 'unknown')
-      console.log('[下载] ⚡ 策略1: HTTP缓存', { size: blob.size, fromCache, filename })
-      triggerSave(blob, filename)
-      return
+    if (!resp.ok) return null
+    const blob = await resp.blob()
+    return {
+      blob,
+      contentType: resp.headers.get('content-type') || blob.type || '',
+      fromCache: resp.headers.get('X-Cache') || (resp.redirected ? 'redirected' : 'unknown'),
     }
   } catch {
-    // Cache miss or network failure — try via server proxy
+    return null
   }
+}
 
-  // ── 2) Server proxy — POST /api/proxy/image, bypasses CORS ──
+// ── 2) Server proxy — POST /api/proxy/image, bypasses CORS ──
+async function fetchProxiedImage(url: string): Promise<FetchedImage | null> {
   try {
-    console.log('[下载] 🔄 策略3: 服务端代理...')
     const token = localStorage.getItem('auth_token')
     const resp = await fetch('/api/proxy/image', {
       method: 'POST',
@@ -80,13 +82,41 @@ export async function downloadUrl(url: string, filename: string): Promise<void> 
       },
       body: JSON.stringify({ url }),
     })
-    if (!resp.ok) throw new Error(`Proxy HTTP ${resp.status}`)
+    if (!resp.ok) return null
     const blob = await resp.blob()
-    console.log('[下载] ✅ 策略2: 服务端代理完成', { size: blob.size, filename })
-    triggerSave(blob, filename)
-    return
+    return { blob, contentType: resp.headers.get('content-type') || blob.type || '' }
   } catch {
-    // Proxy also failed
+    return null
+  }
+}
+
+/**
+ * 取结果图的原始字节：先走 HTTP 缓存，失败再走服务端代理。
+ * 不经过 canvas，也不改用缩略图。非 OSS / 本站文件地址返回 null。
+ */
+export async function fetchOriginalImage(url: string): Promise<FetchedImage | null> {
+  if (!isOssImageUrl(url)) return null
+  return (await fetchCachedImage(url)) ?? (await fetchProxiedImage(url))
+}
+
+export async function downloadUrl(url: string, filename: string): Promise<void> {
+  if (!isOssImageUrl(url)) {
+    throw new Error('结果图片尚未转存完成，无法下载')
+  }
+
+  const cached = await fetchCachedImage(url)
+  if (cached) {
+    console.log('[下载] ⚡ 策略1: HTTP缓存', { size: cached.blob.size, fromCache: cached.fromCache, filename })
+    triggerSave(cached.blob, filename)
+    return
+  }
+
+  console.log('[下载] 🔄 策略3: 服务端代理...')
+  const proxied = await fetchProxiedImage(url)
+  if (proxied) {
+    console.log('[下载] ✅ 策略2: 服务端代理完成', { size: proxied.blob.size, filename })
+    triggerSave(proxied.blob, filename)
+    return
   }
 
   // ── 3) Last resort — open in new tab ──
