@@ -24,6 +24,7 @@ import {
   ProviderContextError,
   parseParams,
 } from '../utils/channelModel.js'
+import { promptForImageAdapter } from '../utils/imageMentionPrompt.js'
 
 /**
  * 生图编排层（ai-provider 重构核心）。
@@ -431,15 +432,16 @@ function dispatchRoutedTask(taskId: number, userId: number): void {
 }
 
 function buildImageGenRequest(task: any, cm: any): ImageGenRequest {
+  const imageUrls = parseJsonArray(task.input_image_urls)
   return {
     model: cm.model_id,
     logicalCode: logicalCodeOf(cm),
-    prompt: task.prompt || '',
+    prompt: promptForImageAdapter(task.prompt || '', cm.p_adapter, imageUrls.length),
     negativePrompt: task.negative_prompt || undefined,
     aspectRatio: task.aspect_ratio || '1:1',
     resolution: task.resolution || '1K',
     n: 1,
-    imageUrls: parseJsonArray(task.input_image_urls),
+    imageUrls,
     sizeClamp: parseParams(cm.param_overrides)?.sizeClamp,
   }
 }

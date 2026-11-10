@@ -17,8 +17,8 @@ import type { PromptLibraryItem } from '@/services/promptLibraryApi'
 import { usePromptLibrary } from '@/composables/usePromptLibrary'
 import TemplateSelector from './TemplateSelector.vue'
 import { Button } from '@/components/design-system/primitives/button'
-import { Textarea } from '@/components/design-system/primitives/textarea'
 import { Alert, AlertDescription, AlertTitle } from '@/components/design-system/primitives/alert'
+import PromptMentionEditor from '@/components/PromptMentionEditor.vue'
 import { DsUpload, DsReferenceImage, DsComposer, DsComposerSection, DsParameterPanel, DsTextPicker, UiImagePreview } from '@/components/design-system'
 
 const emit = defineEmits<{
@@ -111,6 +111,12 @@ interface RefImage {
 }
 
 const referenceImages = ref<RefImage[]>([])
+const mentionEpoch = ref(0)
+const mentionImages = computed(() => referenceImages.value.map((image) => ({
+  id: image.id,
+  src: image.dataUrl,
+  label: image.label,
+})))
 
 const draggedIndex = ref<number | null>(null)
 
@@ -347,9 +353,6 @@ async function setParams(params: {
     const ratios = modelCatalog.aspectRatiosFor(cm, resolution.value)
     aspectRatio.value = ratios.includes(params.aspectRatio) ? params.aspectRatio : (ratios[0] ?? params.aspectRatio)
   }
-  prompt.value = params.prompt
-  promptSegments.value = { ...(params.promptSegments || {}) }
-  negativePrompt.value = params.negativePrompt || ''
   referenceImages.value = (params.referenceImages || [])
     .slice(0, maxReferenceImages.value)
     .map((img, i) => ({
@@ -358,6 +361,10 @@ async function setParams(params: {
       label: `参考图${i + 1}`,
       sourceUrl: img.sourceUrl,
     }))
+  prompt.value = params.prompt
+  promptSegments.value = { ...(params.promptSegments || {}) }
+  negativePrompt.value = params.negativePrompt || ''
+  mentionEpoch.value += 1
 }
 
 defineExpose({ setParams })
@@ -373,11 +380,11 @@ defineExpose({ setParams })
           <DsUpload v-if="canAddImage" variant="tile" label="添加参考图" hint="点击或拖入" accept="image/png,image/jpeg,image/webp,image/gif" @select="handleFiles" />
         </div>
       </DsComposerSection>
-      <DsComposerSection title="画面描述" class="ds-prompt-section">
+      <DsComposerSection title="画面描述" class="ds-prompt-section" hint="输入 @ 选择已上传的参考图。编号与参考图顺序一致。">
         <template #actions><Button size="sm" variant="ghost" @click="openPromptLibrary"><Library />从提示词库选择</Button></template>
-        <Textarea id="free-gen-prompt" v-model="prompt" aria-label="画面描述" required :rows="5" :aria-invalid="promptExceeded" aria-describedby="prompt-count" placeholder="描述你想要生成的图片，比如：浅灰背景，模特侧身站立，自然光">
+        <PromptMentionEditor :key="mentionEpoch" id="free-gen-prompt" v-model="prompt" :images="mentionImages" :invalid="promptExceeded" aria-label="画面描述" aria-describedby="prompt-count" placeholder="描述你想要生成的图片，比如：浅灰背景，模特侧身站立，自然光">
           <template #footer><div id="prompt-count" class="ds-caption"><span v-if="promptExceeded" class="ds-error">超出字数限制 · </span>{{ prompt.length }}/{{ maxPromptChars }}</div></template>
-        </Textarea>
+        </PromptMentionEditor>
       </DsComposerSection>
     <template #footer>
     <DsParameterPanel

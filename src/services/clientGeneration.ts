@@ -21,6 +21,7 @@ import {
   type DirectRef,
 } from '@/services/directUpstream'
 import type { SubmitTaskParams, SubmitTaskResult } from '@/services/imageGeneration'
+import { promptForImageAdapter } from '@/utils/imageMentionPrompt'
 
 export interface ClientRoute {
   keyRef: string
@@ -120,13 +121,14 @@ async function archiveOutputs(taskId: number, outputs: Array<{ url?: string; blo
 async function runUpstream(taskId: number, route: ClientRoute, params: SubmitTaskParams, refs: DirectRef[]) {
   const apiKey = getLocalKey(route.keyRef)
   if (!apiKey) throw new Error('本机没有该渠道的 API Key。请到个人设置重新填写。Key 不会上传到服务器。')
+  const prompt = promptForImageAdapter(params.prompt.trim(), route.adapter, refs.length)
   if (route.adapter === 'toapis') {
     const submitted = await submitToapis({
       baseUrl: route.baseUrl,
       apiKey,
       logicalCode: route.logicalCode,
       model: route.upstreamModelId,
-      prompt: params.prompt.trim(),
+      prompt,
       aspectRatio: params.size,
       resolution: params.resolution,
       refs,
@@ -149,7 +151,7 @@ async function runUpstream(taskId: number, route: ClientRoute, params: SubmitTas
     baseUrl: route.baseUrl,
     apiKey,
     model: route.upstreamModelId,
-    prompt: params.prompt.trim(),
+    prompt,
     aspectRatio: params.size,
     resolution: params.resolution,
     refs,

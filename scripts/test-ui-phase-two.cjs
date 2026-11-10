@@ -61,7 +61,7 @@ let debugPage
  await page.getByRole('heading',{name:'换衣服',exact:true}).waitFor()
  assert.equal(await page.locator('.legacy-surface').count(),0)
  await page.getByRole('navigation',{name:'创作模式'}).getByRole('button',{name:'自由生图',exact:true}).click()
- assert.equal(await page.getByRole('textbox',{name:'画面描述',exact:true}).inputValue(),'样板验收，切换页面后保留')
+ assert.equal(await page.getByRole('textbox',{name:'画面描述',exact:true}).evaluate(el=>el instanceof HTMLTextAreaElement||el instanceof HTMLInputElement?el.value:(el.innerText||'').replace(/\u200B/g,'').replace(/\n+$/,'')),'样板验收，切换页面后保留')
  for(const [name,option] of [['画面比例','3:4'],['生成数量','2张'],['分辨率','2K']]){
   await page.getByRole('combobox',{name,exact:true}).click();await page.getByRole('option',{name:option,exact:true}).click()
  }
