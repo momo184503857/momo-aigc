@@ -31,6 +31,7 @@
     "test:generation-insert": "tsx scripts/test-generation-task-insert.ts",
     "test:generation-call-mode": "tsx scripts/test-generation-call-mode.ts",
     "test:image26": "tsx scripts/test-image26.ts",
+    "test:minimax-image": "tsx scripts/test-minimax-image.ts",
     "test:user-relay-sweep": "tsx scripts/test-user-relay-sweep.ts",
     "test:video": "tsx scripts/test-video-generation.ts",
     "test:permissions": "tsx scripts/test-generation-permissions.ts",

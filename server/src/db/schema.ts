@@ -6,6 +6,7 @@ import { initCallModeSchema } from './callModeSchema.js'
 import { initChannelPrices, seedVerifiedToapisCreditPrices } from './channelPrices.js'
 import { initVideoSchema } from './videoSchema.js'
 import { seedVideoChannels } from './seedVideoChannels.js'
+import { seedMinimaxImageChannel } from './seedMinimaxImage.js'
 import { db } from './index.js'
 import { config } from '../config.js'
 import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBananaProModelId, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedToapisBanana21, seedToapisGptImage25, seedToapisGptImage26, seedYilianChannel } from './seedApiProviders.js'
@@ -1117,6 +1118,7 @@ export function initSchema(): void {
   seedVerifiedToapisCreditPrices(db)
   initVideoSchema(db)
   seedVideoChannels()
+  seedMinimaxImageChannel()
   seedToapisGptImage26()
   initEditableGenerationPrompts(db)
   console.log('[DB] Schema initialized')

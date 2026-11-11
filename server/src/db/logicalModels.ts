@@ -137,6 +137,19 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
       maxPromptChars: 1000,
     },
   },
+  {
+    // 用户看到的名字是「神秘模型 3」。上游模型名只出现在服务端请求里。
+    code: 'minimax-h3',
+    name: '神秘模型 3',
+    kind: 'image',
+    sale_pricing: { '1K': 0.01, '2K': 0.01, '4K': 0.01 },
+    default_params: {
+      resolutions: ['1K', '2K', '4K'],
+      aspectRatios: ASPECTS_10,
+      maxReferenceImages: 16,
+      maxPromptChars: 32000,
+    },
+  },
   // 视频售价不在代码里写死。管理员在「渠道价格」按分辨率填积分（1000 积分 = ¥35）。
   // 单元格留空表示未定价：可以生成，不扣平台积分。正式价目确定后只改后台。
   {

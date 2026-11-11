@@ -144,7 +144,17 @@ const availableAspectRatios = computed(() => {
 const maxReferenceImages = computed(() => selectedModel.value?.capabilities?.maxReferenceImages ?? 9)
 const maxPromptChars = computed(() => selectedModel.value?.capabilities?.maxPromptChars ?? 32000)
 const promptExceeded = computed(() => prompt.value.length > maxPromptChars.value)
-const generateButtonLabel = computed(() => count.value > 1 ? `生成图片 · ${count.value} 张` : '生成图片')
+const generateButtonLabel = computed(() => {
+  const base = count.value > 1 ? `生成图片 · ${count.value} 张` : '生成图片'
+  if (selectedModel.value?.logicalCode !== 'minimax-h3') return base
+  const unit = modelCatalog.priceFor(selectedModel.value, resolution.value)
+  if (unit == null) return base
+  const total = Math.round(unit * count.value * 100) / 100
+  return `${base} · ¥${total.toFixed(2)}`
+})
+const promptHint = computed(() => selectedModel.value?.logicalCode === 'minimax-h3'
+  ? '有参考图时按图片编辑，@ 对应图1'
+  : '输入 @ 选择已上传的参考图。编号与参考图顺序一致。')
 
 const canAddImage = computed(() => referenceImages.value.length < maxReferenceImages.value)
 	const canGenerate = computed(() => {
@@ -380,7 +390,7 @@ defineExpose({ setParams })
           <DsUpload v-if="canAddImage" variant="tile" label="添加参考图" hint="点击或拖入" accept="image/png,image/jpeg,image/webp,image/gif" @select="handleFiles" />
         </div>
       </DsComposerSection>
-      <DsComposerSection title="画面描述" class="ds-prompt-section" hint="输入 @ 选择已上传的参考图。编号与参考图顺序一致。">
+      <DsComposerSection title="画面描述" class="ds-prompt-section" :hint="promptHint">
         <template #actions><Button size="sm" variant="ghost" @click="openPromptLibrary"><Library />从提示词库选择</Button></template>
         <PromptMentionEditor :key="mentionEpoch" id="free-gen-prompt" v-model="prompt" :images="mentionImages" :invalid="promptExceeded" aria-label="画面描述" aria-describedby="prompt-count" placeholder="描述你想要生成的图片，比如：浅灰背景，模特侧身站立，自然光">
           <template #footer><div id="prompt-count" class="ds-caption"><span v-if="promptExceeded" class="ds-error">超出字数限制 · </span>{{ prompt.length }}/{{ maxPromptChars }}</div></template>

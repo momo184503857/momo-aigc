@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { ArrowUp, LoaderCircle, X } from '@lucide/vue'
 import { Button, Textarea } from '@/components/design-system'
-import { formatGenerationPrice } from '@/services/billingMode'
+import { formatModelPrice } from '@/services/billingMode'
 import { thumbnailUrl } from '@/utils/imageDisplay'
 import { useImageModelParams } from '../composables/useImageModelParams'
 import { useDesignCanvasStore } from '../stores/designCanvasStore'
@@ -27,7 +27,7 @@ const excluded = ref(new Set<string>())
 
 const maxRefs = computed(() => params.model.value?.capabilities?.maxReferenceImages ?? 14)
 const refs = computed(() => store.selectedImages.filter((el) => !excluded.value.has(el.id)).slice(0, maxRefs.value))
-const cost = computed(() => (params.unitPrice.value === null ? '' : formatGenerationPrice(params.unitPrice.value * count.value)))
+const cost = computed(() => (params.unitPrice.value === null ? '' : formatModelPrice(params.model.value?.logicalCode, params.unitPrice.value * count.value)))
 const canSubmit = computed(() => !props.busy && (text.value.trim().length > 0) && !!params.model.value)
 
 function thumb(src?: string) {

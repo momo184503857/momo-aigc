@@ -45,9 +45,17 @@ test('providers receive order-aligned labels, never asset ids', () => {
     ['volcengine_image', 0, sample],
     ['volcengine_image', 1, '用 图一 的人穿 @图片2 的衣服'],
     ['volcengine_image', 14, '图十 与 图十四'],
+    ['minimax_image', 2, '用 图1 的人穿 图2 的衣服'],
+    ['minimax_image', 0, sample],
+    ['minimax_image', 1, '用 图1 的人穿 @图片2 的衣服'],
+    ['minimax_image', 16, '图10 与 图16'],
   ] as const
   for (const [adapter, count, expected] of cases) {
-    const prompt = adapter === 'volcengine_image' && count === 14 ? '@图片10 与 @图片14' : sample
+    const prompt = adapter === 'volcengine_image' && count === 14
+      ? '@图片10 与 @图片14'
+      : adapter === 'minimax_image' && count === 16
+        ? '@图片10 与 @图片16'
+        : sample
     assert.equal(clientPromptForAdapter(prompt, adapter, count), expected, adapter)
     assert.equal(serverPromptForAdapter(prompt, adapter, count), expected, `server ${adapter}`)
   }

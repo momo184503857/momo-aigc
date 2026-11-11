@@ -5,6 +5,7 @@ import { toapisImageAdapter } from './toapisImage.js'
 import { openaiImageAdapter } from './openaiImage.js'
 import { volcengineImageAdapter } from './volcengineImage.js'
 import { geminiImageAdapter } from './geminiImage.js'
+import { minimaxImageAdapter } from './minimaxImage.js'
 import { bailianVideoAdapter } from './bailianVideo.js'
 import { klingVideoAdapter } from './klingVideo.js'
 
@@ -25,6 +26,7 @@ register(toapisImageAdapter)        // toapis：生图（异步任务式）+ 文
 register(openaiImageAdapter)        // openai_image：生图（同步）
 register(volcengineImageAdapter)    // volcengine_image：火山 Ark 生图（同步）
 register(geminiImageAdapter)        // gemini_image：Gemini 原生生图（同步，/v1beta generateContent）
+register(minimaxImageAdapter)       // minimax_image：官方同步文生图 / 图片编辑
 register(bailianVideoAdapter)       // bailian_video：阿里云百炼万相视频
 register(klingVideoAdapter)         // kling_video：可灵官方视频
 
@@ -40,7 +42,7 @@ export function getAdapter(code: string): ProviderAdapter {
 export function getImageAdapter(code: string): ImageProviderAdapter {
   const adapter = adapters.get(code)
   if (!adapter || typeof (adapter as ImageProviderAdapter).submitImageTask !== 'function') {
-    throw new Error(`适配器「${code}」不支持生图，请选择 toapis / openai_image / volcengine_image / gemini_image 协议的渠道`)
+    throw new Error(`适配器「${code}」不支持生图，请选择 toapis / openai_image / volcengine_image / gemini_image / minimax_image 协议的渠道`)
   }
   return adapter as ImageProviderAdapter
 }

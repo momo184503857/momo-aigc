@@ -6,6 +6,7 @@
  * 各生图渠道实际只收一段 prompt 加按顺序排列的参考图，不认识资产 id：
  * - toapis / openai_image / gemini_image：接口没有 图1、[图1]、<<<image_1>>> 这类机器标记，原样发送 @图片N。
  * - volcengine_image（Seedream）：官方提示词指南使用「图一 / 图二」，序号与 image 数组一致。
+ * - minimax_image：官方示例用「图1 / 图2」，序号与参考图数组一致。
  * 编号超出本次图片张数时保持原文。
  */
 
@@ -20,10 +21,10 @@ function chineseImageOrdinal(index: number): string {
 }
 
 export function promptForImageAdapter(prompt: string, adapter: string, imageCount: number): string {
-  if (adapter !== 'volcengine_image' || imageCount < 1) return prompt
+  if (imageCount < 1 || (adapter !== 'volcengine_image' && adapter !== 'minimax_image')) return prompt
   return prompt.replace(/@图片(\d+)/g, (token, raw: string) => {
     const index = Number(raw)
     if (!Number.isInteger(index) || index < 1 || index > imageCount) return token
-    return `图${chineseImageOrdinal(index)}`
+    return adapter === 'minimax_image' ? `图${index}` : `图${chineseImageOrdinal(index)}`
   })
 }

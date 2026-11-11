@@ -93,15 +93,16 @@ export function chineseImageOrdinal(index: number): string {
  * - gemini_image：官方是先按顺序放参考图，再跟文字（「第一张图片」）。适配器已经
  *   按这个顺序组 parts，文字里继续用 @图片N，不把图片插进句子中间。
  * - volcengine_image（Seedream）：官方提示词指南写「图一 / 图二」，序号与 image 数组一致。
+ * - minimax_image：官方示例写「图1 / 图2」，序号与参考图数组一致。
  *
  * 编号超出本次图片张数时保持原文，避免指到一张不存在的图。
  * 与 server/src/utils/imageMentionPrompt.ts 保持同一行为。
  */
 export function promptForImageAdapter(prompt: string, adapter: string, imageCount: number): string {
-  if (adapter !== 'volcengine_image' || imageCount < 1) return prompt
+  if (imageCount < 1 || (adapter !== 'volcengine_image' && adapter !== 'minimax_image')) return prompt
   return prompt.replace(/@图片(\d+)/g, (token, raw: string) => {
     const index = Number(raw)
     if (!Number.isInteger(index) || index < 1 || index > imageCount) return token
-    return `图${chineseImageOrdinal(index)}`
+    return adapter === 'minimax_image' ? `图${index}` : `图${chineseImageOrdinal(index)}`
   })
 }
