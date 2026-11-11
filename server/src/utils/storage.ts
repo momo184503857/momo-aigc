@@ -5,6 +5,7 @@ import crypto from 'crypto'
 import { getStorageConfig } from './storageConfig.js'
 import { uploadToOss, importResultToOss } from './oss.js'
 import { resolveImageExt, extFromUrlPathname } from './imageExt.js'
+import { identifyImage } from './imageRetention.js'
 
 /**
  * 统一图片存储抽象（双模式）：
@@ -34,7 +35,8 @@ export function isLocalFileUrl(url: unknown): url is string {
   return typeof url === 'string' && url.startsWith(LOCAL_URL_PREFIX)
 }
 
-/** 已持久化的结果图 URL（OSS 公网地址或本站本地地址），展示层过滤用 */
+/** 已持久化的结果图 URL（任意 OSS 公网地址或本站本地地址），展示层过滤用。
+ *  不能用来判断「已在本站存储」：第三方 bucket 的临时地址同样以 .aliyuncs.com 结尾。 */
 export function isStoredUrl(url: unknown): url is string {
   if (typeof url !== 'string') return false
   if (url.startsWith(LOCAL_URL_PREFIX)) return true
@@ -43,6 +45,21 @@ export function isStoredUrl(url: unknown): url is string {
   } catch {
     return false
   }
+}
+
+const SIGNED_QUERY = /signature|accesskey|security-token/i
+
+/** 结果已经在本站：本地 /api/files/，或当前配置 bucket 上的未签名公网地址。 */
+export function isSiteStorageUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || !url) return false
+  if (isLocalFileUrl(url)) return true
+  try {
+    const parsed = new URL(url)
+    if ([...parsed.searchParams.keys()].some((key) => SIGNED_QUERY.test(key))) return false
+  } catch {
+    return false
+  }
+  return identifyImage(url, getStorageConfig()) !== undefined
 }
 
 /** /api/files/inputs/1/2026/08/x.png → inputs/1/2026/08/x.png（去查询串） */

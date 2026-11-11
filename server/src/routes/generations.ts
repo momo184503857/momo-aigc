@@ -8,7 +8,7 @@ import { getImageAdapter } from '../providers/index.js'
 import { ProviderCallError } from '../providers/http.js'
 import { diagnostics } from '../utils/diagnostics.js'
 import type { ImageGenRequest, GeneratedImage } from '../providers/types.js'
-import { saveImage, importResultFromUrl, isStoredUrl } from '../utils/storage.js'
+import { saveImage, importResultFromUrl, isStoredUrl, isSiteStorageUrl } from '../utils/storage.js'
 import { findSecretField } from '../utils/noApiKey.js'
 import { redactSecretText, releaseIdleRelayKeys, resolveUserRelayContext } from '../utils/generationCallMode.js'
 import { bindClientDirectProviderTask, failStuckClientDirectTasks } from '../utils/clientDirectOrphan.js'
@@ -152,6 +152,12 @@ function failTaskAndRefund(taskId: number | string, errorCode: string, errorMess
 
 // ── 转存（服务端统一执行，D12；direct=落本机磁盘，oss=经 Worker，见 utils/storage.ts）──
 
+function safeImportError(error: unknown): string {
+  return String((error as { message?: unknown })?.message || error || '转存失败')
+    .replace(/https?:\/\/\S+/gi, '[url]')
+    .slice(0, 300)
+}
+
 async function importImages(
   task: any,
   images: GeneratedImage[],
@@ -162,8 +168,8 @@ async function importImages(
   for (const img of images) {
     if (img.url) {
       rawUrls.push(img.url)
-      if (isStoredUrl(img.url)) {
-        // 上游直接给了已持久化地址（如渠道回环配置）——直接可用
+      if (isSiteStorageUrl(img.url)) {
+        // 已经在本站（本地文件或当前 bucket 的公网地址）。第三方 OSS 的临时/签名地址必须转存。
         imageRetention().assertAvailable([img.url])
         imageRetention().touch([img.url])
         imported.push(img.url)
@@ -174,7 +180,7 @@ async function importImages(
           () => importResultFromUrl({ userId: task.user_id, taskNo: task.task_no, sourceUrl: img.url! }))
         imported.push(res.url)
       } catch (e: any) {
-        console.warn(`[generations] 转存失败（任务 ${task.task_no}）：${img.url} → ${e.message}`)
+        console.warn(`[generations] 转存失败（任务 ${task.task_no}）：${safeImportError(e)}`)
       }
     } else if (img.base64) {
       try {
@@ -906,14 +912,14 @@ generationsRouter.post('/:id/reimport', async (req: AuthRequest, res) => {
   try { imageRetention().assertAvailable(existing) } catch (error) {
     res.status((error as { status: number }).status).json({ success: false, error: (error as Error).message }); return
   }
-  if (existing.filter(isStoredUrl).length > 0) {
-    res.json({ success: true, data: { resultUrls: existing.filter(isStoredUrl) } })
+  const pending = existing.filter((url) => !isSiteStorageUrl(url))
+  if (pending.length === 0 && existing.some(isSiteStorageUrl)) {
+    res.json({ success: true, data: { resultUrls: existing.filter(isSiteStorageUrl) } })
     return
   }
 
-  // 优先用库里的原始 URL 重试；没有则查上游（异步渠道）
-  const rawUrls = existing.filter((u) => !isStoredUrl(u))
-  let images: GeneratedImage[] = rawUrls.map((url) => ({ url }))
+  // 优先用库里尚未落在本站的地址重试；没有则查上游（异步渠道）
+  let images: GeneratedImage[] = pending.map((url) => ({ url }))
 
   if (images.length === 0 && task.provider_task_id && task.channel_model_id) {
     let relayKey = ''
@@ -941,9 +947,18 @@ generationsRouter.post('/:id/reimport', async (req: AuthRequest, res) => {
     res.status(502).json({ success: false, error: '转存失败，请稍后重试' })
     return
   }
+  const kept = existing.filter(isSiteStorageUrl)
+  if (kept.length > 0 && imported.length !== pending.length) {
+    res.status(502).json({ success: false, error: '转存失败，请稍后重试' })
+    return
+  }
+  let cursor = 0
+  const next = kept.length === 0
+    ? imported
+    : existing.map((url) => (isSiteStorageUrl(url) ? url : imported[cursor++]))
   db.prepare(`UPDATE generation_tasks SET result_image_urls = ?, error_message = '', updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-    .run(JSON.stringify(imported), task.id)
-  res.json({ success: true, data: { resultUrls: imported } })
+    .run(JSON.stringify(next), task.id)
+  res.json({ success: true, data: { resultUrls: next } })
 })
 
 // ── GET /api/generations/summary（全量待完成任务数，不受列表分页或筛选影响）──
