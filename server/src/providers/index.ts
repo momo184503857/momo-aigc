@@ -8,6 +8,7 @@ import { geminiImageAdapter } from './geminiImage.js'
 import { minimaxImageAdapter } from './minimaxImage.js'
 import { bailianVideoAdapter } from './bailianVideo.js'
 import { klingVideoAdapter } from './klingVideo.js'
+import { seedanceVideoAdapter } from './seedanceVideo.js'
 
 /**
  * 适配器注册表：api_providers.adapter 列的值 → 适配器实例。
@@ -29,6 +30,7 @@ register(geminiImageAdapter)        // gemini_image：Gemini 原生生图（同�
 register(minimaxImageAdapter)       // minimax_image：官方同步文生图 / 图片编辑
 register(bailianVideoAdapter)       // bailian_video：阿里云百炼万相视频
 register(klingVideoAdapter)         // kling_video：可灵官方视频
+register(seedanceVideoAdapter)      // seedance_video：第三方 Seedance 2.0 网关
 
 export function getAdapter(code: string): ProviderAdapter {
   const adapter = adapters.get(code)

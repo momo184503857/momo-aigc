@@ -208,6 +208,21 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
       maxPromptChars: 11000,
     },
   },
+  {
+    // 售价不写。渠道价格留空即未定价，生成不扣积分。
+    code: 'seedance-2.0',
+    name: 'Seedance 2.0',
+    kind: 'video',
+    default_params: {
+      resolutions: ['480p', '720p', '1080p', '4k'],
+      aspectRatios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'],
+      durationMin: 4,
+      durationMax: 15,
+      smartDuration: true,
+      audio: true,
+      maxPromptChars: 20000,
+    },
+  },
   { code: 'gpt-5.5', name: 'GPT-5.5', kind: 'text', default_params: {} },
   { code: 'gemini-3-flash', name: 'Gemini 3 Flash', kind: 'text', default_params: {} },
   { code: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', kind: 'text', default_params: {} },

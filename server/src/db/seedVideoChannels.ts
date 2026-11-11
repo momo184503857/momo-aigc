@@ -1,8 +1,8 @@
 import { db } from './index.js'
-import { resolveBailianBase, resolveKlingBase } from '../providers/videoProtocol.js'
+import { resolveBailianBase, resolveKlingBase, resolveSeedanceBase } from '../providers/videoProtocol.js'
 
 /**
- * 预置百炼万相与可灵官方渠道。不覆盖管理员后来改过的地址。
+ * 预置百炼万相、可灵官方与 Seedance 网关渠道。不覆盖管理员后来改过的地址。
  * 不写入 Key：视频 Key 只在管理后台「模型配置 → 服务商」里填写。
  * 视频积分价目不在这里填数字：到「渠道价格」里按分辨率补，留空即未定价。
  */
@@ -27,6 +27,16 @@ export function seedVideoChannels(): void {
     models: [
       { modelId: 'kling-4.0', name: '可灵 4.0', logicalCode: 'kling-4.0' },
       { modelId: 'kling-4.0-flash', name: '可灵 4.0 Flash', logicalCode: 'kling-4.0-flash' },
+    ],
+  })
+  ensureProvider({
+    code: 'seedance',
+    name: 'Seedance',
+    baseUrl: resolveSeedanceBase(''),
+    adapter: 'seedance_video',
+    remark: 'Seedance 2.0 第三方网关，不是火山方舟。Base URL 只填站点根地址。请在本渠道填写 Key。',
+    models: [
+      { modelId: 'doubao-seedance-2.0', name: 'Seedance 2.0', logicalCode: 'seedance-2.0' },
     ],
   })
 }

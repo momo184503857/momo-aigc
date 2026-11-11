@@ -24,7 +24,7 @@ defineOptions({ name: 'Video' })
 
 interface Asset {
   id: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio'
   url: string
   preview: string
   duration?: number
@@ -47,11 +47,26 @@ const firstFrameUrl = ref('')
 const lastFrameUrl = ref('')
 const uploading = ref('')
 const assets = ref<Asset[]>([])
+const frameAudios = ref<Asset[]>([])
 const promptBox = ref<{ parts: () => PromptPart[] } | null>(null)
 
 const current = computed(() => models.value.find((item) => item.id === modelId.value) ?? null)
-const referenceLabel = computed(() => current.value?.family === 'kling' ? '全能参考生视频' : '全模态参考生视频')
+const referenceLabel = computed(() => {
+  if (current.value?.family === 'kling') return '全能参考生视频'
+  if (current.value?.family === 'seedance') return '参考生视频'
+  return '全模态参考生视频'
+})
 const allowsLastFrame = computed(() => current.value?.lastFrame !== false)
+const modeHint = computed(() => {
+  const model = current.value
+  if (model?.family === 'seedance') {
+    const image = model.imageMaxMb || 30
+    const video = model.videoMaxMb || 200
+    const audio = model.audioMaxMb || 15
+    return `参考生视频可上传图片、视频和音频。图生视频用首帧，尾帧和参考音频可选。图片小于 ${image}MB；视频 ${model.refVideoMin}–${model.refVideoMax} 秒，不超过 ${video}MB；音频 ${model.refAudioMin ?? 2}–${model.refAudioMax ?? 15} 秒，不超过 ${audio}MB。`
+  }
+  return `图生视频用首帧${allowsLastFrame.value ? '，尾帧可选' : ''}。万相叫全模态参考生视频，可灵叫全能参考生视频，用参考图或参考视频。两者不能混在一次请求里。`
+})
 const referenceBounds = computed(() => {
   const model = current.value
   if (model && Number.isFinite(model.refVideoMin) && Number.isFinite(model.refVideoMax) && Number.isFinite(model.refVideoTotalMax)) {
@@ -61,16 +76,34 @@ const referenceBounds = computed(() => {
     ? { eachMin: 3, eachMax: 30, totalMax: 30 }
     : { eachMin: 1, eachMax: 15, totalMax: 15 }
 })
+const audioBounds = computed(() => ({
+  eachMin: current.value?.refAudioMin ?? 2,
+  eachMax: current.value?.refAudioMax ?? 15,
+  totalMax: current.value?.refAudioTotalMax ?? 15,
+}))
+const mediaCounts = computed(() => ({
+  image: current.value?.refImageMax ?? 10,
+  video: current.value?.refVideoCountMax ?? 5,
+  audio: current.value?.family === 'seedance' ? (current.value.refAudioCountMax ?? 3) : 0,
+  combined: current.value?.refCombinedMax ?? 15,
+}))
+const imageAccept = computed(() => current.value?.family === 'seedance'
+  ? 'image/png,image/jpeg,image/webp,image/bmp,image/tiff,image/gif,image/heic,image/heif,.bmp,.tif,.tiff,.gif,.heic,.heif'
+  : 'image/png,image/jpeg,image/webp')
+const referenceAccept = computed(() => current.value?.family === 'seedance'
+  ? `${imageAccept.value},video/mp4,video/quicktime,.mp4,.mov,audio/wav,audio/mpeg,audio/mp3,.wav,.mp3`
+  : 'image/png,image/jpeg,image/webp,video/mp4,video/quicktime,.mp4,.mov')
 const pending = computed(() => tasks.value.some((task) => ['submitted', 'queued', 'in_progress'].includes(task.status)))
 const priceText = computed(() => {
   const credits = current.value?.credits?.[resolution.value]
   return typeof credits === 'number' ? formatRmbFromCredits(credits) : '未定价'
 })
 const labeledAssets = computed(() => {
-  const counts = { image: 0, video: 0 }
+  const counts = { image: 0, video: 0, audio: 0 }
   return assets.value.map((asset) => {
     counts[asset.kind] += 1
-    return { ...asset, label: asset.kind === 'image' ? `图片${counts.image}` : `视频${counts.video}` }
+    const label = asset.kind === 'image' ? `图片${counts.image}` : asset.kind === 'video' ? `视频${counts.video}` : `音频${counts.audio}`
+    return { ...asset, label }
   })
 })
 
@@ -81,7 +114,11 @@ function applyModel(next: VideoModelOption | undefined) {
   if (!next.aspectRatios.includes(ratio.value)) ratio.value = next.aspectRatios[0] || ''
   if (duration.value < next.durationMin || duration.value > next.durationMax) duration.value = Math.min(next.durationMax, Math.max(next.durationMin, 5))
   if (!next.smartDuration) smartDuration.value = false
-  if (!next.audio) audio.value = false
+  audio.value = !!next.audio
+  if (next.family !== 'seedance') {
+    assets.value = assets.value.filter((item) => item.kind !== 'audio')
+    frameAudios.value = []
+  }
 }
 
 async function loadModels() {
@@ -95,9 +132,23 @@ async function loadTasks() {
   tasks.value = res.data.data || []
 }
 
+function mediaSizeError(kind: 'image' | 'video' | 'audio', size: number): string | null {
+  const model = current.value
+  if (!model || model.family !== 'seedance') return null
+  const limit = kind === 'image' ? model.imageMaxMb : kind === 'video' ? model.videoMaxMb : model.audioMaxMb
+  if (!limit) return null
+  const bytes = limit * 1024 * 1024
+  const name = kind === 'image' ? '图片' : kind === 'video' ? '视频' : '音频'
+  if (kind === 'image' ? size >= bytes : size > bytes) return kind === 'image' ? `${name}需小于 ${limit}MB` : `${name}不能超过 ${limit}MB`
+  return null
+}
+
 async function uploadFrame(which: 'first' | 'last', files: File[]) {
   const file = files[0]
   if (!file) return
+  if (classifyFile(file) !== 'image') { warning('请上传图片'); return }
+  const sizeError = mediaSizeError('image', file.size)
+  if (sizeError) { warning(sizeError); return }
   uploading.value = which
   try {
     const stored = await ossApi.upload(file, 'inputs')
@@ -110,21 +161,21 @@ async function uploadFrame(which: 'first' | 'last', files: File[]) {
   }
 }
 
-function readDuration(file: File): Promise<number> {
+function readDuration(file: File, kind: 'video' | 'audio' = 'video'): Promise<number> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
-    const video = document.createElement('video')
-    video.preload = 'metadata'
-    video.onloadedmetadata = () => {
-      const value = video.duration
+    const media = document.createElement(kind)
+    media.preload = 'metadata'
+    media.onloadedmetadata = () => {
+      const value = media.duration
       URL.revokeObjectURL(url)
       resolve(value)
     }
-    video.onerror = () => {
+    media.onerror = () => {
       URL.revokeObjectURL(url)
-      reject(new Error('无法读取视频时长'))
+      reject(new Error(kind === 'audio' ? '无法读取音频时长' : '无法读取视频时长'))
     }
-    video.src = url
+    media.src = url
   })
 }
 
@@ -150,9 +201,17 @@ function videoPoster(file: File): Promise<string> {
   })
 }
 
-function fileKind(file: File): 'image' | 'video' | null {
-  if (file.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name)) return 'image'
-  if (file.type.startsWith('video/') || /\.(mp4|mov)$/i.test(file.name)) return 'video'
+function classifyFile(file: File): 'image' | 'video' | 'audio' | null {
+  const name = file.name.toLowerCase()
+  const type = file.type.toLowerCase()
+  const seedance = current.value?.family === 'seedance'
+  if (type.startsWith('audio/') || /\.(wav|mp3)$/.test(name)) return seedance ? 'audio' : null
+  if (type.startsWith('video/') || /\.(mp4|mov)$/.test(name)) return 'video'
+  if (!seedance) {
+    if (type.startsWith('image/') || /\.(png|jpe?g|webp)$/.test(name)) return 'image'
+    return null
+  }
+  if (type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|tiff?|gif|heic|heif)$/.test(name)) return 'image'
   return null
 }
 
@@ -162,36 +221,42 @@ function onDrop(event: DragEvent) {
 }
 
 async function addMixed(files: File[]) {
-  const known = files.filter((file) => fileKind(file))
-  if (known.length < files.length) warning('只接收图片或视频')
+  const known = files.filter((file) => classifyFile(file))
+  if (known.length < files.length) warning(current.value?.family === 'seedance' ? '只接收图片、视频或音频' : '只接收图片或视频')
   await addReferences(known)
 }
 
 async function addReferences(files: File[]) {
   const bounds = referenceBounds.value
-  const modelName = current.value?.name || (current.value?.family === 'kling' ? '可灵' : '万相')
+  const modelName = current.value?.name || '当前模型'
   for (const file of files) {
-    const kind = fileKind(file)
+    const kind = classifyFile(file)
     if (!kind) continue
     const images = assets.value.filter((item) => item.kind === 'image').length
     const videos = assets.value.filter((item) => item.kind === 'video').length
-    if (assets.value.length >= 15) { warning('参考素材最多 15 个'); return }
-    if (kind === 'image' && images >= 10) { warning('参考图最多 10 张'); return }
-    if (kind === 'video' && videos >= 5) { warning('参考视频最多 5 段'); return }
+    const audios = assets.value.filter((item) => item.kind === 'audio').length
+    const sizeError = mediaSizeError(kind, file.size)
+    if (sizeError) { warning(sizeError); continue }
+    if (assets.value.length >= mediaCounts.value.combined) { warning(`参考素材最多 ${mediaCounts.value.combined} 个`); return }
+    if (kind === 'image' && images >= mediaCounts.value.image) { warning(`参考图最多 ${mediaCounts.value.image} 张`); return }
+    if (kind === 'video' && videos >= mediaCounts.value.video) { warning(`参考视频最多 ${mediaCounts.value.video} 段`); return }
+    if (kind === 'audio' && audios >= mediaCounts.value.audio) { warning(`参考音频最多 ${mediaCounts.value.audio} 段`); return }
     let duration: number | undefined
-    if (kind === 'video') {
-      try { duration = await readDuration(file) } catch (e) { error(e, '无法读取视频时长'); continue }
-      if (duration < bounds.eachMin || duration > bounds.eachMax) {
-        warning(`${modelName}参考视频每段需在 ${bounds.eachMin}–${bounds.eachMax} 秒`)
+    if (kind === 'video' || kind === 'audio') {
+      const clip = kind === 'audio' ? audioBounds.value : bounds
+      const label = kind === 'audio' ? '参考音频' : '参考视频'
+      try { duration = await readDuration(file, kind) } catch (e) { error(e, `无法读取${label}时长`); continue }
+      if (duration < clip.eachMin || duration > clip.eachMax + 0.05) {
+        warning(`${modelName}${label}每段需在 ${clip.eachMin}–${clip.eachMax} 秒`)
         continue
       }
-      const used = assets.value.filter((item) => item.kind === 'video').reduce((sum, item) => sum + (item.duration || 0), 0)
-      if (used + duration > bounds.totalMax) {
-        warning(`${modelName}参考视频总时长不超过 ${bounds.totalMax} 秒`)
+      const used = assets.value.filter((item) => item.kind === kind).reduce((sum, item) => sum + (item.duration || 0), 0)
+      if (used + duration > clip.totalMax + 0.05) {
+        warning(`${modelName}${label}总时长不超过 ${clip.totalMax} 秒`)
         continue
       }
     }
-    const preview = kind === 'image' ? URL.createObjectURL(file) : await videoPoster(file)
+    const preview = kind === 'image' ? URL.createObjectURL(file) : kind === 'video' ? await videoPoster(file) : ''
     uploading.value = 'mixed'
     try {
       const stored = await ossApi.upload(file, 'inputs')
@@ -210,6 +275,34 @@ function removeAsset(id: string) {
 
 const imageAssets = computed(() => labeledAssets.value.filter((item) => item.kind === 'image'))
 const videoAssets = computed(() => labeledAssets.value.filter((item) => item.kind === 'video'))
+const audioAssets = computed(() => labeledAssets.value.filter((item) => item.kind === 'audio'))
+
+async function addFrameAudio(files: File[]) {
+  for (const file of files) {
+    if (classifyFile(file) !== 'audio') { warning('参考音频只接收 wav / mp3'); continue }
+    const sizeError = mediaSizeError('audio', file.size)
+    if (sizeError) { warning(sizeError); continue }
+    if (frameAudios.value.length >= mediaCounts.value.audio) { warning(`参考音频最多 ${mediaCounts.value.audio} 段`); return }
+    let duration = 0
+    try { duration = await readDuration(file, 'audio') } catch (e) { error(e, '无法读取音频时长'); continue }
+    const bounds = audioBounds.value
+    if (duration < bounds.eachMin || duration > bounds.eachMax + 0.05) {
+      warning(`参考音频每段需在 ${bounds.eachMin}–${bounds.eachMax} 秒`)
+      continue
+    }
+    const used = frameAudios.value.reduce((sum, item) => sum + (item.duration || 0), 0)
+    if (used + duration > bounds.totalMax + 0.05) { warning(`参考音频总时长不超过 ${bounds.totalMax} 秒`); continue }
+    uploading.value = 'frame-audio'
+    try {
+      const stored = await ossApi.upload(file, 'inputs')
+      frameAudios.value = [...frameAudios.value, { id: randomUUID(), kind: 'audio', url: stored.publicUrl, preview: '', duration }]
+    } catch (e) {
+      error(e, '上传失败')
+    } finally {
+      uploading.value = ''
+    }
+  }
+}
 
 function moveAsset(id: string, delta: number) {
   const currentAsset = assets.value.find((item) => item.id === id)
@@ -232,7 +325,10 @@ async function submit() {
   const parts = mode.value === 'reference' ? (promptBox.value?.parts() || []) : []
   if (mode.value === 'reference') {
     const hasContent = parts.some((part) => part.type !== 'text' || (part.text || '').trim())
-    if (!assets.value.length) { warning('请上传参考图或参考视频'); return }
+    if (!assets.value.length) {
+      warning(current.value.family === 'seedance' ? '请上传参考图、参考视频或参考音频' : '请上传参考图或参考视频')
+      return
+    }
     if (!hasContent) { warning('请填写提示词或用 @ 引用素材'); return }
   }
   submitting.value = true
@@ -248,7 +344,11 @@ async function submit() {
       audio: current.value.audio ? audio.value : undefined,
       firstFrameUrl: mode.value === 'image' ? firstFrameUrl.value : undefined,
       lastFrameUrl: mode.value === 'image' && allowsLastFrame.value ? lastFrameUrl.value || undefined : undefined,
-      references: mode.value === 'reference' ? assets.value.map((item) => ({ kind: item.kind, url: item.url, duration: item.duration })) : undefined,
+      references: mode.value === 'reference'
+        ? assets.value.map((item) => ({ kind: item.kind, url: item.url, duration: item.duration }))
+        : current.value.referenceAudio
+          ? frameAudios.value.map((item) => ({ kind: item.kind, url: item.url, duration: item.duration }))
+          : undefined,
     })
     success('已提交')
     await loadTasks()
@@ -308,18 +408,27 @@ onUnmounted(() => window.clearInterval(timer))
               <ToggleGroupItem value="reference">{{ referenceLabel }}</ToggleGroupItem>
               <ToggleGroupItem value="image">图生视频</ToggleGroupItem>
             </ToggleGroup>
-            <FieldHint label="生成方式">图生视频用首帧{{ allowsLastFrame ? '，尾帧可选' : '' }}。万相叫全模态参考生视频，可灵叫全能参考生视频，用参考图或参考视频。两者不能混在一次请求里。</FieldHint>
+            <FieldHint label="生成方式">{{ modeHint }}</FieldHint>
           </div>
           <template v-if="mode === 'image'">
           <Textarea v-model="prompt" :rows="4" maxlength="20000" placeholder="画面描述" aria-label="提示词" />
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <DsUpload variant="tile" label="首帧" hint="必填" :multiple="false" :busy="uploading === 'first'" accept="image/png,image/jpeg,image/webp" @select="uploadFrame('first', $event)" />
+              <DsUpload variant="tile" label="首帧" hint="必填" :multiple="false" :busy="uploading === 'first'" :accept="imageAccept" @select="uploadFrame('first', $event)" />
               <img v-if="firstFrameUrl" :src="firstFrameUrl" alt="" class="mt-1 h-16 w-full object-cover" />
             </div>
             <div v-if="allowsLastFrame">
-              <DsUpload variant="tile" label="尾帧" hint="可选" :multiple="false" :busy="uploading === 'last'" accept="image/png,image/jpeg,image/webp" @select="uploadFrame('last', $event)" />
+              <DsUpload variant="tile" label="尾帧" hint="可选" :multiple="false" :busy="uploading === 'last'" :accept="imageAccept" @select="uploadFrame('last', $event)" />
               <img v-if="lastFrameUrl" :src="lastFrameUrl" alt="" class="mt-1 h-16 w-full object-cover" />
+            </div>
+            <div v-if="current.referenceAudio" class="col-span-2">
+              <DsUpload variant="tile" label="参考音频" hint="可选" :multiple="true" :busy="uploading === 'frame-audio'" accept="audio/wav,audio/mpeg,audio/mp3,.wav,.mp3" @select="addFrameAudio" />
+              <div v-if="frameAudios.length" class="mt-1 flex flex-wrap gap-2">
+                <div v-for="asset in frameAudios" :key="asset.id" class="bg-muted flex items-center gap-1 border p-1" :style="{ borderRadius: 'var(--ds-card-radius)' }">
+                  <span class="text-xs">音频</span>
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label="移除参考音频" @click="frameAudios = frameAudios.filter((item) => item.id !== asset.id)"><X /></Button>
+                </div>
+              </div>
             </div>
           </div>
           </template>
@@ -330,10 +439,10 @@ onUnmounted(() => window.clearInterval(timer))
                 label="素材"
                 action="选择文件"
                 caption=""
-                input-label="上传图片或视频"
+                :input-label="current.family === 'seedance' ? '上传图片、视频或音频' : '上传图片或视频'"
                 :multiple="true"
                 :busy="uploading === 'mixed'"
-                accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,.mp4,.mov"
+                :accept="referenceAccept"
                 @select="addMixed"
               />
             </div>
@@ -357,6 +466,17 @@ onUnmounted(() => window.clearInterval(timer))
                   <span class="text-xs">{{ asset.label }}</span>
                   <Button type="button" variant="ghost" size="icon-xs" :aria-label="`前移${asset.label}`" :disabled="index === 0" @click="moveAsset(asset.id, -1)">‹</Button>
                   <Button type="button" variant="ghost" size="icon-xs" :aria-label="`后移${asset.label}`" :disabled="index === videoAssets.length - 1" @click="moveAsset(asset.id, 1)">›</Button>
+                  <Button type="button" variant="ghost" size="icon-xs" :aria-label="`移除${asset.label}`" @click="removeAsset(asset.id)"><X /></Button>
+                </div>
+              </div>
+            </div>
+            <div v-if="audioAssets.length" class="grid gap-1">
+              <span class="text-muted-foreground text-xs">音频</span>
+              <div class="flex flex-wrap gap-2">
+                <div v-for="(asset, index) in audioAssets" :key="asset.id" class="bg-muted flex items-center gap-1 border p-1" :style="{ borderRadius: 'var(--ds-card-radius)' }">
+                  <span class="text-xs">{{ asset.label }}</span>
+                  <Button type="button" variant="ghost" size="icon-xs" :aria-label="`前移${asset.label}`" :disabled="index === 0" @click="moveAsset(asset.id, -1)">‹</Button>
+                  <Button type="button" variant="ghost" size="icon-xs" :aria-label="`后移${asset.label}`" :disabled="index === audioAssets.length - 1" @click="moveAsset(asset.id, 1)">›</Button>
                   <Button type="button" variant="ghost" size="icon-xs" :aria-label="`移除${asset.label}`" @click="removeAsset(asset.id)"><X /></Button>
                 </div>
               </div>
@@ -392,6 +512,7 @@ onUnmounted(() => window.clearInterval(timer))
               <Switch :model-value="audio" @update:model-value="(v: boolean) => audio = v" />
               声音
             </label>
+            <FieldHint v-if="current.audio && current.family === 'seedance'" label="声音">生成有声视频，默认开启。</FieldHint>
           </div>
           <Button type="submit" :disabled="submitting || (mode === 'image' && !firstFrameUrl) || (mode === 'reference' && !assets.length)">
             <LoaderCircle v-if="submitting" class="animate-spin" />

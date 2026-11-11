@@ -1,20 +1,21 @@
 /**
- * 万相 3.0 / 可灵 4.0 / 可灵 4.0 Flash 的请求体与任务响应解析。
+ * 万相 3.0 / 可灵 4.0 / 可灵 4.0 Flash / Seedance 2.0 的请求体与任务响应解析。
  * 不发网络请求，方便在没有 Key 时做单测。
  */
 
 export type VideoMode = 'image' | 'reference'
+export type VideoAdapterFamily = 'wan' | 'kling' | 'seedance'
 
 export interface VideoReference {
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio'
   url: string
-  /** 秒。参考视频必填，用来卡住官方时长上限。 */
+  /** 秒。参考视频、参考音频必填，用来卡住时长上限。 */
   duration?: number
 }
 
-/** 提示词片段。图片/视频的 index 是该类型里的序号（从 1 开始），对应上传顺序，不是内部素材 id。 */
+/** 提示词片段。图片/视频/音频的 index 是该类型里的序号（从 1 开始），对应上传顺序，不是内部素材 id。 */
 export interface PromptPart {
-  type: 'text' | 'image' | 'video'
+  type: 'text' | 'image' | 'video' | 'audio'
   text?: string
   index?: number
 }
@@ -38,6 +39,20 @@ export const WAN_REF_IMAGE_MAX = 10
 export const WAN_REF_VIDEO_MAX = 5
 export const KLING_REF_COMBINED_MAX = 15
 export const KLING_FLASH_MODEL = 'kling-4.0-flash'
+
+/** 第三方网关默认根地址。只保留 origin，不拼 /v1。 */
+export const SEEDANCE_DEFAULT_BASE = 'https://tk.jlyy.wang'
+export const SEEDANCE_TASKS_PATH = '/api/v3/contents/generations/tasks'
+export const SEEDANCE_RESOLUTIONS = ['480p', '720p', '1080p', '4k'] as const
+export const SEEDANCE_RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'] as const
+/** 成片时长。网关只要求落在合法范围；与 Seedance 2.0 公开取值对齐为 4–15 秒，-1 为自动。 */
+export const SEEDANCE_DURATION_MIN = 4
+export const SEEDANCE_DURATION_MAX = 15
+export const SEEDANCE_REF_IMAGE_MAX = 9
+export const SEEDANCE_REF_VIDEO_MAX = 3
+export const SEEDANCE_REF_AUDIO_MAX = 3
+const SEEDANCE_REF_MIN_SECONDS = 2
+const SEEDANCE_REF_MAX_SECONDS = 15
 
 interface ReferenceLimits {
   lastFrame: boolean
@@ -92,8 +107,18 @@ export function klingProfile(model: string): KlingProfile {
 }
 
 /** 参考视频时长与尾帧。可灵 4.0 与 Flash 分开，避免把 30 秒 / 1080P / 尾帧套到 Flash。 */
-export function referenceLimits(adapter: 'wan' | 'kling', model?: string): ReferenceLimits {
+export function referenceLimits(adapter: VideoAdapterFamily, model?: string): ReferenceLimits {
   if (adapter === 'kling') return klingProfile(model || 'kling-4.0')
+  if (adapter === 'seedance') {
+    return {
+      lastFrame: true,
+      refVideoMin: SEEDANCE_REF_MIN_SECONDS,
+      refVideoMax: SEEDANCE_REF_MAX_SECONDS,
+      refVideoTotalMax: SEEDANCE_REF_MAX_SECONDS,
+      refEachError: '参考视频每段需在 2–15 秒',
+      refTotalError: '参考视频总时长不超过 15 秒',
+    }
+  }
   return {
     lastFrame: true,
     refVideoMin: 1,
@@ -102,6 +127,53 @@ export function referenceLimits(adapter: 'wan' | 'kling', model?: string): Refer
     refEachError: '万相参考视频每段需在 1–15 秒',
     refTotalError: '万相参考视频总时长不超过 15 秒',
   }
+}
+
+export interface VideoMediaCaps {
+  referenceAudio: boolean
+  refImageMax: number
+  refVideoCountMax: number
+  refAudioCountMax: number
+  refCombinedMax: number
+  refAudioMin: number
+  refAudioMax: number
+  refAudioTotalMax: number
+  imageMaxMb: number
+  videoMaxMb: number
+  audioMaxMb: number
+}
+
+const SHARED_MEDIA_CAPS: VideoMediaCaps = {
+  referenceAudio: false,
+  refImageMax: WAN_REF_IMAGE_MAX,
+  refVideoCountMax: WAN_REF_VIDEO_MAX,
+  refAudioCountMax: 0,
+  refCombinedMax: KLING_REF_COMBINED_MAX,
+  refAudioMin: 0,
+  refAudioMax: 0,
+  refAudioTotalMax: 0,
+  imageMaxMb: 0,
+  videoMaxMb: 0,
+  audioMaxMb: 0,
+}
+
+const SEEDANCE_MEDIA_CAPS: VideoMediaCaps = {
+  referenceAudio: true,
+  refImageMax: SEEDANCE_REF_IMAGE_MAX,
+  refVideoCountMax: SEEDANCE_REF_VIDEO_MAX,
+  refAudioCountMax: SEEDANCE_REF_AUDIO_MAX,
+  refCombinedMax: SEEDANCE_REF_IMAGE_MAX + SEEDANCE_REF_VIDEO_MAX + SEEDANCE_REF_AUDIO_MAX,
+  refAudioMin: SEEDANCE_REF_MIN_SECONDS,
+  refAudioMax: SEEDANCE_REF_MAX_SECONDS,
+  refAudioTotalMax: SEEDANCE_REF_MAX_SECONDS,
+  imageMaxMb: 30,
+  videoMaxMb: 200,
+  audioMaxMb: 15,
+}
+
+/** 上传数量和体积。万相、可灵沿用原来的 10 张图 / 5 段视频 / 共 15 个。 */
+export function mediaCaps(adapter: VideoAdapterFamily): VideoMediaCaps {
+  return adapter === 'seedance' ? SEEDANCE_MEDIA_CAPS : SHARED_MEDIA_CAPS
 }
 
 export interface VideoTaskView {
@@ -133,18 +205,91 @@ export function resolveKlingBase(stored: string): string {
   return (stored || '').replace(/\/+$/, '') || 'https://api-beijing.klingai.com'
 }
 
-export function composePrompt(adapter: 'wan' | 'kling', parts: PromptPart[]): string {
+/** 渠道里保存的根地址。去掉尾斜杠和误贴的 /v1、任务路径，避免拼出 /v1/api/v3。 */
+export function resolveSeedanceBase(stored: string): string {
+  const trimmed = (stored || '').trim().replace(/\/+$/, '')
+  const origin = trimmed
+    .replace(/\/api\/v3\/contents\/generations\/tasks$/i, '')
+    .replace(/\/api\/v3$/i, '')
+    .replace(/\/v1$/i, '')
+  return origin || SEEDANCE_DEFAULT_BASE
+}
+
+export function composePrompt(adapter: VideoAdapterFamily, parts: PromptPart[]): string {
   return parts.map((part) => {
     if (part.type === 'text') return part.text || ''
     const index = part.index
     if (!index || !Number.isInteger(index) || index < 1) throw new Error('引用序号无效')
+    if (part.type === 'audio' && adapter !== 'seedance') throw new Error('该模型不支持引用音频')
     if (adapter === 'kling') return part.type === 'image' ? `@image_${index}` : `@video_${index}`
+    if (adapter === 'seedance') {
+      if (part.type === 'image') return `图片${index}`
+      if (part.type === 'video') return `视频${index}`
+      return `音频${index}`
+    }
     return part.type === 'image' ? `图${index}` : `视频${index}`
   }).join('')
 }
 
+function sumClipDurations(
+  items: VideoReference[],
+  label: string,
+  min: number,
+  max: number,
+  totalMax: number,
+  eachError: string,
+  totalError: string,
+): string | null {
+  let total = 0
+  for (const item of items) {
+    const duration = Number(item.duration)
+    if (!Number.isFinite(duration) || duration <= 0) return `无法确认${label}时长`
+    if (duration < min || duration > max + 0.05) return eachError
+    total += duration
+  }
+  if (items.length && total > totalMax + 0.05) return totalError
+  return null
+}
+
+/** 图生视频附带的参考音频。空列表通过。 */
+export function validateSeedanceAudios(audios: VideoReference[]): string | null {
+  if (audios.some((item) => item.kind !== 'audio')) return '图生视频只能额外附带参考音频'
+  if (audios.length > SEEDANCE_REF_AUDIO_MAX) return `参考音频最多 ${SEEDANCE_REF_AUDIO_MAX} 段`
+  return sumClipDurations(
+    audios,
+    '参考音频',
+    SEEDANCE_REF_MIN_SECONDS,
+    SEEDANCE_REF_MAX_SECONDS,
+    SEEDANCE_REF_MAX_SECONDS,
+    '参考音频每段需在 2–15 秒',
+    '参考音频总时长不超过 15 秒',
+  )
+}
+
+function validateSeedanceReferences(refs: VideoReference[]): string | null {
+  const images = refs.filter((item) => item.kind === 'image')
+  const videos = refs.filter((item) => item.kind === 'video')
+  const audios = refs.filter((item) => item.kind === 'audio')
+  if (!images.length && !videos.length && !audios.length) return '请上传参考图、参考视频或参考音频'
+  if (images.length > SEEDANCE_REF_IMAGE_MAX) return `参考图最多 ${SEEDANCE_REF_IMAGE_MAX} 张`
+  if (videos.length > SEEDANCE_REF_VIDEO_MAX) return `参考视频最多 ${SEEDANCE_REF_VIDEO_MAX} 段`
+  const videoError = sumClipDurations(
+    videos,
+    '参考视频',
+    SEEDANCE_REF_MIN_SECONDS,
+    SEEDANCE_REF_MAX_SECONDS,
+    SEEDANCE_REF_MAX_SECONDS,
+    '参考视频每段需在 2–15 秒',
+    '参考视频总时长不超过 15 秒',
+  )
+  if (videoError) return videoError
+  return validateSeedanceAudios(audios)
+}
+
 /** 官方数量和时长。返回错误文案，通过则返回 null。 */
-export function validateReferences(adapter: 'wan' | 'kling', refs: VideoReference[], model?: string): string | null {
+export function validateReferences(adapter: VideoAdapterFamily, refs: VideoReference[], model?: string): string | null {
+  if (refs.some((item) => item.kind === 'audio') && adapter !== 'seedance') return '该模型不支持参考音频'
+  if (adapter === 'seedance') return validateSeedanceReferences(refs)
   const limits = referenceLimits(adapter, model)
   const images = refs.filter((item) => item.kind === 'image')
   const videos = refs.filter((item) => item.kind === 'video')
@@ -163,11 +308,12 @@ export function validateReferences(adapter: 'wan' | 'kling', refs: VideoReferenc
   return null
 }
 
-function referencePrompt(adapter: 'wan' | 'kling', req: VideoGenRequest): string {
+function referencePrompt(adapter: VideoAdapterFamily, req: VideoGenRequest): string {
   const refs = req.references || []
   const counts = {
     image: refs.filter((item) => item.kind === 'image').length,
     video: refs.filter((item) => item.kind === 'video').length,
+    audio: refs.filter((item) => item.kind === 'audio').length,
   }
   const parts = req.parts?.length ? req.parts : [{ type: 'text' as const, text: req.prompt }]
   for (const part of parts) {
@@ -320,5 +466,91 @@ export function parseKlingQuery(json: any, taskId: string): VideoTaskView {
     return { status: 'failed', progress: 0, errorMessage: row.message || '生成失败' }
   }
   if (raw === 'processing') return { status: 'in_progress', progress: 55 }
+  return { status: 'queued', progress: 15 }
+}
+
+export function seedanceResolution(resolution: string): typeof SEEDANCE_RESOLUTIONS[number] {
+  const value = resolution.trim().toLowerCase()
+  if ((SEEDANCE_RESOLUTIONS as readonly string[]).includes(value)) return value as typeof SEEDANCE_RESOLUTIONS[number]
+  throw new Error('Seedance 2.0 只支持 480p / 720p / 1080p / 4k')
+}
+
+export function seedanceRatio(ratio: string): typeof SEEDANCE_RATIOS[number] {
+  if ((SEEDANCE_RATIOS as readonly string[]).includes(ratio)) return ratio as typeof SEEDANCE_RATIOS[number]
+  throw new Error('Seedance 2.0 不支持该比例')
+}
+
+function seedanceMedia(item: VideoReference): Record<string, unknown> {
+  if (item.kind === 'image') return { type: 'image_url', image_url: { url: item.url }, role: 'reference_image' }
+  if (item.kind === 'video') return { type: 'video_url', video_url: { url: item.url }, role: 'reference_video' }
+  return { type: 'audio_url', audio_url: { url: item.url }, role: 'reference_audio' }
+}
+
+export function buildSeedanceRequest(req: VideoGenRequest): { path: string; body: Record<string, unknown> } {
+  if (req.mode !== 'image' && req.mode !== 'reference') throw new Error('只支持图生视频或参考生视频')
+  const resolution = seedanceResolution(req.resolution)
+  if (req.duration !== -1 && (!Number.isInteger(req.duration) || req.duration < SEEDANCE_DURATION_MIN || req.duration > SEEDANCE_DURATION_MAX)) {
+    throw new Error('Seedance 2.0 时长需在 4–15 秒，或使用智能时长')
+  }
+  const content: Array<Record<string, unknown>> = []
+  if (req.mode === 'reference') {
+    if (req.firstFrameUrl || req.lastFrameUrl) throw new Error('首尾帧不能和参考素材一起提交')
+    const error = validateReferences('seedance', req.references || [])
+    if (error) throw new Error(error)
+    const text = referencePrompt('seedance', req).trim()
+    if (text) content.push({ type: 'text', text })
+    for (const item of req.references || []) content.push(seedanceMedia(item))
+  } else {
+    const refs = req.references || []
+    const audios = refs.filter((item) => item.kind === 'audio')
+    if (audios.length !== refs.length) throw new Error('图生视频不能附带参考图或参考视频')
+    const audioError = validateSeedanceAudios(audios)
+    if (audioError) throw new Error(audioError)
+    if (!req.firstFrameUrl) throw new Error('请上传首帧')
+    if (req.prompt.trim()) content.push({ type: 'text', text: req.prompt.trim() })
+    content.push({ type: 'image_url', image_url: { url: req.firstFrameUrl }, role: 'first_frame' })
+    if (req.lastFrameUrl) content.push({ type: 'image_url', image_url: { url: req.lastFrameUrl }, role: 'last_frame' })
+    for (const item of audios) content.push(seedanceMedia(item))
+  }
+  if (!content.length) throw new Error('请填写提示词或上传素材')
+  const body: Record<string, unknown> = {
+    model: req.model,
+    content,
+    resolution,
+    duration: req.duration,
+    watermark: false,
+    generate_audio: req.audio !== false,
+  }
+  if (req.ratio) body.ratio = seedanceRatio(req.ratio)
+  return { path: SEEDANCE_TASKS_PATH, body }
+}
+
+export function parseSeedanceSubmit(json: any): string {
+  if (json?.error) throw new Error(String(json.error.message || 'Seedance 提交失败'))
+  const taskId = json?.id
+  if (!taskId) throw new Error('Seedance 未返回任务号')
+  return String(taskId)
+}
+
+export function parseSeedanceQuery(json: any): VideoTaskView {
+  if (json?.code === 'task_not_exist' || json?.message === 'task_not_exist') {
+    return { status: 'failed', progress: 0, errorCode: 'task_not_exist', errorMessage: '任务不存在或已过期' }
+  }
+  const raw = String(json?.status || '')
+  if (raw === 'succeeded') {
+    const videoUrl = json?.content?.video_url
+    return { status: 'completed', progress: 100, videoUrl: videoUrl ? String(videoUrl) : undefined }
+  }
+  if (raw === 'failed' || raw === 'cancelled' || raw === 'expired') {
+    const message = json?.error?.message
+      || (raw === 'cancelled' ? '任务已取消' : raw === 'expired' ? '任务超时' : '生成失败')
+    return {
+      status: 'failed',
+      progress: 0,
+      errorCode: json?.error?.code ? String(json.error.code) : raw,
+      errorMessage: String(message),
+    }
+  }
+  if (raw === 'running') return { status: 'in_progress', progress: 55 }
   return { status: 'queued', progress: 15 }
 }

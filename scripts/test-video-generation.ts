@@ -14,6 +14,7 @@ const { yuanFromCredits } = await import('../server/src/db/channelPrices.js')
 const protocol = await import('../server/src/providers/videoProtocol.js')
 const { CANONICAL_LOGICAL_MODELS } = await import('../server/src/db/logicalModels.js')
 const { klingVideoAdapter } = await import('../server/src/providers/klingVideo.js')
+const { seedanceVideoAdapter } = await import('../server/src/providers/seedanceVideo.js')
 const { signToken } = await import('../server/src/utils/jwt.js')
 const { videosRouter } = await import('../server/src/routes/videos.js')
 const express = (await import('express')).default
@@ -198,6 +199,125 @@ assert.equal(protocol.resolveBailianBase(''), 'https://dashscope.aliyuncs.com')
 assert.equal(protocol.resolveKlingBase(''), 'https://api-beijing.klingai.com')
 assert.equal(protocol.resolveKlingBase('https://api-singapore.klingai.com'), 'https://api-singapore.klingai.com')
 
+const seedanceSeed = CANONICAL_LOGICAL_MODELS.find((item) => item.code === 'seedance-2.0')
+assert.equal(seedanceSeed?.name, 'Seedance 2.0')
+assert.equal(seedanceSeed?.kind, 'video')
+assert.equal(seedanceSeed?.sale_pricing, undefined)
+assert.equal(seedanceSeed?.default_params.audio, true)
+assert.equal(seedanceSeed?.default_params.smartDuration, true)
+assert.equal(seedanceSeed?.default_params.durationMin, 4)
+assert.equal(seedanceSeed?.default_params.durationMax, 15)
+assert.deepEqual(seedanceSeed?.default_params.resolutions, ['480p', '720p', '1080p', '4k'])
+assert.deepEqual(seedanceSeed?.default_params.aspectRatios, ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'])
+
+const seedanceRef = protocol.buildSeedanceRequest({
+  model: 'doubao-seedance-2.0',
+  prompt: '',
+  mode: 'reference',
+  resolution: '1080p',
+  ratio: '16:9',
+  duration: 5,
+  references: [
+    { kind: 'image', url: 'https://cdn.example/a.jpg' },
+    { kind: 'video', url: 'https://cdn.example/b.mp4', duration: 4 },
+    { kind: 'audio', url: 'https://cdn.example/c.mp3', duration: 3 },
+  ],
+  parts: [
+    { type: 'text', text: '让' },
+    { type: 'image', index: 1 },
+    { type: 'text', text: '跟着' },
+    { type: 'video', index: 1 },
+    { type: 'text', text: '，配上' },
+    { type: 'audio', index: 1 },
+  ],
+})
+assert.equal(seedanceRef.path, '/api/v3/contents/generations/tasks')
+assert.equal(seedanceRef.body.model, 'doubao-seedance-2.0')
+assert.equal(seedanceRef.body.resolution, '1080p')
+assert.equal(seedanceRef.body.ratio, '16:9')
+assert.equal(seedanceRef.body.duration, 5)
+assert.equal(seedanceRef.body.watermark, false)
+assert.equal(seedanceRef.body.generate_audio, true)
+assert.equal(seedanceRef.body.frames, undefined)
+assert.equal(seedanceRef.body.callback_url, undefined)
+assert.deepEqual(seedanceRef.body.content, [
+  { type: 'text', text: '让图片1跟着视频1，配上音频1' },
+  { type: 'image_url', image_url: { url: 'https://cdn.example/a.jpg' }, role: 'reference_image' },
+  { type: 'video_url', video_url: { url: 'https://cdn.example/b.mp4' }, role: 'reference_video' },
+  { type: 'audio_url', audio_url: { url: 'https://cdn.example/c.mp3' }, role: 'reference_audio' },
+])
+
+const seedanceImage = protocol.buildSeedanceRequest({
+  model: 'doubao-seedance-2.0',
+  prompt: '猫转头',
+  mode: 'image',
+  resolution: '720p',
+  ratio: 'adaptive',
+  duration: -1,
+  audio: false,
+  firstFrameUrl: 'https://cdn.example/start.jpg',
+  lastFrameUrl: 'https://cdn.example/end.jpg',
+  references: [{ kind: 'audio', url: 'https://cdn.example/voice.wav', duration: 5 }],
+})
+assert.equal(seedanceImage.body.generate_audio, false)
+assert.equal(seedanceImage.body.duration, -1)
+assert.deepEqual(seedanceImage.body.content, [
+  { type: 'text', text: '猫转头' },
+  { type: 'image_url', image_url: { url: 'https://cdn.example/start.jpg' }, role: 'first_frame' },
+  { type: 'image_url', image_url: { url: 'https://cdn.example/end.jpg' }, role: 'last_frame' },
+  { type: 'audio_url', audio_url: { url: 'https://cdn.example/voice.wav' }, role: 'reference_audio' },
+])
+assert.equal((seedanceImage.body.content as any[]).some((item) => item.role === 'reference_image'), false)
+assert.throws(() => protocol.buildSeedanceRequest({
+  model: 'doubao-seedance-2.0', prompt: 'x', mode: 'text' as 'image', resolution: '720p', duration: 5,
+}), /参考生视频/)
+assert.throws(() => protocol.buildSeedanceRequest({
+  model: 'doubao-seedance-2.0', prompt: 'x', mode: 'image', resolution: '2k', duration: 5,
+  firstFrameUrl: 'https://cdn.example/a.jpg',
+}), /4k/)
+assert.throws(() => protocol.buildSeedanceRequest({
+  model: 'doubao-seedance-2.0', prompt: 'x', mode: 'image', resolution: '720p', duration: 3,
+  firstFrameUrl: 'https://cdn.example/a.jpg',
+}), /4/)
+assert.throws(() => protocol.buildSeedanceRequest({
+  model: 'doubao-seedance-2.0', prompt: 'x', mode: 'image', resolution: '720p', duration: 5,
+  firstFrameUrl: 'https://cdn.example/a.jpg',
+  references: [{ kind: 'video', url: 'https://cdn.example/b.mp4', duration: 4 }],
+}), /参考视频/)
+assert.match(protocol.validateReferences('seedance', [{ kind: 'audio', url: 'https://cdn.example/c.mp3', duration: 16 }]) || '', /15/)
+assert.match(protocol.validateReferences('seedance', [{ kind: 'video', url: 'https://cdn.example/b.mp4', duration: 1 }]) || '', /2/)
+assert.equal(protocol.validateReferences('wan', [{ kind: 'audio', url: 'https://cdn.example/c.mp3', duration: 3 }]), '该模型不支持参考音频')
+assert.equal(protocol.parseSeedanceSubmit({ id: 'task_public_abc123' }), 'task_public_abc123')
+assert.throws(() => protocol.parseSeedanceSubmit({ error: { message: 'model is required', type: 'new_api_error', code: '' } }), /model is required/)
+assert.equal(protocol.parseSeedanceQuery({ status: 'queued' }).status, 'queued')
+assert.equal(protocol.parseSeedanceQuery({ status: 'running' }).status, 'in_progress')
+assert.deepEqual(protocol.parseSeedanceQuery({
+  status: 'succeeded',
+  content: { video_url: 'https://cdn.example.com/generated/v.mp4' },
+}), { status: 'completed', progress: 100, videoUrl: 'https://cdn.example.com/generated/v.mp4' })
+assert.equal(protocol.parseSeedanceQuery({ status: 'failed', error: { code: '', message: 'content policy violation' } }).errorMessage, 'content policy violation')
+assert.equal(protocol.parseSeedanceQuery({ status: 'failed', error: { code: '', message: 'content policy violation' } }).status, 'failed')
+assert.equal(protocol.parseSeedanceQuery({ status: 'cancelled' }).status, 'failed')
+assert.equal(protocol.parseSeedanceQuery({ status: 'expired' }).errorMessage, '任务超时')
+assert.equal(protocol.parseSeedanceQuery({ code: 'task_not_exist', message: 'task_not_exist', data: null }).status, 'failed')
+assert.equal(protocol.resolveSeedanceBase(''), 'https://tk.jlyy.wang')
+assert.equal(protocol.resolveSeedanceBase('https://tk.jlyy.wang/'), 'https://tk.jlyy.wang')
+assert.equal(protocol.resolveSeedanceBase('https://gateway.example/v1'), 'https://gateway.example')
+assert.equal(protocol.resolveSeedanceBase('https://gateway.example/api/v3'), 'https://gateway.example')
+const seedanceAdapterSource = fs.readFileSync(path.resolve('server/src/providers/seedanceVideo.ts'), 'utf8')
+assert.match(seedanceAdapterSource, /SEEDANCE_TASKS_PATH/)
+assert.match(protocolSource, /\/api\/v3\/contents\/generations\/tasks/)
+assert.match(seedanceAdapterSource, /Bearer/)
+assert.doesNotMatch(seedanceAdapterSource, /seedance-gateway|CreateAsset|CreateVisualValidateSession|sk-/)
+assert.doesNotMatch(protocolSource, /seedance-gateway|CreateAsset|sk-/)
+assert.match(seedSource, /code: 'seedance'/)
+assert.match(seedSource, /adapter: 'seedance_video'/)
+assert.match(seedSource, /modelId: 'doubao-seedance-2\.0'/)
+assert.match(protocolSource, /https:\/\/tk\.jlyy\.wang/)
+assert.match(seedSource, /resolveSeedanceBase\(''\)/)
+assert.equal((seedSource.match(/code: 'seedance'/g) || []).length, 1)
+assert.doesNotMatch(seedSource, /sk-|SEEDANCE_API_KEY|process\.env/)
+
 db.exec(`
   CREATE TABLE users (
     id INTEGER PRIMARY KEY, points REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', last_active_at TEXT,
@@ -235,6 +355,10 @@ db.exec(`
     (2, 'kling', '可灵', 'https://api-beijing.klingai.com', 'kling_video', 'active');
   INSERT INTO api_provider_keys (id, provider_id, encrypted_key, key_iv, key_tag, status, priority)
     VALUES (1, 2, 'shared-kling-key', '', '', 'active', 1);
+  INSERT INTO ai_logical_models (id, code, name, kind, status, default_params) VALUES (
+    4, 'seedance-2.0', 'Seedance 2.0', 'video', 'active',
+    '{"resolutions":["480p","720p","1080p","4k"],"aspectRatios":["16:9","4:3","1:1","3:4","9:16","21:9","adaptive"],"durationMin":4,"durationMax":15,"smartDuration":true,"audio":true,"maxPromptChars":20000}'
+  );
   INSERT INTO ai_models (id, provider_id, model_id, logical_model_id, supports_video, status, route_enabled, route_priority)
   VALUES (1, 1, 'wan3.0-video', 1, 1, 'active', 1, 1),
          (2, 2, 'kling-4.0', 2, 1, 'active', 1, 1),
@@ -314,6 +438,7 @@ try {
   assert.deepEqual(flashListed.resolutions, ['720P'])
   assert.deepEqual(flashListed.aspectRatios, ['adaptive', '21:9', '16:9', '9:16', '1:1'])
   assert.deepEqual(flashListed.credits, {})
+  assert.equal(models.json.data.some((item: { code: string }) => item.code === 'seedance-2.0'), false)
   const sharedKeys = db.prepare(`SELECT COUNT(*) AS c FROM api_provider_keys WHERE provider_id = 2`).get() as { c: number }
   assert.equal(sharedKeys.c, 1)
   const rejectUpstream = async () => { throw new Error('不应请求上游') }
@@ -376,6 +501,110 @@ try {
   } finally {
     klingVideoAdapter.submitVideo = originalSubmit
   }
+  db.exec(`
+    INSERT INTO api_providers (id, code, name, base_url, adapter, status)
+      VALUES (3, 'seedance', 'Seedance', 'https://tk.jlyy.wang', 'seedance_video', 'active');
+    INSERT INTO ai_models (id, provider_id, model_id, logical_model_id, supports_video, status, route_enabled, route_priority)
+      VALUES (4, 3, 'doubao-seedance-2.0', 4, 1, 'active', 1, 1);
+  `)
+  const hiddenSeedance = await call('/api/videos/models', videoUserToken)
+  assert.equal(hiddenSeedance.json.data.some((item: { code: string }) => item.code === 'seedance-2.0'), false)
+  const missingSeedanceKey = await call('/api/videos', videoUserToken, 'POST', {
+    logicalModelId: 4, prompt: '小猫', mode: 'image', resolution: '720p', ratio: '16:9', duration: 5,
+    firstFrameUrl: 'https://example.oss-cn-beijing.aliyuncs.com/a.jpg',
+  })
+  assert.equal(missingSeedanceKey.status, 400)
+  assert.match(missingSeedanceKey.json.error || '', /Seedance API Key/)
+  db.prepare(`INSERT INTO api_provider_keys (id, provider_id, encrypted_key, key_iv, key_tag, status, priority) VALUES (2, 3, 'seedance-channel-key', '', '', 'active', 1)`).run()
+  const shown = await call('/api/videos/models', videoUserToken)
+  const seedanceListed = shown.json.data.find((item: { code: string }) => item.code === 'seedance-2.0')
+  assert.equal(seedanceListed.name, 'Seedance 2.0')
+  assert.equal(seedanceListed.ready, true)
+  assert.equal(seedanceListed.family, 'seedance')
+  assert.equal(seedanceListed.audio, true)
+  assert.equal(seedanceListed.referenceAudio, true)
+  assert.equal(seedanceListed.smartDuration, true)
+  assert.equal(seedanceListed.durationMin, 4)
+  assert.equal(seedanceListed.durationMax, 15)
+  assert.equal(seedanceListed.refImageMax, 9)
+  assert.equal(seedanceListed.refVideoCountMax, 3)
+  assert.equal(seedanceListed.refAudioCountMax, 3)
+  assert.equal(seedanceListed.refVideoMin, 2)
+  assert.equal(seedanceListed.imageMaxMb, 30)
+  assert.equal(seedanceListed.videoMaxMb, 200)
+  assert.equal(seedanceListed.audioMaxMb, 15)
+  assert.deepEqual(seedanceListed.credits, {})
+  assert.deepEqual(seedanceListed.resolutions, ['480p', '720p', '1080p', '4k'])
+  const originalSeedanceSubmit = seedanceVideoAdapter.submitVideo
+  seedanceVideoAdapter.submitVideo = async (req, ctx) => {
+    const built = protocol.buildSeedanceRequest(req)
+    assert.equal(ctx.apiKey, 'seedance-channel-key')
+    assert.equal(ctx.baseUrl, 'https://tk.jlyy.wang')
+    assert.equal(req.model, 'doubao-seedance-2.0')
+    assert.equal(built.body.generate_audio, true)
+    assert.equal(built.body.watermark, false)
+    const content = built.body.content as Array<Record<string, any>>
+    assert.equal(content.some((item) => item.role === 'reference_image'), true)
+    assert.equal(content.some((item) => item.role === 'reference_video'), true)
+    assert.equal(content.some((item) => item.role === 'reference_audio'), true)
+    assert.equal(content.some((item) => item.role === 'first_frame'), false)
+    return { providerTaskId: 'seedance-ref' }
+  }
+  try {
+    const created = await call('/api/videos', videoUserToken, 'POST', {
+      logicalModelId: 4,
+      mode: 'reference',
+      resolution: '720p',
+      ratio: '16:9',
+      duration: 5,
+      audio: true,
+      parts: [
+        { type: 'text', text: '让' },
+        { type: 'image', index: 1 },
+        { type: 'video', index: 1 },
+        { type: 'audio', index: 1 },
+      ],
+      references: [
+        { kind: 'image', url: 'https://example.oss-cn-beijing.aliyuncs.com/a.jpg' },
+        { kind: 'video', url: 'https://example.oss-cn-beijing.aliyuncs.com/b.mp4', duration: 4 },
+        { kind: 'audio', url: 'https://example.oss-cn-beijing.aliyuncs.com/c.mp3', duration: 3 },
+      ],
+    })
+    assert.equal(created.status, 200, created.json.error)
+    assert.equal(created.json.data.pointsCost, 0)
+    assert.equal(created.json.data.model, 'doubao-seedance-2.0')
+    assert.equal(created.json.data.audio, true)
+    const balance = db.prepare(`SELECT points FROM users WHERE id = 3`).get() as { points: number }
+    assert.equal(balance.points, 100)
+  } finally {
+    seedanceVideoAdapter.submitVideo = originalSeedanceSubmit
+  }
+  seedanceVideoAdapter.submitVideo = async (req) => {
+    const built = protocol.buildSeedanceRequest(req)
+    const content = built.body.content as Array<Record<string, any>>
+    assert.equal(content.find((item) => item.role === 'first_frame')?.image_url.url, 'https://example.oss-cn-beijing.aliyuncs.com/a.jpg')
+    assert.equal(content.find((item) => item.role === 'reference_audio')?.audio_url.url, 'https://example.oss-cn-beijing.aliyuncs.com/c.mp3')
+    assert.equal(built.body.generate_audio, false)
+    return { providerTaskId: 'seedance-image' }
+  }
+  try {
+    const created = await call('/api/videos', videoUserToken, 'POST', {
+      logicalModelId: 4,
+      prompt: '转头',
+      mode: 'image',
+      resolution: '4k',
+      ratio: '9:16',
+      duration: 5,
+      audio: false,
+      firstFrameUrl: 'https://example.oss-cn-beijing.aliyuncs.com/a.jpg',
+      references: [{ kind: 'audio', url: 'https://example.oss-cn-beijing.aliyuncs.com/c.mp3', duration: 3 }],
+    })
+    assert.equal(created.status, 200, created.json.error)
+    assert.equal(created.json.data.audio, false)
+    assert.equal(created.json.data.pointsCost, 0)
+  } finally {
+    seedanceVideoAdapter.submitVideo = originalSeedanceSubmit
+  }
   const sidebar = fs.readFileSync(path.resolve('src/components/SidebarMenu.vue'), 'utf8')
   const router = fs.readFileSync(path.resolve('src/router/index.ts'), 'utf8')
   assert.match(sidebar, /canVideo/)
@@ -398,6 +627,11 @@ try {
   assert.match(page, /allowsLastFrame/)
   assert.match(page, /refVideoMax/)
   assert.match(page, /未定价/)
+  assert.match(page, /参考音频/)
+  assert.match(page, /referenceAudio/)
+  assert.match(page, /'参考生视频'/)
+  assert.doesNotMatch(page, /积分/)
+  assert.doesNotMatch(page, /seedance-gateway|sk-/)
   const referenceTab = page.indexOf('value="reference"')
   const imageTab = page.indexOf('value="image"')
   assert.ok(referenceTab !== -1 && imageTab !== -1 && referenceTab < imageTab)

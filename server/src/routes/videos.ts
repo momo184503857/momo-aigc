@@ -9,8 +9,8 @@ import { isLocalFileUrl, isStoredUrl, importVideoFromUrl, readLocalImage } from 
 import { getAdapter } from '../providers/index.js'
 import type { ProviderRuntimeConfig } from '../providers/types.js'
 import {
-  composePrompt, klingProfile, referenceLimits, validateReferences,
-  type PromptPart, type VideoGenRequest, type VideoMode, type VideoReference, type VideoTaskView,
+  composePrompt, klingProfile, mediaCaps, referenceLimits, validateReferences, validateSeedanceAudios,
+  type PromptPart, type VideoAdapterFamily, type VideoGenRequest, type VideoMode, type VideoReference, type VideoTaskView,
 } from '../providers/videoProtocol.js'
 
 export const videosRouter = Router()
@@ -40,7 +40,17 @@ function taskNo(): string {
 function missingKeyMessage(adapter: string): string {
   if (adapter === 'bailian_video') return '未配置百炼 API Key。请在模型配置的百炼渠道里填写'
   if (adapter === 'kling_video') return '未配置可灵 API Key。请在模型配置的可灵渠道里填写'
+  if (adapter === 'seedance_video') return '未配置 Seedance API Key。请在模型配置的 Seedance 渠道里填写'
   return '未配置 API Key。请在模型配置的对应渠道里填写'
+}
+
+function videoFamily(adapter: string | undefined, code: string): VideoAdapterFamily {
+  if (adapter === 'seedance_video') return 'seedance'
+  if (adapter === 'kling_video') return 'kling'
+  if (adapter === 'bailian_video') return 'wan'
+  if (code.startsWith('seedance')) return 'seedance'
+  if (code.startsWith('kling-')) return 'kling'
+  return 'wan'
 }
 
 function loadKey(providerId: number): { keyId: number; plain: string } | null {
@@ -157,12 +167,13 @@ function refund(taskId: number, message: string): void {
   })()
 }
 
-async function upstreamMedia(url: string, kind: 'image' | 'video'): Promise<string> {
-  if (!isStoredUrl(url)) throw new Error(kind === 'video' ? '请先上传参考视频' : '请先上传参考图')
+async function upstreamMedia(url: string, kind: 'image' | 'video' | 'audio'): Promise<string> {
+  const missing = kind === 'video' ? '请先上传参考视频' : kind === 'audio' ? '请先上传参考音频' : '请先上传参考图'
+  if (!isStoredUrl(url)) throw new Error(missing)
   if (!isLocalFileUrl(url)) return url
   if (kind === 'video') throw new Error('参考视频需要公网地址，请在存储里改用 OSS')
   const file = await readLocalImage(url)
-  if (!file) throw new Error('参考图不存在或已删除')
+  if (!file) throw new Error(kind === 'audio' ? '参考音频不存在或已删除' : '参考图不存在或已删除')
   return `data:${file.mimeType};base64,${file.buffer.toString('base64')}`
 }
 
@@ -178,7 +189,7 @@ function parseParts(value: unknown): PromptPart[] {
     if (!item || typeof item !== 'object') continue
     const type = (item as { type?: string }).type
     if (type === 'text') parts.push({ type: 'text', text: String((item as { text?: string }).text || '') })
-    else if (type === 'image' || type === 'video') parts.push({ type, index: Number((item as { index?: number }).index) })
+    else if (type === 'image' || type === 'video' || type === 'audio') parts.push({ type, index: Number((item as { index?: number }).index) })
   }
   return parts
 }
@@ -189,7 +200,7 @@ function parseReferences(value: unknown): VideoReference[] {
     if (!item || typeof item !== 'object') return []
     const kind = (item as { kind?: string }).kind
     const url = String((item as { url?: string }).url || '')
-    if ((kind !== 'image' && kind !== 'video') || !url) return []
+    if ((kind !== 'image' && kind !== 'video' && kind !== 'audio') || !url) return []
     const duration = Number((item as { duration?: number }).duration)
     return [{ kind, url, duration: Number.isFinite(duration) ? duration : undefined }]
   })
@@ -327,8 +338,11 @@ videosRouter.get('/models', (_req, res) => {
         if (value !== null) credits[resolution] = value
       }
     }
-    const family = priced?.adapter === 'kling_video' || String(row.code).startsWith('kling-') ? 'kling' : 'wan'
+    const family = videoFamily(priced?.adapter, String(row.code))
+    const ready = routes.some((route) => route.key)
+    if (family === 'seedance' && !ready) return null
     const limits = referenceLimits(family, row.code)
+    const media = mediaCaps(family)
     return {
       id: row.id,
       code: row.code,
@@ -341,14 +355,25 @@ videosRouter.get('/models', (_req, res) => {
       audio: !!caps.audio,
       maxPromptChars: caps.maxPromptChars ?? 20000,
       lastFrame: limits.lastFrame,
+      referenceAudio: media.referenceAudio,
+      refImageMax: media.refImageMax,
+      refVideoCountMax: media.refVideoCountMax,
+      refAudioCountMax: media.refAudioCountMax,
+      refCombinedMax: media.refCombinedMax,
       refVideoMin: limits.refVideoMin,
       refVideoMax: limits.refVideoMax,
       refVideoTotalMax: limits.refVideoTotalMax,
+      refAudioMin: media.refAudioMin,
+      refAudioMax: media.refAudioMax,
+      refAudioTotalMax: media.refAudioTotalMax,
+      imageMaxMb: media.imageMaxMb,
+      videoMaxMb: media.videoMaxMb,
+      audioMaxMb: media.audioMaxMb,
       credits,
-      ready: routes.some((route) => route.key),
+      ready,
       family,
     }
-  })
+  }).filter((item) => item)
   res.json({ success: true, data: models })
   } catch (error: any) {
     console.error('[video] models failed:', error?.message || error)
@@ -436,7 +461,20 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
       res.status(400).json({ success: false, error: routes.length ? missingKeyMessage(adapter) : '该模型没有可用渠道' })
       return
     }
-    const family = channel.adapter === 'kling_video' ? 'kling' : 'wan'
+    const family = videoFamily(channel.adapter, String(logical.code))
+    const imageAudios = mode === 'image' ? references.filter((item) => item.kind === 'audio') : []
+    if (mode === 'image' && imageAudios.length !== references.length) {
+      res.status(400).json({ success: false, error: '图生视频不能附带参考图或参考视频' })
+      return
+    }
+    if (mode === 'image' && imageAudios.length && family !== 'seedance') {
+      res.status(400).json({ success: false, error: '该模型不支持参考音频' })
+      return
+    }
+    if (mode === 'image' && family === 'seedance') {
+      const audioError = validateSeedanceAudios(imageAudios)
+      if (audioError) { res.status(400).json({ success: false, error: audioError }); return }
+    }
     let officialPrompt = prompt.trim()
     if (mode === 'reference') {
       const invalid = validateReferences(family, references, logical.code)
@@ -478,7 +516,7 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
         `).run(
           number, userId, logical.id, channel.modelId, channel.providerId, channel.providerCode, channel.key!.keyId,
           mode, officialPrompt, resolution, ratio, smart ? -1 : duration, body.audio === false ? 0 : 1,
-          JSON.stringify(mode === 'reference' ? references : [firstFrameUrl, lastFrameUrl].filter(Boolean)), pointsCost,
+          JSON.stringify(mode === 'reference' ? references : [...[firstFrameUrl, lastFrameUrl].filter(Boolean), ...imageAudios.map((item) => item.url)]), pointsCost,
         )
         const id = Number(inserted.lastInsertRowid)
         if (pointsCost > 0) {
@@ -506,10 +544,17 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
         duration: smart ? -1 : duration,
         audio: caps.audio ? body.audio !== false : false,
         parts: mode === 'reference' ? (parts.length ? parts : [{ type: 'text', text: officialPrompt }]) : undefined,
-        references: mode === 'reference' ? await Promise.all(references.map(async (item) => ({
-          ...item,
-          url: await upstreamMedia(item.url, item.kind),
-        }))) : undefined,
+        references: mode === 'reference'
+          ? await Promise.all(references.map(async (item) => ({
+            ...item,
+            url: await upstreamMedia(item.url, item.kind),
+          })))
+          : imageAudios.length
+            ? await Promise.all(imageAudios.map(async (item) => ({
+              ...item,
+              url: await upstreamMedia(item.url, 'audio'),
+            })))
+            : undefined,
         firstFrameUrl: firstFrameUrl ? await upstreamMedia(firstFrameUrl, 'image') : undefined,
         lastFrameUrl: lastFrameUrl ? await upstreamMedia(lastFrameUrl, 'image') : undefined,
       }

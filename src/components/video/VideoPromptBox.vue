@@ -5,7 +5,7 @@ import type { PromptPart } from './promptParts'
 
 export interface MentionAsset {
   id: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio'
   label: string
   preview: string
 }
@@ -101,14 +101,17 @@ function insertChip(asset: MentionAsset) {
     verticalAlign: 'middle',
     userSelect: 'none',
   })
-  const img = document.createElement('img')
-  img.src = asset.preview
-  img.alt = ''
-  Object.assign(img.style, { width: '1rem', height: '1rem', objectFit: 'cover' })
+  if (asset.preview) {
+    const img = document.createElement('img')
+    img.src = asset.preview
+    img.alt = ''
+    Object.assign(img.style, { width: '1rem', height: '1rem', objectFit: 'cover' })
+    chip.append(img)
+  }
   const label = document.createElement('span')
   label.dataset.chipLabel = ''
   label.textContent = asset.label
-  chip.append(img, label)
+  chip.append(label)
   const after = document.createTextNode(rest.startsWith(' ') ? rest : ` ${rest}`)
   mark.node.parentNode.insertBefore(chip, mark.node.nextSibling)
   mark.node.parentNode.insertBefore(after, chip.nextSibling)
@@ -142,7 +145,7 @@ function parts(): PromptPart[] {
   const root = editor.value
   if (!root) return []
   const order = new Map<string, number>()
-  const counts = { image: 0, video: 0 }
+  const counts = { image: 0, video: 0, audio: 0 }
   for (const asset of props.assets) {
     counts[asset.kind] += 1
     order.set(asset.id, counts[asset.kind])
@@ -155,7 +158,7 @@ function parts(): PromptPart[] {
     }
     if (isChip(node)) {
       const index = order.get(node.dataset.assetId || '')
-      const kind = node.dataset.kind === 'video' ? 'video' : 'image'
+      const kind = node.dataset.kind === 'video' ? 'video' : node.dataset.kind === 'audio' ? 'audio' : 'image'
       if (index) result.push({ type: kind, index })
       return
     }
@@ -201,7 +204,7 @@ defineExpose({ parts })
         role="option"
         @mousedown.prevent="insertChip(asset)"
       >
-        <img :src="asset.preview" alt="" class="size-8 object-cover" />
+        <img v-if="asset.preview" :src="asset.preview" alt="" class="size-8 object-cover" />
         {{ asset.label }}
       </Button>
       <Button type="button" variant="ghost" class="text-muted-foreground h-auto w-full justify-start px-2 py-1 text-xs" @mousedown.prevent="picker = null">保留 @</Button>

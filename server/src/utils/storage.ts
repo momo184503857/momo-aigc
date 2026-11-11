@@ -132,6 +132,27 @@ export async function importResultFromUrl(opts: {
   return { url: res.publicUrl, objectKey: res.objectKey }
 }
 
+const LOCAL_UPLOAD_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+}
+
+function localUploadMime(ext: string): string {
+  return LOCAL_UPLOAD_MIME[ext] || 'image/png'
+}
+
 /** 读取本地文件为图片内容（参考图直传渠道用）；非本地 URL 或文件不存在返回 null */
 export async function readLocalImage(url: string): Promise<{ buffer: Buffer; mimeType: string } | null> {
   if (!isLocalFileUrl(url)) return null
@@ -141,7 +162,7 @@ export async function readLocalImage(url: string): Promise<{ buffer: Buffer; mim
   try {
     const buffer = await fs.promises.readFile(abs)
     const ext = path.extname(abs).slice(1).toLowerCase()
-    const mimeType = ext === 'jpg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/png'
+    const mimeType = localUploadMime(ext)
     return { buffer, mimeType }
   } catch {
     return null

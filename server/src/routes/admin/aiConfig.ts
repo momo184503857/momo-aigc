@@ -917,7 +917,7 @@ adminAiConfigRouter.get('/channel-prices', (req: AuthRequest, res) => {
         SELECT id, code, name, display_name, adapter
         FROM api_providers
         WHERE owner_user_id IS NULL AND (
-          adapter IN ('bailian_video', 'kling_video')
+          adapter IN ('bailian_video', 'kling_video', 'seedance_video')
           OR EXISTS (SELECT 1 FROM ai_models m WHERE m.provider_id = api_providers.id AND m.supports_video = 1)
         )
         ORDER BY id ASC
