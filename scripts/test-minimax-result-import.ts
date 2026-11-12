@@ -54,6 +54,8 @@ assert.equal(thumbnailUrl(SIGNED_URL), undefined)
 const logical = db.prepare(`SELECT id FROM ai_logical_models WHERE code = 'minimax-h3'`).get() as { id: number }
 const provider = db.prepare(`SELECT id FROM api_providers WHERE code = 'minimax'`).get() as { id: number }
 assert.ok(logical && provider)
+// 用户目录已下架。这条用例只验证请求成功后的结果转存，隔离库里临时恢复为可提交。
+db.prepare(`UPDATE ai_logical_models SET status = 'active' WHERE id = ?`).run(logical.id)
 const key = 'test-minimax-image-key'
 db.prepare(`INSERT INTO api_provider_keys (provider_id, name, encrypted_key, key_iv, key_tag, key_hint, priority, status)
   VALUES (?, 'fixture', ?, '', '', 'fixture', 1, 'active')`).run(provider.id, key)

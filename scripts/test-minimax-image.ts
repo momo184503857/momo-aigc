@@ -108,6 +108,7 @@ const provider = db.prepare(`SELECT * FROM api_providers WHERE code = 'minimax'`
 const channel = db.prepare(`SELECT * FROM ai_models WHERE provider_id = ?`).get(provider.id) as any
 assert.equal(logical.name, '神秘模型 3')
 assert.equal(logical.code, 'minimax-h3')
+assert.equal(logical.status, 'disabled')
 assert.deepEqual(JSON.parse(logical.sale_pricing), { '1K': 0.01, '2K': 0.01, '4K': 0.01 })
 assert.equal(JSON.parse(logical.default_params).maxReferenceImages, 16)
 assert.equal(provider.base_url, 'https://api.minimax.cn/v1')
@@ -137,12 +138,7 @@ db.prepare(`UPDATE api_providers SET base_url = 'https://api.minimax.cn/v1' WHER
 
 db.prepare(`INSERT INTO api_provider_keys (provider_id, name, encrypted_key, key_iv, key_tag, key_hint, status)
   VALUES (?, 'fixture', ?, '', '', 'test', 'active')`).run(provider.id, SECRET)
-const listed = buildPointsImageModels().find((model) => model.logicalCode === 'minimax-h3')
-assert.ok(listed)
-assert.equal(listed.displayName, '神秘模型 3')
-assert.deepEqual(listed.pricing, { '1K': 0.01, '2K': 0.01, '4K': 0.01 })
-assert.equal(listed.capabilities.maxReferenceImages, 16)
-assert.equal(JSON.stringify(listed).includes('MiniMax-H3'), false)
+assert.equal(buildPointsImageModels().some((model) => model.logicalCode === 'minimax-h3'), false)
 
 const originalFetch = globalThis.fetch
 const logs: string[] = []

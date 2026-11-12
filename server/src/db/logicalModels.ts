@@ -142,6 +142,7 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
     code: 'minimax-h3',
     name: '神秘模型 3',
     kind: 'image',
+    status: 'disabled',
     sale_pricing: { '1K': 0.01, '2K': 0.01, '4K': 0.01 },
     default_params: {
       resolutions: ['1K', '2K', '4K'],
