@@ -5,11 +5,11 @@ export const MINIMAX_IMAGE_UPSTREAM_MODEL = 'MiniMax-H3-Image'
 export const MINIMAX_IMAGE_BASE_URL = 'https://api.minimax.cn/v1'
 export const MINIMAX_IMAGE_TIMEOUT_MS = 600_000
 export const MINIMAX_IMAGE_LOGICAL_CODE = 'minimax-h3'
-export const MINIMAX_IMAGE_DISPLAY_NAME = '神秘模型 3'
-/** 用户售价，平台积分。1 积分 = ¥1，所以 0.01 积分显示并扣除 ¥0.01。 */
-export const MINIMAX_IMAGE_SALE_YUAN = 0.01
+export const MINIMAX_IMAGE_DISPLAY_NAME = 'minimax H3'
+/** 用户售价，平台积分。1 积分 = ¥1，各分辨率每张都是 ¥0.25。 */
+export const MINIMAX_IMAGE_SALE_YUAN = 0.25
 /**
- * 渠道价格表使用的积分。1000 积分 = ¥35，
+ * 渠道成本价，不是用户售价。1000 积分 = ¥35，
  * 0.285714 积分经同一换算显示为 ¥0.01。
  */
 export const MINIMAX_IMAGE_CHANNEL_CREDITS = 0.285714

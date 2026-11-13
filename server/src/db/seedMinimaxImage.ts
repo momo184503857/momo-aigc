@@ -4,15 +4,32 @@ import {
   MINIMAX_IMAGE_CHANNEL_CREDITS,
   MINIMAX_IMAGE_DISPLAY_NAME,
   MINIMAX_IMAGE_LOGICAL_CODE,
+  MINIMAX_IMAGE_SALE_YUAN,
 } from '../providers/minimaxImageProtocol.js'
 
 const PROVIDER_CODE = 'minimax'
 const CHANNEL_MODEL_ID = 'minimax-h3'
 const RESOLUTIONS = ['1K', '2K', '4K']
-const HIDDEN_NAMES = ['MiniMax-H3', 'minimax-H3', 'MiniMax-H3-Image', 'minimax-h3']
+/** 上架前的用户名，以及不能出现在界面上的上游型号。 */
+const PREVIOUS_DISPLAY_NAMES = ['神秘模型 3', 'MiniMax-H3', 'minimax-H3', 'MiniMax-H3-Image', 'minimax-h3']
+/** 上架前的用户售价。只替换这一档，管理员后来改过的售价保留。 */
+const PREVIOUS_SALE_YUAN = 0.01
+
+function isPreviousSale(raw: string | null): boolean {
+  if (!raw) return false
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    const keys = Object.keys(parsed)
+    return keys.length === RESOLUTIONS.length
+      && RESOLUTIONS.every((resolution) => parsed[resolution] === PREVIOUS_SALE_YUAN)
+  } catch {
+    return false
+  }
+}
 
 /**
- * 预置官方图片渠道。不写 Key，也不覆盖管理员后来改过的地址或价格。
+ * 预置官方图片渠道。不写 Key，也不覆盖管理员后来改过的地址或渠道成本。
+ * 已有行若仍叫旧显示名，或售价仍是 ¥0.01，启动时改成 minimax H3 / 各分辨率 ¥0.25。
  * Key 在管理后台「模型配置 → 服务商」里填写。
  */
 export function seedMinimaxImageChannel(): void {
@@ -31,8 +48,16 @@ export function seedMinimaxImageChannel(): void {
   }
 
   db.prepare(`
-    UPDATE ai_logical_models SET name = ? WHERE id = ? AND name IN (${HIDDEN_NAMES.map(() => '?').join(', ')})
-  `).run(MINIMAX_IMAGE_DISPLAY_NAME, logical.id, ...HIDDEN_NAMES)
+    UPDATE ai_logical_models SET name = ? WHERE id = ? AND name IN (${PREVIOUS_DISPLAY_NAMES.map(() => '?').join(', ')})
+  `).run(MINIMAX_IMAGE_DISPLAY_NAME, logical.id, ...PREVIOUS_DISPLAY_NAMES)
+
+  const currentSale = db.prepare(`SELECT sale_pricing FROM ai_logical_models WHERE id = ?`).get(logical.id) as { sale_pricing: string | null }
+  if (isPreviousSale(currentSale.sale_pricing)) {
+    const nextSale = JSON.stringify(Object.fromEntries(RESOLUTIONS.map((resolution) => [resolution, MINIMAX_IMAGE_SALE_YUAN])))
+    db.prepare(`
+      UPDATE ai_logical_models SET sale_pricing = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(nextSale, logical.id)
+  }
 
   db.prepare(`
     INSERT OR IGNORE INTO ai_models (
@@ -45,10 +70,10 @@ export function seedMinimaxImageChannel(): void {
     UPDATE ai_models
     SET supports_image_gen = 1,
         logical_model_id = COALESCE(logical_model_id, ?),
-        display_name = CASE WHEN display_name IN (${HIDDEN_NAMES.map(() => '?').join(', ')}) OR display_name = ''
+        display_name = CASE WHEN display_name IN (${PREVIOUS_DISPLAY_NAMES.map(() => '?').join(', ')}) OR display_name = ''
           THEN ? ELSE display_name END
     WHERE provider_id = ? AND model_id = ?
-  `).run(logical.id, ...HIDDEN_NAMES, MINIMAX_IMAGE_DISPLAY_NAME, provider.id, CHANNEL_MODEL_ID)
+  `).run(logical.id, ...PREVIOUS_DISPLAY_NAMES, MINIMAX_IMAGE_DISPLAY_NAME, provider.id, CHANNEL_MODEL_ID)
 
   const insertPrice = db.prepare(`
     INSERT INTO channel_model_prices (provider_id, logical_model_id, resolution, credits)

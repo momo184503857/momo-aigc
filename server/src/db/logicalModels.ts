@@ -138,12 +138,12 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
     },
   },
   {
-    // 用户看到的名字是「神秘模型 3」。上游模型名只出现在服务端请求里。
+    // 用户看到的名字是 minimax H3。上游模型名只出现在服务端请求里。
+    // 同步不改已有行的显示名；旧名「神秘模型 3」和旧售价 ¥0.01 由启动时的 MiniMax 种子改写。
     code: 'minimax-h3',
-    name: '神秘模型 3',
+    name: 'minimax H3',
     kind: 'image',
-    status: 'disabled',
-    sale_pricing: { '1K': 0.01, '2K': 0.01, '4K': 0.01 },
+    sale_pricing: { '1K': 0.25, '2K': 0.25, '4K': 0.25 },
     default_params: {
       resolutions: ['1K', '2K', '4K'],
       aspectRatios: ASPECTS_10,
