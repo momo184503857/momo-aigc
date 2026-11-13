@@ -9,7 +9,7 @@ import { isLocalFileUrl, isStoredUrl, importVideoFromUrl, readLocalImage } from 
 import { getAdapter } from '../providers/index.js'
 import type { ProviderRuntimeConfig } from '../providers/types.js'
 import {
-  composePrompt, klingProfile, mediaCaps, referenceLimits, validateReferences, validateSeedanceAudios,
+  composePrompt, mediaCaps, referenceLimits, validateReferences, validateSeedanceAudios,
   type PromptPart, type VideoAdapterFamily, type VideoGenRequest, type VideoMode, type VideoReference, type VideoTaskView,
 } from '../providers/videoProtocol.js'
 
@@ -24,6 +24,8 @@ interface VideoCaps {
   smartDuration?: boolean
   audio?: boolean
   maxPromptChars?: number
+  promptExpansionModes?: string[]
+  promptExpansionDefault?: string
 }
 
 function readCaps(raw: string | null): VideoCaps {
@@ -41,16 +43,20 @@ function missingKeyMessage(adapter: string): string {
   if (adapter === 'bailian_video') return '未配置百炼 API Key。请在模型配置的百炼渠道里填写'
   if (adapter === 'kling_video') return '未配置可灵 API Key。请在模型配置的可灵渠道里填写'
   if (adapter === 'seedance_video') return '未配置 Seedance API Key。请在模型配置的 Seedance 渠道里填写'
+  if (adapter === 'minimax_image' || adapter === 'minimax_video') return '未配置 MiniMax API Key。请在模型配置的 MiniMax 渠道里填写'
   return '未配置 API Key。请在模型配置的对应渠道里填写'
 }
 
 function videoFamily(adapter: string | undefined, code: string): VideoAdapterFamily {
-  if (adapter === 'seedance_video') return 'seedance'
-  if (adapter === 'kling_video') return 'kling'
+  if (adapter === 'minimax_image' || adapter === 'minimax_video' || code.startsWith('minimax-')) return 'minimax'
+  if (adapter === 'seedance_video' || code.startsWith('seedance')) return 'seedance'
+  if (adapter === 'kling_video' || code.startsWith('kling-')) return 'kling'
   if (adapter === 'bailian_video') return 'wan'
-  if (code.startsWith('seedance')) return 'seedance'
-  if (code.startsWith('kling-')) return 'kling'
   return 'wan'
+}
+
+function videoAdapterCode(adapter: string): string {
+  return adapter === 'minimax_image' ? 'minimax_video' : adapter
 }
 
 function loadKey(providerId: number): { keyId: number; plain: string } | null {
@@ -218,7 +224,7 @@ function runtimeOf(channel: ChannelPick): ProviderRuntimeConfig {
 }
 
 function videoAdapter(code: string) {
-  const adapter = getAdapter(code) as any
+  const adapter = getAdapter(videoAdapterCode(code)) as any
   if (typeof adapter.submitVideo !== 'function' || typeof adapter.queryVideo !== 'function') {
     throw new Error(`渠道协议「${code}」不支持视频`)
   }
@@ -340,7 +346,7 @@ videosRouter.get('/models', (_req, res) => {
     }
     const family = videoFamily(priced?.adapter, String(row.code))
     const ready = routes.some((route) => route.key)
-    if (family === 'seedance' && !ready) return null
+    if ((family === 'seedance' || family === 'minimax') && !ready) return null
     const limits = referenceLimits(family, row.code)
     const media = mediaCaps(family)
     return {
@@ -369,6 +375,12 @@ videosRouter.get('/models', (_req, res) => {
       imageMaxMb: media.imageMaxMb,
       videoMaxMb: media.videoMaxMb,
       audioMaxMb: media.audioMaxMb,
+      imageMinPx: media.imageMinPx,
+      imageMaxPx: media.imageMaxPx,
+      aspectMin: media.aspectMin,
+      aspectMax: media.aspectMax,
+      promptExpansionModes: caps.promptExpansionModes ?? [],
+      promptExpansionDefault: caps.promptExpansionDefault || 'balanced',
       credits,
       ready,
       family,
@@ -411,13 +423,20 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
     `).get(logicalId) as any
     if (!logical) { res.status(404).json({ success: false, error: '视频模型不存在或已停用' }); return }
     const caps = readCaps(logical.default_params)
+    let family = videoFamily(undefined, String(logical.code))
+    const mode = parseMode(body.mode)
+    if (!mode) {
+      res.status(400).json({ success: false, error: '只支持图生视频、全模态参考生视频或全能参考生视频' })
+      return
+    }
     const resolution = String(body.resolution || caps.resolutions?.[0] || '')
     if (!caps.resolutions?.includes(resolution)) {
       res.status(400).json({ success: false, error: `不支持分辨率 ${resolution}` })
       return
     }
-    const ratio = String(body.ratio || caps.aspectRatios?.[0] || '')
-    if (caps.aspectRatios?.length && !caps.aspectRatios.includes(ratio)) {
+    const lockImageRatio = family === 'minimax' && mode === 'image'
+    const ratio = lockImageRatio ? 'adaptive' : String(body.ratio || caps.aspectRatios?.[0] || '')
+    if (!lockImageRatio && caps.aspectRatios?.length && !caps.aspectRatios.includes(ratio)) {
       res.status(400).json({ success: false, error: `不支持比例 ${ratio}` })
       return
     }
@@ -431,11 +450,6 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
       res.status(400).json({ success: false, error: `时长需在 ${caps.durationMin ?? 2}–${caps.durationMax ?? 30} 秒` })
       return
     }
-    const mode = parseMode(body.mode)
-    if (!mode) {
-      res.status(400).json({ success: false, error: '只支持图生视频、全模态参考生视频或全能参考生视频' })
-      return
-    }
     const prompt = String(body.prompt || '')
     const parts = parseParts(body.parts)
     const references = parseReferences(body.references)
@@ -445,9 +459,18 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
       res.status(400).json({ success: false, error: '请上传首帧' })
       return
     }
-    const profile = klingProfile(String(logical.code))
-    if (mode === 'image' && lastFrameUrl && !profile.lastFrame) {
-      res.status(400).json({ success: false, error: profile.lastFrameError })
+    const frameLimits = referenceLimits(family, String(logical.code))
+    if (mode === 'image' && lastFrameUrl && !frameLimits.lastFrame) {
+      res.status(400).json({ success: false, error: frameLimits.lastFrameError || '该模型只支持首帧' })
+      return
+    }
+    const expansion = typeof body.promptExpansionMode === 'string' ? body.promptExpansionMode : ''
+    if (expansion && logical.code !== 'minimax-h3-max') {
+      res.status(400).json({ success: false, error: '只有 MiniMax H3 Max 可以设置提示词扩写' })
+      return
+    }
+    if (expansion && !['disabled', 'balanced', 'quality'].includes(expansion)) {
+      res.status(400).json({ success: false, error: '提示词扩写仅支持关闭、均衡或质量优先' })
       return
     }
     if (mode === 'reference' && (body.firstFrameUrl || body.lastFrameUrl)) {
@@ -461,7 +484,7 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
       res.status(400).json({ success: false, error: routes.length ? missingKeyMessage(adapter) : '该模型没有可用渠道' })
       return
     }
-    const family = videoFamily(channel.adapter, String(logical.code))
+    family = videoFamily(channel.adapter, String(logical.code))
     const imageAudios = mode === 'image' ? references.filter((item) => item.kind === 'audio') : []
     if (mode === 'image' && imageAudios.length !== references.length) {
       res.status(400).json({ success: false, error: '图生视频不能附带参考图或参考视频' })
@@ -488,6 +511,10 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
     }
     if (mode === 'reference' && !officialPrompt.trim()) {
       res.status(400).json({ success: false, error: '请填写提示词或用 @ 引用素材' })
+      return
+    }
+    if (family === 'minimax' && mode === 'image' && !officialPrompt.trim()) {
+      res.status(400).json({ success: false, error: '请填写提示词' })
       return
     }
     if (officialPrompt.length > (caps.maxPromptChars ?? 20000)) {
@@ -543,6 +570,7 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
         ratio,
         duration: smart ? -1 : duration,
         audio: caps.audio ? body.audio !== false : false,
+        promptExpansionMode: expansion || undefined,
         parts: mode === 'reference' ? (parts.length ? parts : [{ type: 'text', text: officialPrompt }]) : undefined,
         references: mode === 'reference'
           ? await Promise.all(references.map(async (item) => ({

@@ -1,10 +1,10 @@
 /**
- * 万相 3.0 / 可灵 4.0 / 可灵 4.0 Flash / Seedance 2.0 的请求体与任务响应解析。
+ * 万相 3.0 / 可灵 4.0 / 可灵 4.0 Flash / Seedance 2.0 / MiniMax 视频 V2 的请求体与任务响应解析。
  * 不发网络请求，方便在没有 Key 时做单测。
  */
 
 export type VideoMode = 'image' | 'reference'
-export type VideoAdapterFamily = 'wan' | 'kling' | 'seedance'
+export type VideoAdapterFamily = 'wan' | 'kling' | 'seedance' | 'minimax'
 
 export interface VideoReference {
   kind: 'image' | 'video' | 'audio'
@@ -33,6 +33,8 @@ export interface VideoGenRequest {
   lastFrameUrl?: string
   references?: VideoReference[]
   parts?: PromptPart[]
+  /** 仅 MiniMax H3 Max。disabled / balanced / quality。不传则不带 extra。 */
+  promptExpansionMode?: string
 }
 
 export const WAN_REF_IMAGE_MAX = 10
@@ -56,6 +58,7 @@ const SEEDANCE_REF_MAX_SECONDS = 15
 
 interface ReferenceLimits {
   lastFrame: boolean
+  lastFrameError?: string
   refVideoMin: number
   refVideoMax: number
   refVideoTotalMax: number
@@ -109,6 +112,16 @@ export function klingProfile(model: string): KlingProfile {
 /** 参考视频时长与尾帧。可灵 4.0 与 Flash 分开，避免把 30 秒 / 1080P / 尾帧套到 Flash。 */
 export function referenceLimits(adapter: VideoAdapterFamily, model?: string): ReferenceLimits {
   if (adapter === 'kling') return klingProfile(model || 'kling-4.0')
+  if (adapter === 'minimax') {
+    return {
+      lastFrame: true,
+      refVideoMin: 2,
+      refVideoMax: 15,
+      refVideoTotalMax: 15,
+      refEachError: '参考视频每段需在 2–15 秒',
+      refTotalError: '参考视频总时长不超过 15 秒',
+    }
+  }
   if (adapter === 'seedance') {
     return {
       lastFrame: true,
@@ -141,6 +154,12 @@ export interface VideoMediaCaps {
   imageMaxMb: number
   videoMaxMb: number
   audioMaxMb: number
+  /** 0 表示页面不校验像素。宽高都要落在这个闭区间。 */
+  imageMinPx: number
+  imageMaxPx: number
+  /** 0 表示不校验。宽/高。 */
+  aspectMin: number
+  aspectMax: number
 }
 
 const SHARED_MEDIA_CAPS: VideoMediaCaps = {
@@ -155,6 +174,10 @@ const SHARED_MEDIA_CAPS: VideoMediaCaps = {
   imageMaxMb: 0,
   videoMaxMb: 0,
   audioMaxMb: 0,
+  imageMinPx: 0,
+  imageMaxPx: 0,
+  aspectMin: 0,
+  aspectMax: 0,
 }
 
 const SEEDANCE_MEDIA_CAPS: VideoMediaCaps = {
@@ -169,11 +192,35 @@ const SEEDANCE_MEDIA_CAPS: VideoMediaCaps = {
   imageMaxMb: 30,
   videoMaxMb: 200,
   audioMaxMb: 15,
+  imageMinPx: 0,
+  imageMaxPx: 0,
+  aspectMin: 0,
+  aspectMax: 0,
+}
+
+const MINIMAX_MEDIA_CAPS: VideoMediaCaps = {
+  referenceAudio: false,
+  refImageMax: 9,
+  refVideoCountMax: 3,
+  refAudioCountMax: 3,
+  refCombinedMax: 15,
+  refAudioMin: 2,
+  refAudioMax: 15,
+  refAudioTotalMax: 15,
+  imageMaxMb: 30,
+  videoMaxMb: 50,
+  audioMaxMb: 15,
+  imageMinPx: 256,
+  imageMaxPx: 5760,
+  aspectMin: 0.4,
+  aspectMax: 2.5,
 }
 
 /** 上传数量和体积。万相、可灵沿用原来的 10 张图 / 5 段视频 / 共 15 个。 */
 export function mediaCaps(adapter: VideoAdapterFamily): VideoMediaCaps {
-  return adapter === 'seedance' ? SEEDANCE_MEDIA_CAPS : SHARED_MEDIA_CAPS
+  if (adapter === 'seedance') return SEEDANCE_MEDIA_CAPS
+  if (adapter === 'minimax') return MINIMAX_MEDIA_CAPS
+  return SHARED_MEDIA_CAPS
 }
 
 export interface VideoTaskView {
@@ -220,9 +267,9 @@ export function composePrompt(adapter: VideoAdapterFamily, parts: PromptPart[]):
     if (part.type === 'text') return part.text || ''
     const index = part.index
     if (!index || !Number.isInteger(index) || index < 1) throw new Error('引用序号无效')
-    if (part.type === 'audio' && adapter !== 'seedance') throw new Error('该模型不支持引用音频')
+    if (part.type === 'audio' && adapter !== 'seedance' && adapter !== 'minimax') throw new Error('该模型不支持引用音频')
     if (adapter === 'kling') return part.type === 'image' ? `@image_${index}` : `@video_${index}`
-    if (adapter === 'seedance') {
+    if (adapter === 'seedance' || adapter === 'minimax') {
       if (part.type === 'image') return `图片${index}`
       if (part.type === 'video') return `视频${index}`
       return `音频${index}`
@@ -288,8 +335,9 @@ function validateSeedanceReferences(refs: VideoReference[]): string | null {
 
 /** 官方数量和时长。返回错误文案，通过则返回 null。 */
 export function validateReferences(adapter: VideoAdapterFamily, refs: VideoReference[], model?: string): string | null {
-  if (refs.some((item) => item.kind === 'audio') && adapter !== 'seedance') return '该模型不支持参考音频'
+  if (refs.some((item) => item.kind === 'audio') && adapter !== 'seedance' && adapter !== 'minimax') return '该模型不支持参考音频'
   if (adapter === 'seedance') return validateSeedanceReferences(refs)
+  if (adapter === 'minimax') return validateMinimaxReferences(refs)
   const limits = referenceLimits(adapter, model)
   const images = refs.filter((item) => item.kind === 'image')
   const videos = refs.filter((item) => item.kind === 'video')
@@ -549,6 +597,246 @@ export function parseSeedanceQuery(json: any): VideoTaskView {
       progress: 0,
       errorCode: json?.error?.code ? String(json.error.code) : raw,
       errorMessage: String(message),
+    }
+  }
+  if (raw === 'running') return { status: 'in_progress', progress: 55 }
+  return { status: 'queued', progress: 15 }
+}
+
+/** 官方视频 V2 根地址。渠道里生图地址带 /v1，这里只留 origin，再拼 /v2。 */
+export const MINIMAX_VIDEO_ORIGIN = 'https://api.minimax.cn'
+export const MINIMAX_VIDEO_CREATE_PATH = '/v2/video_generation'
+export const MINIMAX_VIDEO_QUERY_PATH = '/v2/query/video_generation'
+export const MINIMAX_PROMPT_MAX = 7000
+export const MINIMAX_RATIOS = ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] as const
+export const MINIMAX_PROMPT_EXPANSION = ['disabled', 'balanced', 'quality'] as const
+
+const MINIMAX_UPSTREAM: Record<string, string> = {
+  'minimax-h3-video': 'MiniMax-H3',
+  'minimax-h3-highspeed': 'MiniMax-H3-Highspeed',
+  'minimax-h3-lite': 'MiniMax-H3-Lite',
+  'minimax-h3-max': 'MiniMax-H3-Max',
+}
+
+interface MinimaxProfile {
+  name: string
+  resolutions: readonly string[]
+  durationMin: number
+  durationMax: number
+  adaptiveReference: boolean
+  promptExpansion: boolean
+}
+
+const MINIMAX_PROFILES: Record<string, MinimaxProfile> = {
+  'MiniMax-H3': {
+    name: 'MiniMax H3',
+    resolutions: ['768P', '2K'],
+    durationMin: 4,
+    durationMax: 15,
+    adaptiveReference: true,
+    promptExpansion: false,
+  },
+  'MiniMax-H3-Highspeed': {
+    name: 'MiniMax H3 Highspeed',
+    resolutions: ['480P', '768P'],
+    durationMin: 4,
+    durationMax: 15,
+    adaptiveReference: true,
+    promptExpansion: false,
+  },
+  'MiniMax-H3-Lite': {
+    name: 'MiniMax H3 Lite',
+    resolutions: ['480P', '768P'],
+    durationMin: 4,
+    durationMax: 15,
+    adaptiveReference: false,
+    promptExpansion: false,
+  },
+  'MiniMax-H3-Max': {
+    name: 'MiniMax H3 Max',
+    resolutions: ['480P', '768P'],
+    durationMin: 5,
+    durationMax: 15,
+    adaptiveReference: true,
+    promptExpansion: true,
+  },
+}
+
+const MINIMAX_IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'])
+const MINIMAX_VIDEO_EXT = new Set(['mp4', 'mov'])
+const MINIMAX_AUDIO_EXT = new Set(['wav', 'mp3'])
+
+export function resolveMinimaxVideoOrigin(stored: string): string {
+  const trimmed = (stored || '').trim().replace(/\/+$/, '')
+  const origin = trimmed
+    .replace(/\/v2\/query\/video_generation\/[^/]+$/i, '')
+    .replace(/\/v2\/video_generation$/i, '')
+    .replace(/\/v2$/i, '')
+    .replace(/\/v1$/i, '')
+  return origin || MINIMAX_VIDEO_ORIGIN
+}
+
+export function minimaxUpstreamModel(model: string): string {
+  return MINIMAX_UPSTREAM[model] || model
+}
+
+function minimaxProfile(model: string): MinimaxProfile {
+  const upstream = minimaxUpstreamModel(model)
+  const profile = MINIMAX_PROFILES[upstream]
+  if (!profile) throw new Error('不支持的 MiniMax 视频模型')
+  return profile
+}
+
+function mediaExtension(url: string): string {
+  const clean = url.split('?')[0].split('#')[0]
+  const match = /\.([a-z0-9]+)$/i.exec(clean)
+  return match ? match[1].toLowerCase() : ''
+}
+
+function assertMediaExtension(url: string, allowed: Set<string>, message: string): string | null {
+  if (url.startsWith('data:')) return null
+  const ext = mediaExtension(url)
+  if (ext && !allowed.has(ext)) return message
+  return null
+}
+
+function validateMinimaxReferences(refs: VideoReference[]): string | null {
+  const images = refs.filter((item) => item.kind === 'image')
+  const videos = refs.filter((item) => item.kind === 'video')
+  const audios = refs.filter((item) => item.kind === 'audio')
+  if (!images.length && !videos.length && !audios.length) return '请上传参考图、参考视频或参考音频'
+  if (images.length > MINIMAX_MEDIA_CAPS.refImageMax) return `参考图最多 ${MINIMAX_MEDIA_CAPS.refImageMax} 张`
+  if (videos.length > MINIMAX_MEDIA_CAPS.refVideoCountMax) return `参考视频最多 ${MINIMAX_MEDIA_CAPS.refVideoCountMax} 段`
+  if (audios.length > MINIMAX_MEDIA_CAPS.refAudioCountMax) return `参考音频最多 ${MINIMAX_MEDIA_CAPS.refAudioCountMax} 段`
+  for (const image of images) {
+    const error = assertMediaExtension(image.url, MINIMAX_IMAGE_EXT, '图片仅支持 JPG、JPEG、PNG、WEBP、HEIC、HEIF')
+    if (error) return error
+  }
+  for (const video of videos) {
+    const error = assertMediaExtension(video.url, MINIMAX_VIDEO_EXT, '参考视频仅支持 MP4、MOV')
+    if (error) return error
+  }
+  for (const audio of audios) {
+    const error = assertMediaExtension(audio.url, MINIMAX_AUDIO_EXT, '参考音频仅支持 WAV、MP3')
+    if (error) return error
+  }
+  const clipMin = 2
+  const clipMax = 15
+  const videoError = sumClipDurations(
+    videos,
+    '参考视频',
+    clipMin,
+    clipMax,
+    clipMax,
+    '参考视频每段需在 2–15 秒',
+    '参考视频总时长不超过 15 秒',
+  )
+  if (videoError) return videoError
+  return sumClipDurations(
+    audios,
+    '参考音频',
+    clipMin,
+    clipMax,
+    clipMax,
+    '参考音频每段需在 2–15 秒',
+    '参考音频总时长不超过 15 秒',
+  )
+}
+
+function minimaxMedia(item: VideoReference): Record<string, unknown> {
+  if (item.kind === 'image') return { type: 'image_url', image_url: { url: item.url }, role: 'reference_image' }
+  if (item.kind === 'video') return { type: 'video_url', video_url: { url: item.url }, role: 'reference_video' }
+  return { type: 'audio_url', audio_url: { url: item.url }, role: 'reference_audio' }
+}
+
+export function buildMinimaxRequest(req: VideoGenRequest): { path: string; body: Record<string, unknown> } {
+  if (req.mode !== 'image' && req.mode !== 'reference') throw new Error('只支持图生视频或多模态参考生视频')
+  const upstream = minimaxUpstreamModel(req.model)
+  const profile = minimaxProfile(upstream)
+  if (!profile.resolutions.includes(req.resolution)) {
+    throw new Error(`${profile.name} 只支持 ${profile.resolutions.join(' / ')}`)
+  }
+  if (!Number.isInteger(req.duration) || req.duration < profile.durationMin || req.duration > profile.durationMax) {
+    throw new Error(`${profile.name} 时长需在 ${profile.durationMin}–${profile.durationMax} 秒`)
+  }
+  const content: Array<Record<string, unknown>> = []
+  let ratio = req.ratio || 'adaptive'
+  if (req.mode === 'reference') {
+    if (req.firstFrameUrl || req.lastFrameUrl) throw new Error('首尾帧不能和参考素材一起提交')
+    const error = validateReferences('minimax', req.references || [])
+    if (error) throw new Error(error)
+    const text = referencePrompt('minimax', req).trim()
+    if (!text) throw new Error('请填写提示词')
+    if (text.length > MINIMAX_PROMPT_MAX) throw new Error(`提示词最长 ${MINIMAX_PROMPT_MAX} 字`)
+    if (!profile.adaptiveReference && ratio === 'adaptive') throw new Error(`${profile.name} 的多模态参考生视频需要指定具体比例`)
+    if (!(MINIMAX_RATIOS as readonly string[]).includes(ratio)) throw new Error('不支持该比例')
+    content.push({ type: 'text', text })
+    for (const item of req.references || []) content.push(minimaxMedia(item))
+  } else {
+    if ((req.references || []).length) throw new Error('图生视频不能附带参考素材')
+    if (!req.firstFrameUrl) throw new Error('请上传首帧')
+    const frameError = assertMediaExtension(req.firstFrameUrl, MINIMAX_IMAGE_EXT, '图片仅支持 JPG、JPEG、PNG、WEBP、HEIC、HEIF')
+    if (frameError) throw new Error(frameError)
+    if (req.lastFrameUrl) {
+      const lastError = assertMediaExtension(req.lastFrameUrl, MINIMAX_IMAGE_EXT, '图片仅支持 JPG、JPEG、PNG、WEBP、HEIC、HEIF')
+      if (lastError) throw new Error(lastError)
+    }
+    const text = req.prompt.trim()
+    if (!text) throw new Error('请填写提示词')
+    if (text.length > MINIMAX_PROMPT_MAX) throw new Error(`提示词最长 ${MINIMAX_PROMPT_MAX} 字`)
+    ratio = 'adaptive'
+    content.push({ type: 'text', text })
+    content.push({ type: 'image_url', image_url: { url: req.firstFrameUrl }, role: 'first_frame' })
+    if (req.lastFrameUrl) content.push({ type: 'image_url', image_url: { url: req.lastFrameUrl }, role: 'last_frame' })
+  }
+  const body: Record<string, unknown> = {
+    model: upstream,
+    content,
+    resolution: req.resolution,
+    duration: req.duration,
+    ratio,
+    aigc_watermark: false,
+  }
+  if (req.promptExpansionMode) {
+    if (!profile.promptExpansion) throw new Error('只有 MiniMax H3 Max 可以设置提示词扩写')
+    if (!(MINIMAX_PROMPT_EXPANSION as readonly string[]).includes(req.promptExpansionMode)) {
+      throw new Error('提示词扩写仅支持关闭、均衡或质量优先')
+    }
+    body.extra = { prompt_expansion_mode: req.promptExpansionMode }
+  }
+  return { path: MINIMAX_VIDEO_CREATE_PATH, body }
+}
+
+export function parseMinimaxSubmit(json: any): string {
+  if (json?.error && !json?.task_id && !json?.task && !json?.id) {
+    throw new Error(String(json.error.message || 'MiniMax 视频提交失败'))
+  }
+  const taskId = json?.task_id || json?.task?.id || json?.id
+  if (!taskId) throw new Error('MiniMax 未返回任务号')
+  return String(taskId)
+}
+
+export function parseMinimaxQuery(json: any): VideoTaskView {
+  if (json?.error && !json?.task && !json?.status && !json?.id) {
+    return {
+      status: 'failed',
+      progress: 0,
+      errorCode: json.error.code || json.error.type ? String(json.error.code || json.error.type) : undefined,
+      errorMessage: String(json.error.message || '查询失败'),
+    }
+  }
+  const task = json?.task && typeof json.task === 'object' ? json.task : json
+  const raw = String(task?.status || '')
+  if (raw === 'succeeded') {
+    const videoUrl = task?.content?.url
+    return { status: 'completed', progress: 100, videoUrl: videoUrl ? String(videoUrl) : undefined }
+  }
+  if (raw === 'failed' || raw === 'cancelled') {
+    return {
+      status: 'failed',
+      progress: 0,
+      errorCode: task?.error?.code ? String(task.error.code) : raw,
+      errorMessage: String(task?.error?.message || (raw === 'cancelled' ? '任务已取消' : '生成失败')),
     }
   }
   if (raw === 'running') return { status: 'in_progress', progress: 55 }

@@ -106,7 +106,7 @@ const { joinUrl } = await import('../server/src/providers/http.js')
 initSchema()
 const logical = db.prepare(`SELECT * FROM ai_logical_models WHERE code = 'minimax-h3'`).get() as any
 const provider = db.prepare(`SELECT * FROM api_providers WHERE code = 'minimax'`).get() as any
-const channel = db.prepare(`SELECT * FROM ai_models WHERE provider_id = ?`).get(provider.id) as any
+const channel = db.prepare(`SELECT * FROM ai_models WHERE provider_id = ? AND model_id = 'minimax-h3'`).get(provider.id) as any
 assert.equal(logical.name, 'minimax H3')
 assert.equal(logical.code, 'minimax-h3')
 assert.equal(logical.status, 'active')

@@ -9,6 +9,7 @@ import { minimaxImageAdapter } from './minimaxImage.js'
 import { bailianVideoAdapter } from './bailianVideo.js'
 import { klingVideoAdapter } from './klingVideo.js'
 import { seedanceVideoAdapter } from './seedanceVideo.js'
+import { minimaxVideoAdapter } from './minimaxVideo.js'
 
 /**
  * 适配器注册表：api_providers.adapter 列的值 → 适配器实例。
@@ -31,6 +32,7 @@ register(minimaxImageAdapter)       // minimax_image：官方同步文生图 / �
 register(bailianVideoAdapter)       // bailian_video：阿里云百炼万相视频
 register(klingVideoAdapter)         // kling_video：可灵官方视频
 register(seedanceVideoAdapter)      // seedance_video：第三方 Seedance 2.0 网关
+register(minimaxVideoAdapter)       // minimax_video：官方视频 V2。Key 仍在 minimax 生图服务商上
 
 export function getAdapter(code: string): ProviderAdapter {
   const adapter = adapters.get(code)

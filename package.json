@@ -32,6 +32,7 @@
     "test:generation-call-mode": "tsx scripts/test-generation-call-mode.ts",
     "test:image26": "tsx scripts/test-image26.ts",
     "test:minimax-image": "tsx scripts/test-minimax-image.ts",
+    "test:minimax-video": "tsx scripts/test-minimax-video.ts",
     "test:minimax-result-import": "tsx scripts/test-minimax-result-import.ts",
     "test:user-relay-sweep": "tsx scripts/test-user-relay-sweep.ts",
     "test:video": "tsx scripts/test-video-generation.ts",

@@ -48,17 +48,27 @@ const lastFrameUrl = ref('')
 const uploading = ref('')
 const assets = ref<Asset[]>([])
 const frameAudios = ref<Asset[]>([])
+const promptExpansion = ref('balanced')
 const promptBox = ref<{ parts: () => PromptPart[] } | null>(null)
+const expansionLabels: Record<string, string> = { disabled: '关闭', balanced: '均衡', quality: '质量优先' }
 
 const current = computed(() => models.value.find((item) => item.id === modelId.value) ?? null)
 const referenceLabel = computed(() => {
   if (current.value?.family === 'kling') return '全能参考生视频'
+  if (current.value?.family === 'minimax') return '多模态参考生视频'
   if (current.value?.family === 'seedance') return '参考生视频'
   return '全模态参考生视频'
 })
 const allowsLastFrame = computed(() => current.value?.lastFrame !== false)
 const modeHint = computed(() => {
   const model = current.value
+  if (model?.family === 'minimax') {
+    const image = model.imageMaxMb || 30
+    const video = model.videoMaxMb || 50
+    const audioMb = model.audioMaxMb || 15
+    const edge = model.imageMinPx && model.imageMaxPx ? `，边长 ${model.imageMinPx}–${model.imageMaxPx}` : ''
+    return `多模态参考生视频可上传图片、视频和音频。图生视频用首帧，尾帧可选，比例随输入图片。两者不能混用。图片 JPG、JPEG、PNG、WEBP、HEIC、HEIF，不超过 ${image}MB${edge}。视频 MP4、MOV，每段 ${model.refVideoMin}–${model.refVideoMax} 秒，总时长不超过 ${model.refVideoTotalMax} 秒，不超过 ${video}MB，帧率 23.976–60。音频 WAV、MP3，每段 ${model.refAudioMin ?? 2}–${model.refAudioMax ?? 15} 秒，总时长不超过 ${model.refAudioTotalMax ?? 15} 秒，不超过 ${audioMb}MB。提示词必填。Lite 的多模态参考需指定具体比例。`
+  }
   if (model?.family === 'seedance') {
     const image = model.imageMaxMb || 30
     const video = model.videoMaxMb || 200
@@ -84,15 +94,17 @@ const audioBounds = computed(() => ({
 const mediaCounts = computed(() => ({
   image: current.value?.refImageMax ?? 10,
   video: current.value?.refVideoCountMax ?? 5,
-  audio: current.value?.family === 'seedance' ? (current.value.refAudioCountMax ?? 3) : 0,
+  audio: current.value?.refAudioCountMax ?? 0,
   combined: current.value?.refCombinedMax ?? 15,
 }))
-const imageAccept = computed(() => current.value?.family === 'seedance'
-  ? 'image/png,image/jpeg,image/webp,image/bmp,image/tiff,image/gif,image/heic,image/heif,.bmp,.tif,.tiff,.gif,.heic,.heif'
-  : 'image/png,image/jpeg,image/webp')
-const referenceAccept = computed(() => current.value?.family === 'seedance'
+const imageAccept = computed(() => {
+  if (current.value?.family === 'minimax') return 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif'
+  if (current.value?.family === 'seedance') return 'image/png,image/jpeg,image/webp,image/bmp,image/tiff,image/gif,image/heic,image/heif,.bmp,.tif,.tiff,.gif,.heic,.heif'
+  return 'image/png,image/jpeg,image/webp'
+})
+const referenceAccept = computed(() => current.value?.refAudioCountMax
   ? `${imageAccept.value},video/mp4,video/quicktime,.mp4,.mov,audio/wav,audio/mpeg,audio/mp3,.wav,.mp3`
-  : 'image/png,image/jpeg,image/webp,video/mp4,video/quicktime,.mp4,.mov')
+  : `${imageAccept.value},video/mp4,video/quicktime,.mp4,.mov`)
 const pending = computed(() => tasks.value.some((task) => ['submitted', 'queued', 'in_progress'].includes(task.status)))
 const priceText = computed(() => {
   const credits = current.value?.credits?.[resolution.value]
@@ -115,7 +127,9 @@ function applyModel(next: VideoModelOption | undefined) {
   if (duration.value < next.durationMin || duration.value > next.durationMax) duration.value = Math.min(next.durationMax, Math.max(next.durationMin, 5))
   if (!next.smartDuration) smartDuration.value = false
   audio.value = !!next.audio
-  if (next.family !== 'seedance') {
+  const modes = next.promptExpansionModes || []
+  if (modes.length && !modes.includes(promptExpansion.value)) promptExpansion.value = next.promptExpansionDefault || modes[0] || 'balanced'
+  if ((next.refAudioCountMax ?? 0) < 1) {
     assets.value = assets.value.filter((item) => item.kind !== 'audio')
     frameAudios.value = []
   }
@@ -134,13 +148,53 @@ async function loadTasks() {
 
 function mediaSizeError(kind: 'image' | 'video' | 'audio', size: number): string | null {
   const model = current.value
-  if (!model || model.family !== 'seedance') return null
+  if (!model) return null
   const limit = kind === 'image' ? model.imageMaxMb : kind === 'video' ? model.videoMaxMb : model.audioMaxMb
   if (!limit) return null
   const bytes = limit * 1024 * 1024
   const name = kind === 'image' ? '图片' : kind === 'video' ? '视频' : '音频'
-  if (kind === 'image' ? size >= bytes : size > bytes) return kind === 'image' ? `${name}需小于 ${limit}MB` : `${name}不能超过 ${limit}MB`
+  const over = model.family === 'seedance' && kind === 'image' ? size >= bytes : size > bytes
+  if (!over) return null
+  return model.family === 'seedance' && kind === 'image' ? `${name}需小于 ${limit}MB` : `${name}不能超过 ${limit}MB`
+}
+
+function pixelError(width: number, height: number): string | null {
+  const model = current.value
+  if (!model?.imageMinPx || !model.imageMaxPx || !width || !height) return null
+  if (width < model.imageMinPx || height < model.imageMinPx || width > model.imageMaxPx || height > model.imageMaxPx) {
+    return `宽高需在 ${model.imageMinPx}–${model.imageMaxPx} 像素`
+  }
+  const aspect = width / height
+  const min = model.aspectMin || 0.4
+  const max = model.aspectMax || 2.5
+  if (aspect < min || aspect > max) return `宽高比需在 ${min}–${max}`
   return null
+}
+
+function readImageBox(file: File): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve({ width: image.naturalWidth, height: image.naturalHeight })
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      resolve(null)
+    }
+    image.src = url
+  })
+}
+
+async function imagePixelError(file: File): Promise<string | null> {
+  if (!current.value?.imageMinPx) return null
+  const box = await readImageBox(file)
+  if (!box) {
+    if (/\.(heic|heif)$/i.test(file.name) || /heic|heif/i.test(file.type)) return null
+    return '无法确认图片尺寸'
+  }
+  return pixelError(box.width, box.height)
 }
 
 async function uploadFrame(which: 'first' | 'last', files: File[]) {
@@ -149,6 +203,8 @@ async function uploadFrame(which: 'first' | 'last', files: File[]) {
   if (classifyFile(file) !== 'image') { warning('请上传图片'); return }
   const sizeError = mediaSizeError('image', file.size)
   if (sizeError) { warning(sizeError); return }
+  const pixels = await imagePixelError(file)
+  if (pixels) { warning(pixels); return }
   uploading.value = which
   try {
     const stored = await ossApi.upload(file, 'inputs')
@@ -162,12 +218,20 @@ async function uploadFrame(which: 'first' | 'last', files: File[]) {
 }
 
 function readDuration(file: File, kind: 'video' | 'audio' = 'video'): Promise<number> {
+  return readMediaMeta(file, kind).then((meta) => meta.duration)
+}
+
+function readMediaMeta(file: File, kind: 'video' | 'audio'): Promise<{ duration: number; width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const media = document.createElement(kind)
     media.preload = 'metadata'
     media.onloadedmetadata = () => {
-      const value = media.duration
+      const value = {
+        duration: media.duration,
+        width: kind === 'video' ? (media as HTMLVideoElement).videoWidth : 0,
+        height: kind === 'video' ? (media as HTMLVideoElement).videoHeight : 0,
+      }
       URL.revokeObjectURL(url)
       resolve(value)
     }
@@ -204,10 +268,17 @@ function videoPoster(file: File): Promise<string> {
 function classifyFile(file: File): 'image' | 'video' | 'audio' | null {
   const name = file.name.toLowerCase()
   const type = file.type.toLowerCase()
-  const seedance = current.value?.family === 'seedance'
-  if (type.startsWith('audio/') || /\.(wav|mp3)$/.test(name)) return seedance ? 'audio' : null
+  const family = current.value?.family
+  const wavMp3 = type === 'audio/wav' || type === 'audio/wave' || type === 'audio/mpeg' || type === 'audio/mp3' || /\.(wav|mp3)$/.test(name)
+  if (family === 'minimax') {
+    if (wavMp3 && (current.value?.refAudioCountMax ?? 0) > 0) return 'audio'
+    if (type === 'video/mp4' || type === 'video/quicktime' || /\.(mp4|mov)$/.test(name)) return 'video'
+    if (type === 'image/jpeg' || type === 'image/png' || type === 'image/webp' || type === 'image/heic' || type === 'image/heif' || /\.(jpe?g|png|webp|heic|heif)$/.test(name)) return 'image'
+    return null
+  }
+  if (family === 'seedance' && (type.startsWith('audio/') || wavMp3)) return 'audio'
   if (type.startsWith('video/') || /\.(mp4|mov)$/.test(name)) return 'video'
-  if (!seedance) {
+  if (family !== 'seedance') {
     if (type.startsWith('image/') || /\.(png|jpe?g|webp)$/.test(name)) return 'image'
     return null
   }
@@ -222,7 +293,7 @@ function onDrop(event: DragEvent) {
 
 async function addMixed(files: File[]) {
   const known = files.filter((file) => classifyFile(file))
-  if (known.length < files.length) warning(current.value?.family === 'seedance' ? '只接收图片、视频或音频' : '只接收图片或视频')
+  if (known.length < files.length) warning((current.value?.refAudioCountMax ?? 0) > 0 ? '只接收图片、视频或音频' : '只接收图片或视频')
   await addReferences(known)
 }
 
@@ -242,10 +313,21 @@ async function addReferences(files: File[]) {
     if (kind === 'video' && videos >= mediaCounts.value.video) { warning(`参考视频最多 ${mediaCounts.value.video} 段`); return }
     if (kind === 'audio' && audios >= mediaCounts.value.audio) { warning(`参考音频最多 ${mediaCounts.value.audio} 段`); return }
     let duration: number | undefined
+    if (kind === 'image') {
+      const pixels = await imagePixelError(file)
+      if (pixels) { warning(pixels); continue }
+    }
     if (kind === 'video' || kind === 'audio') {
       const clip = kind === 'audio' ? audioBounds.value : bounds
       const label = kind === 'audio' ? '参考音频' : '参考视频'
-      try { duration = await readDuration(file, kind) } catch (e) { error(e, `无法读取${label}时长`); continue }
+      try {
+        const meta = await readMediaMeta(file, kind)
+        duration = meta.duration
+        if (kind === 'video') {
+          const pixels = pixelError(meta.width, meta.height)
+          if (pixels) { warning(pixels); continue }
+        }
+      } catch (e) { error(e, `无法读取${label}时长`); continue }
       if (duration < clip.eachMin || duration > clip.eachMax + 0.05) {
         warning(`${modelName}${label}每段需在 ${clip.eachMin}–${clip.eachMax} 秒`)
         continue
@@ -326,10 +408,14 @@ async function submit() {
   if (mode.value === 'reference') {
     const hasContent = parts.some((part) => part.type !== 'text' || (part.text || '').trim())
     if (!assets.value.length) {
-      warning(current.value.family === 'seedance' ? '请上传参考图、参考视频或参考音频' : '请上传参考图或参考视频')
+      warning((current.value.refAudioCountMax ?? 0) > 0 ? '请上传参考图、参考视频或参考音频' : '请上传参考图或参考视频')
       return
     }
     if (!hasContent) { warning('请填写提示词或用 @ 引用素材'); return }
+  }
+  if (mode.value === 'image' && current.value.family === 'minimax' && !prompt.value.trim()) {
+    warning('请填写提示词')
+    return
   }
   submitting.value = true
   try {
@@ -339,9 +425,10 @@ async function submit() {
       parts: mode.value === 'reference' ? parts : undefined,
       mode: mode.value,
       resolution: resolution.value,
-      ratio: ratio.value,
+      ratio: current.value.family === 'minimax' && mode.value === 'image' ? 'adaptive' : ratio.value,
       duration: smartDuration.value ? -1 : duration.value,
       audio: current.value.audio ? audio.value : undefined,
+      promptExpansionMode: current.value.promptExpansionModes?.length ? promptExpansion.value : undefined,
       firstFrameUrl: mode.value === 'image' ? firstFrameUrl.value : undefined,
       lastFrameUrl: mode.value === 'image' && allowsLastFrame.value ? lastFrameUrl.value || undefined : undefined,
       references: mode.value === 'reference'
@@ -411,7 +498,7 @@ onUnmounted(() => window.clearInterval(timer))
             <FieldHint label="生成方式">{{ modeHint }}</FieldHint>
           </div>
           <template v-if="mode === 'image'">
-          <Textarea v-model="prompt" :rows="4" maxlength="20000" placeholder="画面描述" aria-label="提示词" />
+          <Textarea v-model="prompt" :rows="4" :maxlength="current.maxPromptChars || 20000" placeholder="画面描述" aria-label="提示词" />
           <div class="grid grid-cols-2 gap-2">
             <div>
               <DsUpload variant="tile" label="首帧" hint="必填" :multiple="false" :busy="uploading === 'first'" :accept="imageAccept" @select="uploadFrame('first', $event)" />
@@ -439,7 +526,7 @@ onUnmounted(() => window.clearInterval(timer))
                 label="素材"
                 action="选择文件"
                 caption=""
-                :input-label="current.family === 'seedance' ? '上传图片、视频或音频' : '上传图片或视频'"
+                :input-label="(current.refAudioCountMax ?? 0) > 0 ? '上传图片、视频或音频' : '上传图片或视频'"
                 :multiple="true"
                 :busy="uploading === 'mixed'"
                 :accept="referenceAccept"
@@ -489,12 +576,28 @@ onUnmounted(() => window.clearInterval(timer))
               <ToggleGroupItem v-for="item in current.resolutions" :key="item" :value="item">{{ item }}</ToggleGroupItem>
             </ToggleGroup>
           </div>
-          <div class="grid gap-1">
+          <div v-if="current.family === 'minimax' && mode === 'image'" class="flex items-center gap-1">
+            <Label>比例</Label>
+            <FieldHint label="比例">图生视频比例由输入图片决定。</FieldHint>
+          </div>
+          <div v-else class="grid gap-1">
             <Label>比例</Label>
             <Select :model-value="ratio" @update:model-value="(v) => ratio = String(v)">
               <SelectTrigger aria-label="画面比例"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="item in current.aspectRatios" :key="item" :value="item">{{ item }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div v-if="current.promptExpansionModes?.length" class="grid gap-1">
+            <div class="flex items-center gap-1">
+              <Label>提示词扩写</Label>
+              <FieldHint label="提示词扩写">关闭、均衡或质量优先。默认均衡。只用于 MiniMax H3 Max。</FieldHint>
+            </div>
+            <Select :model-value="promptExpansion" @update:model-value="(v) => promptExpansion = String(v)">
+              <SelectTrigger aria-label="提示词扩写"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="item in current.promptExpansionModes" :key="item" :value="item">{{ expansionLabels[item] || item }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -514,7 +617,7 @@ onUnmounted(() => window.clearInterval(timer))
             </label>
             <FieldHint v-if="current.audio && current.family === 'seedance'" label="声音">生成有声视频，默认开启。</FieldHint>
           </div>
-          <Button type="submit" :disabled="submitting || (mode === 'image' && !firstFrameUrl) || (mode === 'reference' && !assets.length)">
+          <Button type="submit" :disabled="submitting || (mode === 'image' && (!firstFrameUrl || (current.family === 'minimax' && !prompt.trim()))) || (mode === 'reference' && !assets.length)">
             <LoaderCircle v-if="submitting" class="animate-spin" />
             生成 · {{ priceText }}
           </Button>

@@ -29,10 +29,17 @@ export interface VideoModelOption {
   imageMaxMb?: number
   videoMaxMb?: number
   audioMaxMb?: number
+  imageMinPx?: number
+  imageMaxPx?: number
+  aspectMin?: number
+  aspectMax?: number
+  /** MiniMax H3 Max：disabled / balanced / quality。其他模型为空。 */
+  promptExpansionModes?: string[]
+  promptExpansionDefault?: string
   /** 渠道积分。缺档表示未定价。1000 积分 = ¥35。 */
   credits: Record<string, number>
   ready: boolean
-  family: 'wan' | 'kling' | 'seedance'
+  family: 'wan' | 'kling' | 'seedance' | 'minimax'
 }
 
 export interface VideoReferenceInput {
@@ -72,6 +79,7 @@ export interface VideoCreatePayload {
   ratio: string
   duration: number
   audio?: boolean
+  promptExpansionMode?: string
   firstFrameUrl?: string
   lastFrameUrl?: string
   references?: VideoReferenceInput[]
