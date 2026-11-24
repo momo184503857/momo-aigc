@@ -46,6 +46,38 @@ export function toPixelSize(aspectRatio: string, resolution: string): string {
   return `${align16(base * w / h)}x${align16(base)}`
 }
 
+/** OpenAI 官方 GPT Image 2.6 的尺寸约束。按平台分辨率尽量保留所选宽高比。 */
+export function toOpenAiGptImage26Size(
+  aspectRatio: string,
+  resolution: string,
+  clamp: { maxEdge?: number; maxPixels?: number } = {},
+): string {
+  const base = BASE_EDGE[resolution]
+  if (!base) throw new Error(`不支持的分辨率：${resolution}`)
+  const [width, height] = parseAspectRatio(aspectRatio)
+  const ratio = Math.max(width, height) / Math.min(width, height)
+  if (ratio > 3) throw new Error(`OpenAI GPT Image 2.6 不支持宽高比 ${aspectRatio}`)
+
+  const minPixels = 655_360
+  const maxPixels = Math.min(8_294_400, clamp.maxPixels ?? Infinity)
+  const maxEdge = Math.min(3840, clamp.maxEdge ?? Infinity)
+  const minLongEdge = Math.sqrt(minPixels * ratio)
+  const maxLongEdge = Math.min(maxEdge, Math.sqrt(maxPixels * ratio))
+  const shortSide = (long: number) => Math.max(align16(long / ratio), Math.ceil(long / (3 * ALIGN)) * ALIGN)
+  let long = align16(Math.min(Math.max(base, minLongEdge), maxLongEdge))
+  let short = shortSide(long)
+  while (long >= ALIGN && (long > maxEdge || long * short > maxPixels)) {
+    long -= ALIGN
+    short = shortSide(long)
+  }
+  while (long * short < minPixels) {
+    long += ALIGN
+    short = shortSide(long)
+    if (long > maxEdge || long * short > maxPixels) throw new Error('OpenAI GPT Image 2.6 尺寸限制与渠道配置不兼容')
+  }
+  return width >= height ? `${long}x${short}` : `${short}x${long}`
+}
+
 
 /**
  * API易 gpt-image-2.5-vip 的离散尺寸表（10 比例 × 1K/2K/4K）。

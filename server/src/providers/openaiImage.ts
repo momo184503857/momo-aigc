@@ -10,7 +10,7 @@ import type {
 } from './types.js'
 import { postJson, postForm, joinUrl, extractErrorMessage, ProviderCallError } from './http.js'
 import { createOpenAiCompatAdapter } from './openaiCompat.js'
-import { toPixelSize, clampPixelSize, toApiYiGptImage25VipSize } from '../utils/imageSize.js'
+import { toPixelSize, clampPixelSize, toApiYiGptImage25VipSize, toOpenAiGptImage26Size } from '../utils/imageSize.js'
 import { resolveUpstreamInlineImages } from '../utils/upstreamImages.js'
 
 /**
@@ -74,21 +74,25 @@ export const openaiImageAdapter: ImageProviderAdapter = {
 
   async submitImageTask(req: ImageGenRequest, ctx: ProviderRuntimeConfig): Promise<ImageGenSubmitResult> {
     if (!ctx.apiKey) throw new ProviderCallError('未配置 API Key（请先在该渠道下设置主 Key）')
-    const isApiYiGptImage25Vip = (() => {
-      try {
-        return new URL(ctx.baseUrl).hostname.toLowerCase() === 'api.apiyi.com'
-          && req.model === 'gpt-image-2.5-vip'
-      } catch {
-        return false
-      }
-    })()
-    // API易 VIP 使用官方 30 档离散尺寸（quality=high）；其他 OpenAI 图片渠道沿用通用像素换算与渠道钳制。
-    const rawSize = isApiYiGptImage25Vip
-      ? toApiYiGptImage25VipSize(req.aspectRatio, req.resolution)
-      : toPixelSize(req.aspectRatio, req.resolution)
-    const size = clampPixelSize(rawSize, req.sizeClamp ?? {})
+    const endpoint = URL.canParse(ctx.baseUrl) ? new URL(ctx.baseUrl) : null
+    const isApiYiGptImage25Vip = endpoint?.hostname === 'api.apiyi.com' && req.model === 'gpt-image-2.5-vip'
+    const isOfficialImage26 = endpoint?.origin === 'https://api.openai.com'
+      && /^gpt-image-2\.6-(sunburst|flare)$/.test(req.model)
+    // 官方 API 检查总像素上下限；API易 VIP 保留自己支持的离散尺寸。
+    const size = isOfficialImage26
+      ? toOpenAiGptImage26Size(req.aspectRatio, req.resolution, req.sizeClamp)
+      : clampPixelSize(
+        isApiYiGptImage25Vip
+          ? toApiYiGptImage25VipSize(req.aspectRatio, req.resolution)
+          : toPixelSize(req.aspectRatio, req.resolution),
+        req.sizeClamp ?? {},
+      )
     const headers = { authorization: `Bearer ${ctx.apiKey}` }
     const baseBody = (): Record<string, unknown> => {
+      if (isOfficialImage26) {
+        const prompt = req.negativePrompt ? `${req.prompt}\n\nAvoid: ${req.negativePrompt}` : req.prompt
+        return { model: req.model, prompt, size, n: 1, output_format: 'png', quality: req.imageQuality ?? 'auto' }
+      }
       const b: Record<string, unknown> = { model: req.model, prompt: req.prompt, size, response_format: 'url' }
       if (!isApiYiGptImage25Vip) b.n = 1
       if (isApiYiGptImage25Vip) b.quality = 'high'
@@ -106,7 +110,7 @@ export const openaiImageAdapter: ImageProviderAdapter = {
       // 文生图：POST /v1/images/generations（JSON）；response_format=url 不被支持时回退 b64_json
       let body = baseBody()
       result = await postJson(joinUrl(ctx.baseUrl, '/v1/images/generations'), headers, body, 600_000)
-      if (result.status === 400 || result.status === 422) {
+      if (!isOfficialImage26 && (result.status === 400 || result.status === 422)) {
         body = { ...body, response_format: 'b64_json' }
         result = await postJson(joinUrl(ctx.baseUrl, '/v1/images/generations'), headers, body, 600_000)
       }
@@ -117,13 +121,13 @@ export const openaiImageAdapter: ImageProviderAdapter = {
       for (const [k, v] of Object.entries(baseBody())) form.append(k, String(v))
       refImages.forEach((img, i) => {
         const ext = img.mimeType === 'image/jpeg' ? 'jpg' : img.mimeType.split('/')[1] || 'png'
-        form.append('image', new Blob([Buffer.from(img.base64, 'base64')], { type: img.mimeType }), `reference-${i + 1}.${ext}`)
+        form.append(isOfficialImage26 ? 'image[]' : 'image', new Blob([Buffer.from(img.base64, 'base64')], { type: img.mimeType }), `reference-${i + 1}.${ext}`)
       })
       result = await postForm(joinUrl(ctx.baseUrl, '/v1/images/edits'), headers, form, 600_000)
 
       const callJson = (b: Record<string, unknown>) => postJson(joinUrl(ctx.baseUrl, '/v1/images/edits'), headers, b, 600_000)
       let currentBody: Record<string, unknown> | null = null
-      if (result.status === 400 || result.status === 422) {
+      if (!isOfficialImage26 && (result.status === 400 || result.status === 422)) {
         const dataUrls = refImages.map((img) => `data:${img.mimeType};base64,${img.base64}`)
         currentBody = { ...baseBody(), image: dataUrls }
         result = await callJson(currentBody)

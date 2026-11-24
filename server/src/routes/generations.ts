@@ -440,6 +440,7 @@ function dispatchRoutedTask(taskId: number, userId: number): void {
 
 function buildImageGenRequest(task: any, cm: any): ImageGenRequest {
   const imageUrls = parseJsonArray(task.input_image_urls)
+  const channelParams = parseParams(cm.param_overrides)
   return {
     model: cm.model_id,
     logicalCode: logicalCodeOf(cm),
@@ -449,7 +450,8 @@ function buildImageGenRequest(task: any, cm: any): ImageGenRequest {
     resolution: task.resolution || '1K',
     n: 1,
     imageUrls,
-    sizeClamp: parseParams(cm.param_overrides)?.sizeClamp,
+    imageQuality: channelParams?.imageQuality,
+    sizeClamp: channelParams?.sizeClamp,
   }
 }
 

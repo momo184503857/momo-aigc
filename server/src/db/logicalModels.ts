@@ -14,6 +14,13 @@ import { db } from './index.js'
 const ASPECTS_10 = ['1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3:2', '21:9']
 const ASPECTS_GPT_IMAGE_25 = ['1:1', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', '2:1', '1:2', '21:9', '9:21']
 const ASPECTS_14 = ['1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3:2', '1:4', '4:1', '1:8', '8:1', '21:9']
+const IMAGE_26_DEFAULT_PARAMS = {
+  resolutions: ['1K', '2K', '4K'],
+  aspectRatios: ASPECTS_10,
+  maxReferenceImages: 10,
+  maxPromptChars: 32000,
+}
+const IMAGE_26_SALE_PRICING = { '1K': 0.13, '2K': 0.17, '4K': 0.21 }
 
 export interface LogicalModelSeed {
   code: string
@@ -59,14 +66,15 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
     code: 'gpt-image-2.6',
     name: 'image2.6',
     kind: 'image',
-    sale_pricing: { '1K': 0.13, '2K': 0.17, '4K': 0.21 },
-    default_params: {
-      resolutions: ['1K', '2K', '4K'],
-      aspectRatios: ASPECTS_10,
-      maxReferenceImages: 10,
-      // ToAPIs 未声明提示词长度上限，沿用平台通用保护上限。
-      maxPromptChars: 32000,
-    },
+    sale_pricing: IMAGE_26_SALE_PRICING,
+    default_params: IMAGE_26_DEFAULT_PARAMS,
+  },
+  {
+    code: 'gpt-image-2.6-sunburst',
+    name: 'gpt-image-2.6-sunburst',
+    kind: 'image',
+    sale_pricing: IMAGE_26_SALE_PRICING,
+    default_params: IMAGE_26_DEFAULT_PARAMS,
   },
   {
     code: 'gpt_web',

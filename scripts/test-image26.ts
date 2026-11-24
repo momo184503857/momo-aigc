@@ -8,10 +8,12 @@ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'momo-image26-'))
 process.env.MOMO_DB_PATH = path.join(directory, 'test.db')
 const { db } = await import('../server/src/db/index.js')
 const { initSchema } = await import('../server/src/db/schema.js')
-const { seedToapisGptImage26 } = await import('../server/src/db/seedApiProviders.js')
+const { seedOpenAiGptImage26Sunburst, seedToapisGptImage26 } = await import('../server/src/db/seedApiProviders.js')
 const { seedCanonicalLogicalModelPricing } = await import('../server/src/db/logicalModels.js')
 const { buildImageModels, buildPointsImageModels } = await import('../server/src/utils/imageCatalog.js')
 const { toapisImageAdapter } = await import('../server/src/providers/toapisImage.js')
+const { openaiImageAdapter } = await import('../server/src/providers/openaiImage.js')
+const { toOpenAiGptImage26Size, parsePixelSize } = await import('../server/src/utils/imageSize.js')
 const { submitToapis, pollToapis } = await import('../src/services/directUpstream.js')
 const originalFetch = globalThis.fetch
 try {
@@ -40,6 +42,34 @@ try {
   assert.equal(directModel.capabilities.maxReferenceImages, 10)
   assert.deepEqual(pointsModel.capabilities.resolutions, ['1K', '2K', '4K'])
   assert.equal(pointsModel.capabilities.aspectRatiosByResolution['4K'].length, 10)
+
+  const sunburst = db.prepare(`SELECT * FROM ai_logical_models WHERE code = 'gpt-image-2.6-sunburst'`).get() as any
+  const officialRoute = db.prepare(`
+    SELECT m.*, p.code AS provider_code, p.base_url, p.adapter
+    FROM ai_models m JOIN api_providers p ON p.id = m.provider_id WHERE m.logical_model_id = ?
+  `).get(sunburst.id) as any
+  assert.equal(sunburst.name, 'gpt-image-2.6-sunburst')
+  assert.notEqual(sunburst.id, logical.id)
+  assert.deepEqual(JSON.parse(sunburst.sale_pricing), prices)
+  assert.equal(officialRoute.provider_code, 'openai-official')
+  assert.equal(officialRoute.base_url, 'https://api.openai.com')
+  assert.equal(officialRoute.adapter, 'openai_image')
+  assert.equal(officialRoute.model_id, sunburst.code)
+  assert.equal(JSON.parse(officialRoute.param_overrides).imageQuality, 'low')
+  assert.equal(buildPointsImageModels().some(m => m.id === sunburst.id), false)
+  db.prepare(`INSERT INTO api_provider_keys
+    (provider_id, name, encrypted_key, key_iv, key_tag) VALUES (?, 'official fixture', 'test-only', '', '')`).run(officialRoute.provider_id)
+  // 验证此前配置在 image2.6 下的本地官方渠道可以原地迁移，保留渠道、Key 和已有配置。
+  db.prepare(`UPDATE ai_models SET logical_model_id = ?, route_priority = 10 WHERE id = ?`).run(logical.id, officialRoute.id)
+  db.prepare(`DELETE FROM system_config WHERE key = 'seed_openai_gpt_image_26_sunburst_v1'`).run()
+  seedOpenAiGptImage26Sunburst()
+  assert.deepEqual(db.prepare(`SELECT logical_model_id, route_priority FROM ai_models WHERE id = ?`).get(officialRoute.id),
+    { logical_model_id: sunburst.id, route_priority: 10 })
+  assert.equal(db.prepare(`SELECT logical_model_id FROM ai_models WHERE id = ?`).pluck().get(channel.id), logical.id)
+  assert.deepEqual(buildPointsImageModels().find(m => m.id === sunburst.id)?.pricing, prices)
+  db.prepare(`UPDATE ai_models SET route_enabled = 0 WHERE id = ?`).run(officialRoute.id)
+  seedOpenAiGptImage26Sunburst()
+  assert.equal(buildPointsImageModels().some(m => m.id === sunburst.id), false)
 
   const ctx = { providerId: channel.provider_id, code: 'toapis', name: 'mock', baseUrl: 'https://mock.invalid', apiKey: 'test-only' }
   let lastBody: any
@@ -71,6 +101,45 @@ try {
     await toapisImageAdapter.submitImageTask({ model: code!, logicalCode: code, prompt: 'test', aspectRatio: '1:1', resolution: '1K', n: 1, imageUrls: [] }, ctx)
     assert.equal(lastBody.quality, quality)
   }
+  for (const [resolution, ratios] of Object.entries(pointsModel.capabilities.aspectRatiosByResolution)) {
+    for (const ratio of ratios) {
+      const [width, height] = parsePixelSize(toOpenAiGptImage26Size(ratio, resolution))
+      assert.equal(width % 16 + height % 16, 0)
+      assert.ok(Math.max(width, height) <= 3840)
+      assert.ok(width * height >= 655_360 && width * height <= 8_294_400)
+      const [requestedWidth, requestedHeight] = ratio.split(':').map(Number) as [number, number]
+      assert.ok(Math.abs(width / height - requestedWidth / requestedHeight) < 0.04)
+    }
+  }
+  assert.throws(() => toOpenAiGptImage26Size('1:1', '1K', { maxEdge: 512 }), /不兼容/)
+  const official = { ...ctx, code: 'openai-official', baseUrl: 'https://api.openai.com' }
+  const request = {
+    model: channel.model_id, prompt: 'product photo', negativePrompt: 'logos', aspectRatio: '1:1', resolution: '1K', n: 1,
+    imageQuality: 'low' as const, imageUrls: [],
+  }
+  const expectedBody = { model: channel.model_id, prompt: 'product photo\n\nAvoid: logos', size: '1024x1024', n: 1, output_format: 'png', quality: 'low' }
+  let officialCalls = 0
+  globalThis.fetch = (async (url, init) => {
+    if (String(url) === 'https://images.invalid/reference.png') {
+      return new Response('reference', { headers: { 'content-type': 'image/png' } })
+    }
+    officialCalls++
+    if (init?.body instanceof FormData) {
+      assert.equal(String(url), 'https://api.openai.com/v1/images/edits')
+      assert.deepEqual(Object.fromEntries(Array.from(init.body).filter(([key]) => key !== 'image[]')), { ...expectedBody, n: '1' })
+      assert.equal(init.body.getAll('image[]').length, 2)
+    } else {
+      assert.equal(String(url), 'https://api.openai.com/v1/images/generations')
+      assert.deepEqual(JSON.parse(String(init?.body)), expectedBody)
+      if (officialCalls === 3) return Response.json({ error: { message: 'invalid request' } }, { status: 400 })
+    }
+    return Response.json({ data: [{ b64_json: 'aW1hZ2U=' }] })
+  }) as typeof fetch
+  const officialResult = { mode: 'sync', images: [{ base64: 'aW1hZ2U=', mimeType: 'image/png' }] }
+  assert.deepEqual(await openaiImageAdapter.submitImageTask(request, official), officialResult)
+  assert.deepEqual(await openaiImageAdapter.submitImageTask({ ...request, imageUrls: Array(2).fill('https://images.invalid/reference.png') }, official), officialResult)
+  await assert.rejects(openaiImageAdapter.submitImageTask(request, official), /invalid request/)
+  assert.equal(officialCalls, 3)
   // 管理员后续改价、禁用渠道后，重新启动的种子不得覆盖。
   db.prepare(`UPDATE ai_models SET status = 'disabled', cost_pricing = '{"1K":0.5}' WHERE id = ?`).run(channel.id)
   db.prepare(`UPDATE ai_logical_models SET sale_pricing = '{"1K":0.6}' WHERE id = ?`).run(logical.id)

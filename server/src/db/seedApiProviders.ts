@@ -242,6 +242,45 @@ export function seedToapisGptImage26(): void {
   console.log('[DB] Seeded ToAPIs gpt-image-2.6-sunburst channel model')
 }
 
+/** 单独注册官方 Sunburst 渠道。密钥由管理员配置，目录只展示有可用 Key 的模型。 */
+export function seedOpenAiGptImage26Sunburst(): void {
+  const marker = 'seed_openai_gpt_image_26_sunburst_v1'
+  db.transaction(() => {
+    if (db.prepare('SELECT 1 FROM system_config WHERE key = ?').get(marker)) return
+
+    const code = 'gpt-image-2.6-sunburst'
+    const model = db.prepare('SELECT id, default_params FROM ai_logical_models WHERE code = ? AND deleted_at IS NULL').get(code) as
+      { id: number; default_params: string } | undefined
+    if (!model) return
+
+    const baseUrl = 'https://api.openai.com'
+    db.prepare(`
+      INSERT INTO api_providers (code, name, display_name, base_url, adapter, remark)
+      VALUES ('openai-official', 'OpenAI 官方', 'OpenAI 官方', ?, 'openai_image', '官方 Images API')
+      ON CONFLICT(code) DO NOTHING
+    `).run(baseUrl)
+    const provider = db.prepare(`
+      SELECT id FROM api_providers WHERE code = 'openai-official' AND owner_user_id IS NULL
+        AND RTRIM(base_url, '/') IN (?, ?) AND adapter = 'openai_image'
+    `).get(baseUrl, `${baseUrl}/v1`) as { id: number } | undefined
+    if (!provider) return
+
+    const { resolutions } = JSON.parse(model.default_params)
+    db.prepare(`
+      INSERT INTO ai_models
+        (provider_id, model_id, display_name, supports_vision, supports_image_gen, supports_chat,
+         logical_model_id, param_overrides, remark)
+      VALUES (?, ?, ?, 1, 1, 0, ?, ?, 'OpenAI 官方 Images API，画质 low')
+      ON CONFLICT(provider_id, model_id) DO UPDATE SET
+        logical_model_id = excluded.logical_model_id, updated_at = CURRENT_TIMESTAMP
+      WHERE ai_models.logical_model_id IS NULL OR ai_models.logical_model_id = (
+        SELECT id FROM ai_logical_models WHERE code = 'gpt-image-2.6'
+      )
+    `).run(provider.id, code, code, model.id, JSON.stringify({ resolutions, imageQuality: 'low' }))
+    db.prepare('INSERT INTO system_config (key, value) VALUES (?, ?)').run(marker, 'done')
+  })()
+}
+
 
 /**
  * API易 gpt-image-2.5-vip 渠道（OpenAI Images 兼容，同步生图/编辑）。

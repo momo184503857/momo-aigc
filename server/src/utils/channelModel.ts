@@ -1,7 +1,7 @@
 import { db } from '../db/index.js'
 import { resolveKeyPlain } from './crypto.js'
 import { ProviderCallError } from '../providers/http.js'
-import type { ProviderRuntimeConfig } from '../providers/types.js'
+import type { ImageGenRequest, ProviderRuntimeConfig } from '../providers/types.js'
 
 /**
  * 渠道模型（ai_models）能力体系共用工具。
@@ -19,6 +19,8 @@ export interface CapabilityParams {
   aspectRatios?: string[]
   maxReferenceImages?: number
   maxPromptChars?: number
+  /** 官方 GPT Image 渠道的画质配置。 */
+  imageQuality?: ImageGenRequest['imageQuality']
   /** 渠道像素尺寸硬限制（openai_image 系渠道实测限制，如 relayrouter 单边≤3840 且总像素≤8294400）；
    *  适配器把 toPixelSize 结果等比缩到约束内。逻辑模型不定义此维度，属渠道级附加配置 */
   sizeClamp?: { maxEdge?: number; maxPixels?: number }
@@ -88,6 +90,9 @@ export function validateCapabilityParams(p: unknown, opts: { requireFull?: boole
   }
   if (c.maxPromptChars !== undefined && (!Number.isFinite(c.maxPromptChars) || (c.maxPromptChars as number) < 1)) {
     return 'maxPromptChars 必须为正整数'
+  }
+  if (c.imageQuality !== undefined && !['low', 'medium', 'high', 'xhigh', 'max', 'auto'].includes(c.imageQuality)) {
+    return 'imageQuality 必须为 low、medium、high、xhigh、max 或 auto'
   }
   if (c.sizeClamp !== undefined) {
     const sc = c.sizeClamp
