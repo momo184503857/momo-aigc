@@ -15,7 +15,7 @@ const context = {
   canGenerate: {value:true}, generateLocked:locked, referenceImages:{value:[]}, selectedModelId:{value:1},
   prompt:{value:' test '}, resolution:{value:'1K'}, aspectRatio:{value:'1:1'}, count:{value:1},
   promptSegments:{value:{}}, negativePrompt:{value:''}, channelKey:{value:''}, showSunburstOptions:{value:false},
-  quality:{value:'high'}, complexity:{value:'medium'}, generateUnlockTimer:undefined,
+  quality:{value:'high'}, generateUnlockTimer:undefined,
   emit:(_event, data)=>{lastSubmission=data;submitted++},
   setTimeout:(fn,ms)=>{callback=fn;timeout=ms;return 1},
 }
@@ -31,7 +31,7 @@ context.showSunburstOptions.value = true
 vm.runInContext('handleGenerate()',context)
 assert.equal(submitted,2)
 assert.equal(lastSubmission.quality,'high')
-assert.equal(lastSubmission.complexity,'medium')
+assert.equal('complexity' in lastSubmission,false)
 assert(form.includes(':disabled="!canGenerate || generateLocked"'))
 assert(form.includes('onUnmounted(() => clearTimeout(generateUnlockTimer))'))
 assert(form.includes('<DsTextPicker'))

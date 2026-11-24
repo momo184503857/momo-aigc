@@ -1,16 +1,26 @@
 <script setup lang="ts">
 import type { SliderRootEmits, SliderRootProps } from 'reka-ui'
-import type { HTMLAttributes } from 'vue'
+import { computed, type HTMLAttributes } from 'vue'
 import { reactiveOmit } from '@vueuse/core'
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack, useForwardPropsEmits } from 'reka-ui'
 import { cn } from '@/lib/utils'
 
-const props = defineProps<SliderRootProps & { class?: HTMLAttributes['class']; thumbLabel?: string; thumbValueText?: string }>()
+const props = defineProps<SliderRootProps & {
+  class?: HTMLAttributes['class']; thumbLabel?: string; thumbValueText?: string; variant?: 'stepped'
+}>()
 const emits = defineEmits<SliderRootEmits>()
 
-const delegatedProps = reactiveOmit(props, 'class', 'thumbLabel', 'thumbValueText')
+const delegatedProps = reactiveOmit(props, 'class', 'thumbLabel', 'thumbValueText', 'variant')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const stepped = computed(() => props.variant === 'stepped' && props.orientation !== 'vertical')
+const marks = computed(() => {
+  if (!stepped.value) return []
+  const min = props.min ?? 0
+  const max = props.max ?? 100
+  const step = props.step ?? 1
+  return Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, index) => min + index * step)
+})
 </script>
 
 <template>
@@ -20,6 +30,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     :data-vertical="props.orientation === 'vertical' ? '' : undefined"
     :class="cn(
       'data-vertical:min-h-40 relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col',
+      stepped && 'min-h-11',
       props.class,
     )"
     v-bind="forwarded"
@@ -28,7 +39,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
       data-slot="slider-track"
       :data-horizontal="props.orientation !== 'vertical' ? '' : undefined"
       :data-vertical="props.orientation === 'vertical' ? '' : undefined"
-      class="bg-muted rounded-full data-horizontal:h-1 data-vertical:w-1 relative grow overflow-hidden data-horizontal:w-full data-vertical:h-full"
+      :class="cn(
+        'bg-muted rounded-full data-horizontal:h-1 data-vertical:w-1 relative grow overflow-hidden data-horizontal:w-full data-vertical:h-full',
+        stepped && 'data-horizontal:h-7 bg-background ring-1 ring-inset ring-border',
+      )"
     >
       <SliderRange
         data-slot="slider-range"
@@ -36,6 +50,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
         :data-vertical="props.orientation === 'vertical' ? '' : undefined"
         class="bg-primary absolute select-none data-horizontal:h-full data-vertical:w-full"
       />
+      <div v-if="stepped" aria-hidden="true" class="pointer-events-none absolute inset-0 flex items-center justify-between px-3.5">
+        <span v-for="mark in marks" :key="mark" data-slot="slider-mark" class="size-1 rounded-full"
+          :class="mark <= (modelValue?.[0] ?? props.min ?? 0) ? 'bg-primary-foreground/75' : 'bg-muted-foreground/50'" />
+      </div>
     </SliderTrack>
 
     <SliderThumb
@@ -45,7 +63,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
       :aria-label="props.thumbLabel"
       :aria-valuetext="props.thumbValueText"
       :data-vertical="props.orientation === 'vertical' ? '' : undefined"
-      class="border-ring ring-ring/50 relative size-3 rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 block shrink-0 select-none disabled:pointer-events-none disabled:opacity-50"
+      :class="cn(
+        'border-ring ring-ring/50 relative size-3 rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 block shrink-0 select-none disabled:pointer-events-none disabled:opacity-50',
+        stepped && 'size-8 border-border bg-background shadow-sm',
+      )"
     />
   </SliderRoot>
 </template>

@@ -423,7 +423,6 @@ export function useTaskManager() {
         user_prompt: params.userPrompt ?? ((!params.featureId || params.featureId === 'free-gen') ? params.prompt : ''),
         supplementaryImages: undefined,
         image_quality: params.quality,
-        image_complexity: params.complexity,
       })
 
       tasks.value.unshift(newTask)
@@ -445,7 +444,6 @@ export function useTaskManager() {
           promptSegments: params.promptSegments,
           negativePrompt: params.negativePrompt,
           quality: params.quality,
-          complexity: params.complexity,
           suiteId: params.suiteId,
           pointIndex: params.pointIndex,
           channelKeyRef: params.channelKeyRef,
@@ -659,7 +657,6 @@ export function useTaskManager() {
         promptSegments: task.prompt_segments,
         negativePrompt: task.negative_prompt,
         quality: task.image_quality ?? undefined,
-        complexity: task.image_complexity ?? undefined,
       }))
       router.push(targetRoutePath)
       info(
@@ -685,7 +682,6 @@ export function useTaskManager() {
         systemPrompt: '',  // Already baked into task.prompt
         supplementaryImages: supplementary,
         quality: task.image_quality ?? undefined,
-        complexity: task.image_complexity ?? undefined,
       })
       return
     }
@@ -700,7 +696,6 @@ export function useTaskManager() {
       featureId: task.feature_id,
       userPrompt: getUserPrompt(task),
       quality: task.image_quality ?? undefined,
-      complexity: task.image_complexity ?? undefined,
     })
   }
 
@@ -777,7 +772,6 @@ export function useTaskManager() {
         promptSegments: task.prompt_segments,
         negativePrompt: task.negative_prompt,
         quality: task.image_quality ?? undefined,
-        complexity: task.image_complexity ?? undefined,
       }))
       router.push(targetRoutePath)
       info(
@@ -887,7 +881,6 @@ export function useTaskManager() {
         feature_id: task?.feature_id,
         supplementaryImages: task?.supplementaryImages,
         quality: task?.image_quality ?? undefined,
-        complexity: task?.image_complexity ?? undefined,
       }))
 
       const { push } = router

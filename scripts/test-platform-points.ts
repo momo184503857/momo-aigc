@@ -229,14 +229,12 @@ try {
   db.prepare("INSERT INTO api_provider_keys(provider_id,name,encrypted_key,key_iv,key_tag) VALUES (?,'sunburst','test-only','','')").run(sunburst.provider_id)
   assert.equal((await charge(1)).status, 200)
   const beforeInvalid = balance()
-  for (const invalid of [{ quality: 'auto' }, { complexity: 'max' }]) {
-    assert.equal((await submit({ logicalModelId: sunburst.id, ...invalid })).status, 400)
-  }
+  assert.equal((await submit({ logicalModelId: sunburst.id, quality: 'auto' })).status, 400)
   assert.equal(balance(), beforeInvalid)
   assert.deepEqual(officialImageRequests, [])
   for (const [options, expected] of [
     [{}, { quality: 'high', complexity: 'medium' }],
-    [{ quality: 'max', complexity: 'low' }, { quality: 'max', complexity: 'low' }],
+    [{ quality: 'max', complexity: 'low' }, { quality: 'max', complexity: 'medium' }], // 兼容仍提交复杂度的旧页面
   ]) {
     const run = await submit({ logicalModelId: sunburst.id, ...options })
     assert.equal(run.status, 200)
@@ -246,7 +244,7 @@ try {
       .get(run.body.data.tasks[0].id)
     assert.deepEqual(task, { status: 'completed', ...expected })
   }
-  console.log('[PASS] Sunburst 画质、复杂度默认值、校验、转发与任务保存')
+  console.log('[PASS] Sunburst 画质档位、固定复杂度、旧请求兼容与任务保存')
   console.log('[PASS] 调账权限、精度、余额校验、目录双合约与停用用户 Key 接口')
   console.log('[PASS] 平台扣费不可绕过、并发不透支、逐张退款、改价快照、终态幂等')
   console.log('[PASS] 关页后台完成、已有任务重启恢复不重复提交、文字 AI 免费')

@@ -55,7 +55,6 @@ export interface TaskItem {
   prompt_segments?: Record<string, string>
   negative_prompt?: string
   image_quality?: SunburstOptions['quality'] | null
-  image_complexity?: SunburstOptions['complexity'] | null
   /** 用户任务备注（任务卡铅笔按钮编辑） */
   remark?: string
 }

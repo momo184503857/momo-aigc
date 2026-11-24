@@ -9,7 +9,7 @@ import { ProviderCallError } from '../providers/http.js'
 import { diagnostics } from '../utils/diagnostics.js'
 import type { ImageGenRequest, GeneratedImage } from '../providers/types.js'
 import {
-  DEFAULT_SUNBURST_COMPLEXITY, DEFAULT_SUNBURST_QUALITY, SUNBURST_COMPLEXITIES, SUNBURST_MODEL, SUNBURST_QUALITIES,
+  DEFAULT_SUNBURST_COMPLEXITY, DEFAULT_SUNBURST_QUALITY, SUNBURST_MODEL, SUNBURST_QUALITIES,
 } from '../providers/sunburstOptions.js'
 import { saveImage, importResultFromUrl, isStoredUrl, isSiteStorageUrl } from '../utils/storage.js'
 import { findSecretField } from '../utils/noApiKey.js'
@@ -473,7 +473,7 @@ generationsRouter.post('/', requireImagePermission, pointsMaintenance, (req: Aut
     logicalModelId, channelModelId, prompt, userPrompt, systemPrompt,
     aspectRatio, resolution, n, refImageUrls, templateImageIds,
     featureId, supplementaryImages, promptSegments, negativePrompt,
-    suiteId, pointIndex, clientBusinessId, quality, complexity,
+    suiteId, pointIndex, clientBusinessId, quality,
   } = req.body || {}
 
   let resolvedLogicalId = Number(logicalModelId) || 0
@@ -488,9 +488,9 @@ generationsRouter.post('/', requireImagePermission, pointsMaintenance, (req: Aut
   }
   const isSunburst = logical.code === SUNBURST_MODEL
   const imageQuality = isSunburst ? quality ?? DEFAULT_SUNBURST_QUALITY : null
-  const imageComplexity = isSunburst ? complexity ?? DEFAULT_SUNBURST_COMPLEXITY : null
-  if (isSunburst && (!SUNBURST_QUALITIES.includes(imageQuality) || !SUNBURST_COMPLEXITIES.includes(imageComplexity))) {
-    res.status(400).json({ success: false, error: '画质或复杂度档位无效' }); return
+  const imageComplexity = isSunburst ? DEFAULT_SUNBURST_COMPLEXITY : null
+  if (isSunburst && !SUNBURST_QUALITIES.includes(imageQuality)) {
+    res.status(400).json({ success: false, error: '画质档位无效' }); return
   }
   const caps = parseParams(logical.default_params)
   if (!caps?.resolutions?.length) {

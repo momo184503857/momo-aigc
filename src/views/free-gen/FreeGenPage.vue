@@ -60,7 +60,6 @@ async function handleCopyParamsFromTask(params: {
     promptSegments: params.promptSegments,
     negativePrompt: params.negativePrompt,
     quality: params.quality,
-    complexity: params.complexity,
   })
   success('参数已复用，生图张数保持不变')
 }
@@ -83,7 +82,6 @@ watch(() => tm.copyParamsEvent.value, (evt) => {
     promptSegments: task.prompt_segments,
     negativePrompt: task.negative_prompt,
     quality: task.image_quality ?? undefined,
-    complexity: task.image_complexity ?? undefined,
   })
 })
 

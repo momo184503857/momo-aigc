@@ -22,8 +22,7 @@ import { Slider } from '@/components/design-system/primitives/slider'
 import PromptMentionEditor from '@/components/PromptMentionEditor.vue'
 import { DsUpload, DsReferenceImage, DsComposer, DsComposerSection, DsParameterPanel, DsTextPicker, UiImagePreview } from '@/components/design-system'
 import {
-  DEFAULT_SUNBURST_COMPLEXITY, DEFAULT_SUNBURST_QUALITY, SUNBURST_COMPLEXITIES, SUNBURST_MODEL, SUNBURST_QUALITIES,
-  type SunburstComplexity, type SunburstOptions, type SunburstQuality,
+  DEFAULT_SUNBURST_QUALITY, SUNBURST_MODEL, SUNBURST_QUALITIES, type SunburstOptions, type SunburstQuality,
 } from '../../server/src/providers/sunburstOptions'
 
 const emit = defineEmits<{
@@ -49,7 +48,6 @@ const resolution = ref('')
 const aspectRatio = ref('')
 const count = ref(1)
 const quality = ref<SunburstQuality>(DEFAULT_SUNBURST_QUALITY)
-const complexity = ref<SunburstComplexity>(DEFAULT_SUNBURST_COMPLEXITY)
 const levelLabels: Record<SunburstQuality, string> = { low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高' }
 const showTemplateSelector = ref(false)
 const previewVisible = ref(false)
@@ -337,7 +335,7 @@ function handleGenerate() {
     promptSegments: promptSegments.value,
     negativePrompt: negativePrompt.value,
     channelKeyRef: channelKey.value,
-    ...(showSunburstOptions.value ? { quality: quality.value, complexity: complexity.value } : {}),
+    ...(showSunburstOptions.value ? { quality: quality.value } : {}),
   })
 }
 
@@ -374,7 +372,6 @@ async function setParams(params: {
     aspectRatio.value = ratios.includes(params.aspectRatio) ? params.aspectRatio : (ratios[0] ?? params.aspectRatio)
     if (cm.logicalCode === SUNBURST_MODEL) {
       quality.value = params.quality ?? DEFAULT_SUNBURST_QUALITY
-      complexity.value = params.complexity ?? DEFAULT_SUNBURST_COMPLEXITY
     }
   }
   referenceImages.value = (params.referenceImages || [])
@@ -432,26 +429,20 @@ defineExpose({ setParams })
       @resolution-change="handleResolutionChange"
     >
       <template v-if="showSunburstOptions" #settings>
-        <div class="grid grid-cols-1 gap-x-4 px-2 sm:grid-cols-2">
-          <div class="min-w-0">
-            <div class="flex items-center justify-between gap-2 text-sm">
-              <span>画质</span><span class="text-muted-foreground">{{ levelLabels[quality] }}</span>
-            </div>
-            <Slider
-              thumb-label="画质" :thumb-value-text="levelLabels[quality]" class="min-h-11"
-              :min="0" :max="SUNBURST_QUALITIES.length - 1" :step="1" :model-value="[SUNBURST_QUALITIES.indexOf(quality)]"
-              @update:model-value="quality = SUNBURST_QUALITIES[$event?.[0] ?? -1] ?? quality"
-            />
+        <div class="ds-parameter-quality">
+          <div class="flex items-center justify-between gap-2 text-sm">
+            <span class="font-medium">画质</span>
+            <span class="font-semibold text-foreground">{{ levelLabels[quality] }}</span>
           </div>
-          <div class="min-w-0">
-            <div class="flex items-center justify-between gap-2 text-sm">
-              <span>复杂度</span><span class="text-muted-foreground">{{ levelLabels[complexity] }}</span>
-            </div>
-            <Slider
-              thumb-label="复杂度" :thumb-value-text="levelLabels[complexity]" class="min-h-11"
-              :min="0" :max="SUNBURST_COMPLEXITIES.length - 1" :step="1" :model-value="[SUNBURST_COMPLEXITIES.indexOf(complexity)]"
-              @update:model-value="complexity = SUNBURST_COMPLEXITIES[$event?.[0] ?? -1] ?? complexity"
-            />
+          <Slider
+            variant="stepped" thumb-label="画质" :thumb-value-text="levelLabels[quality]"
+            :min="0" :max="SUNBURST_QUALITIES.length - 1" :step="1" :model-value="[SUNBURST_QUALITIES.indexOf(quality)]"
+            @update:model-value="quality = SUNBURST_QUALITIES[$event?.[0] ?? -1] ?? quality"
+          />
+          <div aria-hidden="true" class="flex justify-between text-center text-xs text-muted-foreground">
+            <span v-for="level in SUNBURST_QUALITIES" :key="level" class="w-8" :class="{ 'font-semibold text-foreground': level === quality }">
+              {{ levelLabels[level] }}
+            </span>
           </div>
         </div>
       </template>
