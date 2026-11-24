@@ -1,3 +1,5 @@
+import type { SunburstComplexity } from './sunburstOptions.js'
+
 /**
  * AI 服务商适配器统一抽象。
  *
@@ -89,6 +91,7 @@ export interface ImageGenRequest {
   n: number                // 恒为 1：n>1 由编排层拆成多条任务
   imageUrls: string[]      // 参考图 OSS URL
   imageQuality?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto'
+  imageComplexity?: SunburstComplexity
   /** 渠道模型 param_overrides 的像素尺寸钳制（适配器可选消费，等比缩到约束内） */
   sizeClamp?: { maxEdge?: number; maxPixels?: number }
 }

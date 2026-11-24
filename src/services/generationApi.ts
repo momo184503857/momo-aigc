@@ -1,4 +1,6 @@
 import http from './http'
+import type { SunburstOptions } from '../../server/src/providers/sunburstOptions'
+export type { SunburstOptions } from '../../server/src/providers/sunburstOptions'
 import {
   clearPendingReport,
   isRetryableReportError,
@@ -13,7 +15,7 @@ import {
  * 前端不再直调任何上游渠道，转存由服务端完成。
  */
 
-export interface GenerationSubmitParams {
+export interface GenerationSubmitParams extends SunburstOptions {
   /** 逻辑模型 id；浏览器按本地 Key 选择可直连渠道 */
   logicalModelId: number
   /** 平台或自建渠道模型引用，不含 Key */

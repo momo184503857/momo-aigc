@@ -9,16 +9,29 @@ const compiled = compileScript(parse(form).descriptor, { id: 'free-gen-contract'
 const handler = compiled.slice(compiled.indexOf('function handleGenerate()'), compiled.indexOf('// Expose'))
 const functionSource = handler.slice(0, handler.indexOf('\n}\n') + 3)
 let callback, timeout, submitted = 0
+let lastSubmission
 const locked = { value: false }
-const context = { canGenerate: {value:true}, generateLocked:locked, referenceImages:{value:[]}, selectedModelId:{value:1}, prompt:{value:' test '}, resolution:{value:'1K'}, aspectRatio:{value:'1:1'}, count:{value:1}, promptSegments:{value:{}}, negativePrompt:{value:''}, emit:()=>submitted++, setTimeout:(fn,ms)=>{callback=fn;timeout=ms;return 1}, generateUnlockTimer:undefined }
+const context = {
+  canGenerate: {value:true}, generateLocked:locked, referenceImages:{value:[]}, selectedModelId:{value:1},
+  prompt:{value:' test '}, resolution:{value:'1K'}, aspectRatio:{value:'1:1'}, count:{value:1},
+  promptSegments:{value:{}}, negativePrompt:{value:''}, channelKey:{value:''}, showSunburstOptions:{value:false},
+  quality:{value:'high'}, complexity:{value:'medium'}, generateUnlockTimer:undefined,
+  emit:(_event, data)=>{lastSubmission=data;submitted++},
+  setTimeout:(fn,ms)=>{callback=fn;timeout=ms;return 1},
+}
 vm.createContext(context)
 vm.runInContext(functionSource+'\nhandleGenerate(); handleGenerate();',context)
 assert.equal(submitted,1)
 assert.equal(locked.value,true)
 assert.equal(timeout,2000)
+assert.equal('quality' in lastSubmission,false)
+assert.equal('complexity' in lastSubmission,false)
 callback()
+context.showSunburstOptions.value = true
 vm.runInContext('handleGenerate()',context)
 assert.equal(submitted,2)
+assert.equal(lastSubmission.quality,'high')
+assert.equal(lastSubmission.complexity,'medium')
 assert(form.includes(':disabled="!canGenerate || generateLocked"'))
 assert(form.includes('onUnmounted(() => clearTimeout(generateUnlockTimer))'))
 assert(form.includes('<DsTextPicker'))

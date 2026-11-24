@@ -6,7 +6,7 @@ import { useUiFeedback } from '@/composables/useUiFeedback'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { generationApi } from '@/services/generationApi'
-import type { GenerationTaskSummary } from '@/services/generationApi'
+import type { GenerationTaskSummary, SunburstOptions } from '@/services/generationApi'
 import { isClientReportError, readPendingReport } from '@/services/clientReport'
 import { pointsBilling } from '@/services/billingMode'
 import { pointsApi } from '@/services/pointsApi'
@@ -382,7 +382,7 @@ export function useTaskManager() {
     suiteId?: number
     pointIndex?: number
     channelKeyRef?: string
-  }) {
+  } & SunburstOptions) {
     if (!serverStatus.canGenerate) {
       warning('暂无可用模型（渠道未配置或已停用），请联系管理员配置渠道与模型')
       return
@@ -422,6 +422,8 @@ export function useTaskManager() {
         feature_id: params.featureId,
         user_prompt: params.userPrompt ?? ((!params.featureId || params.featureId === 'free-gen') ? params.prompt : ''),
         supplementaryImages: undefined,
+        image_quality: params.quality,
+        image_complexity: params.complexity,
       })
 
       tasks.value.unshift(newTask)
@@ -442,6 +444,8 @@ export function useTaskManager() {
           supplementaryImages: params.supplementaryImages,
           promptSegments: params.promptSegments,
           negativePrompt: params.negativePrompt,
+          quality: params.quality,
+          complexity: params.complexity,
           suiteId: params.suiteId,
           pointIndex: params.pointIndex,
           channelKeyRef: params.channelKeyRef,
@@ -654,6 +658,8 @@ export function useTaskManager() {
         supplementaryImages: task.supplementaryImages,
         promptSegments: task.prompt_segments,
         negativePrompt: task.negative_prompt,
+        quality: task.image_quality ?? undefined,
+        complexity: task.image_complexity ?? undefined,
       }))
       router.push(targetRoutePath)
       info(
@@ -678,6 +684,8 @@ export function useTaskManager() {
         userPrompt: getUserPrompt(task),
         systemPrompt: '',  // Already baked into task.prompt
         supplementaryImages: supplementary,
+        quality: task.image_quality ?? undefined,
+        complexity: task.image_complexity ?? undefined,
       })
       return
     }
@@ -691,6 +699,8 @@ export function useTaskManager() {
       refImages: (task.input_image_urls || []).map((url: string) => ({ url })),
       featureId: task.feature_id,
       userPrompt: getUserPrompt(task),
+      quality: task.image_quality ?? undefined,
+      complexity: task.image_complexity ?? undefined,
     })
   }
 
@@ -766,6 +776,8 @@ export function useTaskManager() {
         supplementaryImages: task.supplementaryImages,
         promptSegments: task.prompt_segments,
         negativePrompt: task.negative_prompt,
+        quality: task.image_quality ?? undefined,
+        complexity: task.image_complexity ?? undefined,
       }))
       router.push(targetRoutePath)
       info(
@@ -874,6 +886,8 @@ export function useTaskManager() {
         input_image_urls: [publicUrl],
         feature_id: task?.feature_id,
         supplementaryImages: task?.supplementaryImages,
+        quality: task?.image_quality ?? undefined,
+        complexity: task?.image_complexity ?? undefined,
       }))
 
       const { push } = router

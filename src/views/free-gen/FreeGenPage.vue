@@ -7,6 +7,7 @@ defineOptions({ name: 'FreeGen' })
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const { success } = useUiFeedback()
 import GenerationForm from '@/components/GenerationForm.vue'
+import type { SunburstOptions } from '@/services/generationApi'
 
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useTaskManager } from '@/composables/useTaskManager'
@@ -28,7 +29,7 @@ async function handleGenerate(params: {
   userPrompt?: string
   systemPrompt?: string
   supplementaryImages?: Array<{ name: string; url?: string; file?: File }>
-}) {
+} & SunburstOptions) {
   await tm.handleGenerate(params)
 }
 
@@ -44,7 +45,7 @@ async function handleCopyParamsFromTask(params: {
   feature_id?: string
   promptSegments?: Record<string, string>
   negativePrompt?: string
-}) {
+} & SunburstOptions) {
   await nextTick()
   await generationForm.value?.setParams({
     logicalModelId: params.logicalModelId,
@@ -58,6 +59,8 @@ async function handleCopyParamsFromTask(params: {
     })),
     promptSegments: params.promptSegments,
     negativePrompt: params.negativePrompt,
+    quality: params.quality,
+    complexity: params.complexity,
   })
   success('参数已复用，生图张数保持不变')
 }
@@ -79,6 +82,8 @@ watch(() => tm.copyParamsEvent.value, (evt) => {
     feature_id: task.feature_id,
     promptSegments: task.prompt_segments,
     negativePrompt: task.negative_prompt,
+    quality: task.image_quality ?? undefined,
+    complexity: task.image_complexity ?? undefined,
   })
 })
 

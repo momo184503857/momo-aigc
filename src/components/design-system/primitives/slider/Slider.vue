@@ -5,10 +5,10 @@ import { reactiveOmit } from '@vueuse/core'
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack, useForwardPropsEmits } from 'reka-ui'
 import { cn } from '@/lib/utils'
 
-const props = defineProps<SliderRootProps & { class?: HTMLAttributes['class']; thumbLabel?: string }>()
+const props = defineProps<SliderRootProps & { class?: HTMLAttributes['class']; thumbLabel?: string; thumbValueText?: string }>()
 const emits = defineEmits<SliderRootEmits>()
 
-const delegatedProps = reactiveOmit(props, 'class', 'thumbLabel')
+const delegatedProps = reactiveOmit(props, 'class', 'thumbLabel', 'thumbValueText')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
 </script>
@@ -43,6 +43,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
       :key="key"
       data-slot="slider-thumb"
       :aria-label="props.thumbLabel"
+      :aria-valuetext="props.thumbValueText"
       :data-vertical="props.orientation === 'vertical' ? '' : undefined"
       class="border-ring ring-ring/50 relative size-3 rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 block shrink-0 select-none disabled:pointer-events-none disabled:opacity-50"
     />

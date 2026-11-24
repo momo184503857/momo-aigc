@@ -801,6 +801,10 @@ export function initSchema(): void {
   try { db.exec(`ALTER TABLE generation_tasks ADD COLUMN prompt_segments TEXT DEFAULT '{}'`) } catch { /* column already exists */ }
   try { db.exec(`ALTER TABLE generation_tasks ADD COLUMN negative_prompt TEXT DEFAULT ''`) } catch { /* column already exists */ }
 
+  const taskColumns = new Set((db.pragma('table_info(generation_tasks)') as { name: string }[]).map(column => column.name))
+  if (!taskColumns.has('image_quality')) db.exec('ALTER TABLE generation_tasks ADD COLUMN image_quality TEXT')
+  if (!taskColumns.has('image_complexity')) db.exec('ALTER TABLE generation_tasks ADD COLUMN image_complexity TEXT')
+
   // ── 迁移：generation_tasks 增加 remark 列（用户任务备注，任务卡铅笔按钮编辑）──
   try { db.exec(`ALTER TABLE generation_tasks ADD COLUMN remark TEXT DEFAULT ''`) } catch { /* column already exists */ }
 

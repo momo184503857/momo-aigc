@@ -101,6 +101,7 @@ function selectResolution(value: string) {
           </Select>
         </div>
       </div>
+      <slot name="settings" />
       <DsActionBar full-width :label="actionLabel" :busy-label="busyLabel" :busy="busy" :disabled="disabled || missingChannel" :reason="reason || (missingChannel ? missingKeyText : undefined)" :reason-tone="reasonTone" :reason-display="reasonDisplay" @submit="emit('submit')" />
       <div v-if="$slots.after" class="ds-parameter-after"><slot name="after" /></div>
     </section>

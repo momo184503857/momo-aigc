@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/design-system/primitives/skeleton'
 import { UiEmptyState } from '@/components/design-system'
 const { success, info, warning, error } = useUiFeedback()
 import type { ModelId } from '@/types/adapter'
+import type { SunburstOptions } from '@/services/generationApi'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { liveImageUrls, resultWasCleared } from '@/utils/visibleImages'
 
@@ -53,6 +54,8 @@ export interface TaskItem {
   supplementaryImages?: { name: string; url: string }[]
   prompt_segments?: Record<string, string>
   negative_prompt?: string
+  image_quality?: SunburstOptions['quality'] | null
+  image_complexity?: SunburstOptions['complexity'] | null
   /** 用户任务备注（任务卡铅笔按钮编辑） */
   remark?: string
 }

@@ -18,8 +18,13 @@ import { usePromptLibrary } from '@/composables/usePromptLibrary'
 import TemplateSelector from './TemplateSelector.vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/design-system/primitives/alert'
+import { Slider } from '@/components/design-system/primitives/slider'
 import PromptMentionEditor from '@/components/PromptMentionEditor.vue'
 import { DsUpload, DsReferenceImage, DsComposer, DsComposerSection, DsParameterPanel, DsTextPicker, UiImagePreview } from '@/components/design-system'
+import {
+  DEFAULT_SUNBURST_COMPLEXITY, DEFAULT_SUNBURST_QUALITY, SUNBURST_COMPLEXITIES, SUNBURST_MODEL, SUNBURST_QUALITIES,
+  type SunburstComplexity, type SunburstOptions, type SunburstQuality,
+} from '../../server/src/providers/sunburstOptions'
 
 const emit = defineEmits<{
   (e: 'generate', params: {
@@ -32,7 +37,7 @@ const emit = defineEmits<{
     promptSegments?: Record<string, string>
     negativePrompt?: string
     channelKeyRef?: string
-  }): void
+  } & SunburstOptions): void
 }>()
 
 const serverStatus = useServerStatusStore()
@@ -43,6 +48,9 @@ const prompt = ref('')
 const resolution = ref('')
 const aspectRatio = ref('')
 const count = ref(1)
+const quality = ref<SunburstQuality>(DEFAULT_SUNBURST_QUALITY)
+const complexity = ref<SunburstComplexity>(DEFAULT_SUNBURST_COMPLEXITY)
+const levelLabels: Record<SunburstQuality, string> = { low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高' }
 const showTemplateSelector = ref(false)
 const previewVisible = ref(false)
 const previewImageUrl = ref('')
@@ -121,6 +129,7 @@ const mentionImages = computed(() => referenceImages.value.map((image) => ({
 const draggedIndex = ref<number | null>(null)
 
 const selectedModel = computed<CatalogModel | undefined>(() => modelCatalog.getModel(selectedModelId.value))
+const showSunburstOptions = computed(() => selectedModel.value?.logicalCode === SUNBURST_MODEL)
 
 // 目录加载完成后初始化默认模型（目录第一个可用模型）
 modelCatalog.ensureLoaded().then(() => {
@@ -328,6 +337,7 @@ function handleGenerate() {
     promptSegments: promptSegments.value,
     negativePrompt: negativePrompt.value,
     channelKeyRef: channelKey.value,
+    ...(showSunburstOptions.value ? { quality: quality.value, complexity: complexity.value } : {}),
   })
 }
 
@@ -351,7 +361,7 @@ async function setParams(params: {
   referenceImages?: { dataUrl: string; sourceUrl?: string }[]
   promptSegments?: Record<string, string>
   negativePrompt?: string
-}) {
+} & SunburstOptions) {
   await modelCatalog.ensureLoaded()
   // 旧参数携带模型名字符串：按名反查渠道模型（兼容历史任务「重新生成」）
   const cm = modelCatalog.getModel(params.logicalModelId) ?? modelCatalog.getModelByName(params.modelId)
@@ -362,6 +372,10 @@ async function setParams(params: {
       : (cm.capabilities.resolutions[0] ?? params.resolution)
     const ratios = modelCatalog.aspectRatiosFor(cm, resolution.value)
     aspectRatio.value = ratios.includes(params.aspectRatio) ? params.aspectRatio : (ratios[0] ?? params.aspectRatio)
+    if (cm.logicalCode === SUNBURST_MODEL) {
+      quality.value = params.quality ?? DEFAULT_SUNBURST_QUALITY
+      complexity.value = params.complexity ?? DEFAULT_SUNBURST_COMPLEXITY
+    }
   }
   referenceImages.value = (params.referenceImages || [])
     .slice(0, maxReferenceImages.value)
@@ -416,7 +430,32 @@ defineExpose({ setParams })
       :resolutions="availableResolutions"
       @model-change="handleModelChange"
       @resolution-change="handleResolutionChange"
-    />
+    >
+      <template v-if="showSunburstOptions" #settings>
+        <div class="grid grid-cols-1 gap-x-4 px-2 sm:grid-cols-2">
+          <div class="min-w-0">
+            <div class="flex items-center justify-between gap-2 text-sm">
+              <span>画质</span><span class="text-muted-foreground">{{ levelLabels[quality] }}</span>
+            </div>
+            <Slider
+              thumb-label="画质" :thumb-value-text="levelLabels[quality]" class="min-h-11"
+              :min="0" :max="SUNBURST_QUALITIES.length - 1" :step="1" :model-value="[SUNBURST_QUALITIES.indexOf(quality)]"
+              @update:model-value="quality = SUNBURST_QUALITIES[$event?.[0] ?? -1] ?? quality"
+            />
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center justify-between gap-2 text-sm">
+              <span>复杂度</span><span class="text-muted-foreground">{{ levelLabels[complexity] }}</span>
+            </div>
+            <Slider
+              thumb-label="复杂度" :thumb-value-text="levelLabels[complexity]" class="min-h-11"
+              :min="0" :max="SUNBURST_COMPLEXITIES.length - 1" :step="1" :model-value="[SUNBURST_COMPLEXITIES.indexOf(complexity)]"
+              @update:model-value="complexity = SUNBURST_COMPLEXITIES[$event?.[0] ?? -1] ?? complexity"
+            />
+          </div>
+        </div>
+      </template>
+    </DsParameterPanel>
     </template>
       <!-- Template Selector Dialog -->
       <TemplateSelector

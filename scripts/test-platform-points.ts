@@ -80,9 +80,16 @@ app.use('/api/models', modelsRouter); app.use('/api/me', meRouter); app.use('/ap
 const server = app.listen(0, '127.0.0.1'); await new Promise<void>(r => server.once('listening', r))
 const apiBase = `http://127.0.0.1:${(server.address() as any).port}/api`
 const originalFetch = globalThis.fetch
+const officialImageRequests: { quality: string; complexity: string }[] = []
 // Reject unexpected external requests from provider or storage adapters.
 globalThis.fetch = ((input: any, init: any) => {
   const url = String(input?.url ?? input)
+  if (url === 'https://api.openai.com/v1/images/generations') {
+    assert.equal(init.method, 'POST')
+    const { quality, complexity } = JSON.parse(init.body)
+    officialImageRequests.push({ quality, complexity })
+    return Promise.resolve(Response.json({ data: [{ b64_json: png.toString('base64') }] }))
+  }
   assert.match(url, /^http:\/\/127\.0\.0\.1:/, '测试禁止外网调用')
   return originalFetch(input, init)
 }) as typeof fetch
@@ -212,6 +219,34 @@ try {
   assert.equal((finalDb.prepare('SELECT points FROM users WHERE id=1').get() as any).points, 9.99)
   finalDb.close()
   reset.close()
+
+  const sunburst = db.prepare(`
+    SELECT l.id, p.id AS provider_id FROM ai_logical_models l
+    JOIN ai_models m ON m.logical_model_id = l.id JOIN api_providers p ON p.id = m.provider_id
+    WHERE l.code = 'gpt-image-2.6-sunburst' AND p.code = 'openai-official'
+  `).get() as { id: number; provider_id: number }
+  db.prepare("UPDATE ai_models SET status='active' WHERE provider_id=? AND logical_model_id=?").run(sunburst.provider_id, sunburst.id)
+  db.prepare("INSERT INTO api_provider_keys(provider_id,name,encrypted_key,key_iv,key_tag) VALUES (?,'sunburst','test-only','','')").run(sunburst.provider_id)
+  assert.equal((await charge(1)).status, 200)
+  const beforeInvalid = balance()
+  for (const invalid of [{ quality: 'auto' }, { complexity: 'max' }]) {
+    assert.equal((await submit({ logicalModelId: sunburst.id, ...invalid })).status, 400)
+  }
+  assert.equal(balance(), beforeInvalid)
+  assert.deepEqual(officialImageRequests, [])
+  for (const [options, expected] of [
+    [{}, { quality: 'high', complexity: 'medium' }],
+    [{ quality: 'max', complexity: 'low' }, { quality: 'max', complexity: 'low' }],
+  ]) {
+    const run = await submit({ logicalModelId: sunburst.id, ...options })
+    assert.equal(run.status, 200)
+    await waitForSyncTasks()
+    assert.deepEqual(officialImageRequests.at(-1), expected)
+    const task = db.prepare('SELECT status,image_quality AS quality,image_complexity AS complexity FROM generation_tasks WHERE id=?')
+      .get(run.body.data.tasks[0].id)
+    assert.deepEqual(task, { status: 'completed', ...expected })
+  }
+  console.log('[PASS] Sunburst 画质、复杂度默认值、校验、转发与任务保存')
   console.log('[PASS] 调账权限、精度、余额校验、目录双合约与停用用户 Key 接口')
   console.log('[PASS] 平台扣费不可绕过、并发不透支、逐张退款、改价快照、终态幂等')
   console.log('[PASS] 关页后台完成、已有任务重启恢复不重复提交、文字 AI 免费')

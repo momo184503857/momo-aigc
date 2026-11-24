@@ -91,7 +91,10 @@ export const openaiImageAdapter: ImageProviderAdapter = {
     const baseBody = (): Record<string, unknown> => {
       if (isOfficialImage26) {
         const prompt = req.negativePrompt ? `${req.prompt}\n\nAvoid: ${req.negativePrompt}` : req.prompt
-        return { model: req.model, prompt, size, n: 1, output_format: 'png', quality: req.imageQuality ?? 'auto' }
+        return {
+          model: req.model, prompt, size, n: 1, output_format: 'png', quality: req.imageQuality ?? 'auto',
+          ...(req.imageComplexity ? { complexity: req.imageComplexity } : {}),
+        }
       }
       const b: Record<string, unknown> = { model: req.model, prompt: req.prompt, size, response_format: 'url' }
       if (!isApiYiGptImage25Vip) b.n = 1

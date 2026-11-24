@@ -8,6 +8,9 @@ import { getImageAdapter } from '../providers/index.js'
 import { ProviderCallError } from '../providers/http.js'
 import { diagnostics } from '../utils/diagnostics.js'
 import type { ImageGenRequest, GeneratedImage } from '../providers/types.js'
+import {
+  DEFAULT_SUNBURST_COMPLEXITY, DEFAULT_SUNBURST_QUALITY, SUNBURST_COMPLEXITIES, SUNBURST_MODEL, SUNBURST_QUALITIES,
+} from '../providers/sunburstOptions.js'
 import { saveImage, importResultFromUrl, isStoredUrl, isSiteStorageUrl } from '../utils/storage.js'
 import { findSecretField } from '../utils/noApiKey.js'
 import { redactSecretText, releaseIdleRelayKeys, resolveUserRelayContext } from '../utils/generationCallMode.js'
@@ -450,7 +453,8 @@ function buildImageGenRequest(task: any, cm: any): ImageGenRequest {
     resolution: task.resolution || '1K',
     n: 1,
     imageUrls,
-    imageQuality: channelParams?.imageQuality,
+    imageQuality: task.image_quality ?? channelParams?.imageQuality,
+    imageComplexity: task.image_complexity ?? undefined,
     sizeClamp: channelParams?.sizeClamp,
   }
 }
@@ -469,7 +473,7 @@ generationsRouter.post('/', requireImagePermission, pointsMaintenance, (req: Aut
     logicalModelId, channelModelId, prompt, userPrompt, systemPrompt,
     aspectRatio, resolution, n, refImageUrls, templateImageIds,
     featureId, supplementaryImages, promptSegments, negativePrompt,
-    suiteId, pointIndex, clientBusinessId,
+    suiteId, pointIndex, clientBusinessId, quality, complexity,
   } = req.body || {}
 
   let resolvedLogicalId = Number(logicalModelId) || 0
@@ -481,6 +485,12 @@ generationsRouter.post('/', requireImagePermission, pointsMaintenance, (req: Aut
   const logical = loadLogicalModel(resolvedLogicalId)
   if (!logical || logical.kind !== 'image' || logical.status !== 'active') {
     res.status(404).json({ success: false, error: '逻辑模型不存在或已停用' }); return
+  }
+  const isSunburst = logical.code === SUNBURST_MODEL
+  const imageQuality = isSunburst ? quality ?? DEFAULT_SUNBURST_QUALITY : null
+  const imageComplexity = isSunburst ? complexity ?? DEFAULT_SUNBURST_COMPLEXITY : null
+  if (isSunburst && (!SUNBURST_QUALITIES.includes(imageQuality) || !SUNBURST_COMPLEXITIES.includes(imageComplexity))) {
+    res.status(400).json({ success: false, error: '画质或复杂度档位无效' }); return
   }
   const caps = parseParams(logical.default_params)
   if (!caps?.resolutions?.length) {
@@ -552,8 +562,8 @@ generationsRouter.post('/', requireImagePermission, pointsMaintenance, (req: Aut
           task_no, user_id, toapis_task_id, client_business_id, model, prompt, size, resolution, aspect_ratio, n,
           template_image_ids, input_image_urls, status, progress, feature_id, user_prompt, user_prompt_source,
           points_cost, points_balance_after, supplementary_images, prompt_segments, negative_prompt,
-          suite_id, point_index, logical_model_id
-        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, 1, ?, ?, 'submitted', 0, ?, ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)
+          suite_id, point_index, logical_model_id, image_quality, image_complexity
+        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, 1, ?, ?, 'submitted', 0, ?, ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       const deduct = db.prepare(`UPDATE users SET points = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
       const txnLog = db.prepare(`
@@ -574,6 +584,7 @@ generationsRouter.post('/', requireImagePermission, pointsMaintenance, (req: Aut
           suiteId ? Number(suiteId) : null,
           pointIndex !== undefined && pointIndex !== null ? Number(pointIndex) : null,
           resolvedLogicalId,
+          imageQuality, imageComplexity,
         )
         const id = Number(result.lastInsertRowid)
         if (cost > 0) { deduct.run(balance, userId); txnLog.run(userId, -cost, balance, id) }

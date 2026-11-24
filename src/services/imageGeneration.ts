@@ -10,7 +10,7 @@
  * （POST /api/generations、GET /api/generations/:id/status）；
  * 前端只负责参考图上传 OSS 与任务参数组装。importResultUrls 已退役。
  */
-import { generationApi } from '@/services/generationApi'
+import { generationApi, type SunburstOptions } from '@/services/generationApi'
 import { ossApi } from '@/services/ossApi'
 import { createStoredImageResolver } from '@/services/storedImageResolver'
 import { orchestrateServerSubmit, orchestrateSubmit } from '@/services/clientGeneration'
@@ -18,7 +18,7 @@ import { isServerRelayMode } from '@/services/generationCallModeState'
 
 // ─── Types ───
 
-export interface SubmitTaskParams {
+export interface SubmitTaskParams extends SunburstOptions {
   /** 逻辑模型 id（字段名暂保留，兼容现有调用方） */
   logicalModelId: number
   /** 最终发送给 API 的完整 prompt */

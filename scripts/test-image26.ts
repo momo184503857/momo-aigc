@@ -115,9 +115,9 @@ try {
   const official = { ...ctx, code: 'openai-official', baseUrl: 'https://api.openai.com' }
   const request = {
     model: channel.model_id, prompt: 'product photo', negativePrompt: 'logos', aspectRatio: '1:1', resolution: '1K', n: 1,
-    imageQuality: 'low' as const, imageUrls: [],
+    imageQuality: 'low' as const, imageComplexity: 'high' as const, imageUrls: [],
   }
-  const expectedBody = { model: channel.model_id, prompt: 'product photo\n\nAvoid: logos', size: '1024x1024', n: 1, output_format: 'png', quality: 'low' }
+  const expectedBody = { model: channel.model_id, prompt: 'product photo\n\nAvoid: logos', size: '1024x1024', n: 1, output_format: 'png', quality: 'low', complexity: 'high' }
   let officialCalls = 0
   globalThis.fetch = (async (url, init) => {
     if (String(url) === 'https://images.invalid/reference.png') {
