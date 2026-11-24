@@ -371,11 +371,11 @@ function migrateTasks(): void {
 // ── T6：平台渠道 Key 密文 → 明文（后台配置的 Key 不加密、可复制）──
 
 function migratePlatformKeysToPlain(): void {
-  // 仅平台渠道（owner_user_id IS NULL）且仍为密文（key_iv 非空）的行；转换后 key_iv 置空，天然幂等
+  // 旧平台渠道沿用历史格式；OpenAI 官方渠道的 Key 由 resolveKeyPlain 按需解密。
   const rows = db.prepare(`
     SELECT k.id, k.encrypted_key, k.key_iv, k.key_tag
     FROM api_provider_keys k JOIN api_providers p ON p.id = k.provider_id
-    WHERE p.owner_user_id IS NULL AND k.key_iv != ''
+    WHERE p.owner_user_id IS NULL AND p.code <> 'openai-official' AND k.key_iv != ''
   `).all() as Array<{ id: number; encrypted_key: string; key_iv: string; key_tag: string }>
   if (rows.length === 0) return
 

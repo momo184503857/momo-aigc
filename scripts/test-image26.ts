@@ -14,6 +14,8 @@ const { buildImageModels, buildPointsImageModels } = await import('../server/src
 const { toapisImageAdapter } = await import('../server/src/providers/toapisImage.js')
 const { openaiImageAdapter } = await import('../server/src/providers/openaiImage.js')
 const { toOpenAiGptImage26Size, parsePixelSize } = await import('../server/src/utils/imageSize.js')
+const { initAiProviderMigration } = await import('../server/src/db/migrateAiProvider.js')
+const { encryptKey, resolveKeyPlain } = await import('../server/src/utils/crypto.js')
 const { submitToapis, pollToapis } = await import('../src/services/directUpstream.js')
 const originalFetch = globalThis.fetch
 try {
@@ -57,8 +59,15 @@ try {
   assert.equal(officialRoute.model_id, sunburst.code)
   assert.equal(JSON.parse(officialRoute.param_overrides).imageQuality, 'low')
   assert.equal(buildPointsImageModels().some(m => m.id === sunburst.id), false)
-  db.prepare(`INSERT INTO api_provider_keys
-    (provider_id, name, encrypted_key, key_iv, key_tag) VALUES (?, 'official fixture', 'test-only', '', '')`).run(officialRoute.provider_id)
+  const encryptedKey = encryptKey('test-only')
+  const officialKey = db.prepare(`INSERT INTO api_provider_keys
+    (provider_id, name, encrypted_key, key_iv, key_tag) VALUES (?, 'official fixture', ?, ?, ?)`)
+    .run(officialRoute.provider_id, encryptedKey.ciphertext, encryptedKey.iv, encryptedKey.tag)
+  initAiProviderMigration()
+  const storedKey = db.prepare('SELECT encrypted_key, key_iv, key_tag FROM api_provider_keys WHERE id=?')
+    .get(officialKey.lastInsertRowid) as Parameters<typeof resolveKeyPlain>[0]
+  assert.equal(storedKey.key_iv, encryptedKey.iv)
+  assert.equal(resolveKeyPlain(storedKey), 'test-only')
   // 验证此前配置在 image2.6 下的本地官方渠道可以原地迁移，保留渠道、Key 和已有配置。
   db.prepare(`UPDATE ai_models SET logical_model_id = ?, route_priority = 10 WHERE id = ?`).run(logical.id, officialRoute.id)
   db.prepare(`DELETE FROM system_config WHERE key = 'seed_openai_gpt_image_26_sunburst_v1'`).run()
