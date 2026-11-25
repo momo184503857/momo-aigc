@@ -18,11 +18,11 @@ import { usePromptLibrary } from '@/composables/usePromptLibrary'
 import TemplateSelector from './TemplateSelector.vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/design-system/primitives/alert'
-import { Slider } from '@/components/design-system/primitives/slider'
+import SunburstQualitySlider from './SunburstQualitySlider.vue'
 import PromptMentionEditor from '@/components/PromptMentionEditor.vue'
 import { DsUpload, DsReferenceImage, DsComposer, DsComposerSection, DsParameterPanel, DsTextPicker, UiImagePreview } from '@/components/design-system'
 import {
-  DEFAULT_SUNBURST_QUALITY, SUNBURST_MODEL, SUNBURST_QUALITIES, type SunburstOptions, type SunburstQuality,
+  DEFAULT_SUNBURST_QUALITY, SUNBURST_MODEL, type SunburstOptions, type SunburstQuality,
 } from '../../server/src/providers/sunburstOptions'
 
 const emit = defineEmits<{
@@ -48,7 +48,6 @@ const resolution = ref('')
 const aspectRatio = ref('')
 const count = ref(1)
 const quality = ref<SunburstQuality>(DEFAULT_SUNBURST_QUALITY)
-const levelLabels: Record<SunburstQuality, string> = { low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高' }
 const showTemplateSelector = ref(false)
 const previewVisible = ref(false)
 const previewImageUrl = ref('')
@@ -429,22 +428,7 @@ defineExpose({ setParams })
       @resolution-change="handleResolutionChange"
     >
       <template v-if="showSunburstOptions" #settings>
-        <div class="ds-parameter-quality">
-          <div class="flex items-center justify-between gap-2 text-sm">
-            <span class="font-medium">画质</span>
-            <span class="font-semibold text-foreground">{{ levelLabels[quality] }}</span>
-          </div>
-          <Slider
-            variant="stepped" thumb-label="画质" :thumb-value-text="levelLabels[quality]"
-            :min="0" :max="SUNBURST_QUALITIES.length - 1" :step="1" :model-value="[SUNBURST_QUALITIES.indexOf(quality)]"
-            @update:model-value="quality = SUNBURST_QUALITIES[$event?.[0] ?? -1] ?? quality"
-          />
-          <div aria-hidden="true" class="flex justify-between text-center text-xs text-muted-foreground">
-            <span v-for="level in SUNBURST_QUALITIES" :key="level" class="w-8" :class="{ 'font-semibold text-foreground': level === quality }">
-              {{ levelLabels[level] }}
-            </span>
-          </div>
-        </div>
+        <SunburstQualitySlider v-model="quality" />
       </template>
     </DsParameterPanel>
     </template>

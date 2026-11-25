@@ -82,6 +82,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const loaded = ref(false)
   const loading = ref(false)
   let loadedAt = 0
+  let catalogRequest: Promise<void> | undefined
 
   function normalize(res: CatalogResponse, kind: 'image' | 'text'): CatalogGroup[] {
     const source = kind === 'image' && res.models
@@ -110,9 +111,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
       .filter((g) => g.models.length > 0)
   }
 
-  async function fetchCatalog(force = false): Promise<void> {
-    if (loading.value) return
-    if (!force && loaded.value && Date.now() - loadedAt < 60_000) return
+  async function loadCatalog(): Promise<void> {
     loading.value = true
     try {
       const [imgRes, txtRes] = await Promise.all([
@@ -127,7 +126,14 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
       console.error('[modelCatalog] 拉取模型目录失败:', e)
     } finally {
       loading.value = false
+      catalogRequest = undefined
     }
+  }
+
+  async function fetchCatalog(force = false): Promise<void> {
+    if (catalogRequest) return catalogRequest
+    if (!force && loaded.value && Date.now() - loadedAt < 60_000) return
+    return (catalogRequest = loadCatalog())
   }
 
   async function ensureLoaded(): Promise<void> {

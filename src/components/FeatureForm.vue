@@ -18,6 +18,8 @@ import ImageSlotUpload from './ImageSlotUpload.vue'
 import type { SlotImage, StarredTemplate } from './ImageSlotUpload.vue'
 import TemplateSelector from './TemplateSelector.vue'
 import SupplementaryImageUpload from './SupplementaryImageUpload.vue'
+import SunburstQualitySlider from './SunburstQualitySlider.vue'
+import { DEFAULT_SUNBURST_QUALITY, SUNBURST_MODEL, type SunburstOptions, type SunburstQuality } from '../../server/src/providers/sunburstOptions'
 import type { SupplementaryImage } from './SupplementaryImageUpload.vue'
 import { templateApi } from '@/services/templateApi'
 import { TriangleAlert, Wand2, ChevronDown, ChevronUp } from '@lucide/vue'
@@ -43,7 +45,7 @@ const emit = defineEmits<{
     systemPrompt: string
     supplementaryImages?: Array<{ name: string; url?: string; file?: File }>
     channelKeyRef?: string
-  }): void
+  } & SunburstOptions): void
 }>()
 
 const serverStatus = useServerStatusStore()
@@ -76,6 +78,7 @@ const selectedModelId = ref(0)
 const resolution = ref('')
 const aspectRatio = ref('')
 const count = ref(1)
+const quality = ref<SunburstQuality>(DEFAULT_SUNBURST_QUALITY)
 const userPrompt = ref('')
 const userPromptExpanded = ref(false)
 
@@ -119,6 +122,7 @@ onActivated(fetchFeaturePrompt)
 // Model computed（必须在依赖它的下方 computed 之前声明，否则 setup 阶段
 // 立即求值 getter 时会命中 TDZ 报错导致整页白屏）
 const selectedModel = computed<CatalogModel | undefined>(() => modelCatalog.getModel(selectedModelId.value))
+const showSunburstOptions = computed(() => selectedModel.value?.logicalCode === SUNBURST_MODEL)
 const availableResolutions = computed(() => selectedModel.value?.capabilities?.resolutions || [])
 const availableAspectRatios = computed(() => {
   if (!selectedModel.value) return ['1:1']
@@ -257,6 +261,7 @@ function handleGenerate() {
       ? supplementaryImages.value.map(img => ({ name: img.name, url: img.sourceUrl || img.dataUrl, file: img.file }))
       : undefined,
     channelKeyRef: channelKey.value,
+    ...(showSunburstOptions.value ? { quality: quality.value } : {}),
   })
 }
 
@@ -310,16 +315,18 @@ function pickStarred(template: StarredTemplate) {
 }
 
 // Exposed for copyParams
-function setParams(params: {
+async function setParams(params: {
+  logicalModelId?: number | null
   modelId: string
   prompt: string
   resolution: string
   aspectRatio: string
   referenceImages?: { dataUrl: string; sourceUrl?: string }[]
   supplementaryImages?: { name: string; url: string }[]
-}) {
+} & SunburstOptions) {
+  await modelCatalog.ensureLoaded()
   // 旧参数携带模型名字符串：按名反查渠道模型（兼容历史任务「复制参数」）
-  const cm = modelCatalog.getModelByName(params.modelId)
+  const cm = modelCatalog.getModel(params.logicalModelId) ?? modelCatalog.getModelByName(params.modelId)
   if (cm?.capabilities) {
     selectedModelId.value = cm.id
     resolution.value = cm.capabilities.resolutions.includes(params.resolution)
@@ -327,6 +334,7 @@ function setParams(params: {
       : cm.capabilities.resolutions[0]
     const ratios = modelCatalog.aspectRatiosFor(cm, resolution.value)
     aspectRatio.value = ratios.includes(params.aspectRatio) ? params.aspectRatio : ratios[0]
+    if (cm.logicalCode === SUNBURST_MODEL) quality.value = params.quality ?? DEFAULT_SUNBURST_QUALITY
   } else if (!selectedModelId.value && modelCatalog.defaultImageModel?.capabilities) {
     const dm = modelCatalog.defaultImageModel
     selectedModelId.value = dm.id
@@ -479,7 +487,11 @@ defineExpose({ setParams })
         :resolutions="availableResolutions"
         @model-change="handleModelChange"
         @resolution-change="handleResolutionChange"
-      />
+      >
+        <template v-if="showSunburstOptions" #settings>
+          <SunburstQualitySlider v-model="quality" />
+        </template>
+      </DsParameterPanel>
     </template>
   </DsComposer>
 

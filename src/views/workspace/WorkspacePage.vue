@@ -17,8 +17,8 @@ import { FEATURE_NAV_WIDTH } from '@/composables/useStudioCanvas'
 interface TabGroup { name: string; tabs: { id: string; label: string }[] }
 import { useServerStatusStore } from '@/stores/serverStatus'
 import { useTaskManager } from '@/composables/useTaskManager'
-import type { ModelId } from '@/types/adapter'
 import { Button } from '@/components/design-system/primitives/button'
+import type { SunburstOptions } from '@/services/generationApi'
 
 const serverStatus = useServerStatusStore()
 const tm = useTaskManager()
@@ -78,13 +78,14 @@ async function handleGenerate(params: {
   userPrompt?: string
   systemPrompt?: string
   supplementaryImages?: Array<{ name: string; url?: string; file?: File }>
-}) {
+} & SunburstOptions) {
   await tm.handleGenerate(params)
 }
 
 // ─── 复制参数（从任务面板跳转回来时） ───
 
-function handleCopyParamsFromTask(params: {
+async function handleCopyParamsFromTask(params: {
+  logicalModelId?: number | null
   modelId: string
   prompt: string
   resolution: string
@@ -92,7 +93,7 @@ function handleCopyParamsFromTask(params: {
   input_image_urls: string[]
   feature_id?: string
   supplementaryImages?: { name: string; url: string }[]
-}) {
+} & SunburstOptions) {
   // 自由生图任务由独立的 FreeGenPage 处理；useTaskManager 已直接路由到 /free-gen，
   // 此处若仍收到 free-gen 数据（残留/直接访问），静默丢弃避免参数丢失。
   if (!params.feature_id || params.feature_id === 'free-gen') {
@@ -100,8 +101,10 @@ function handleCopyParamsFromTask(params: {
   }
   const targetTab = params.feature_id
   activeTab.value = targetTab
-  nextTick(() => {
-    featureForm.value?.setParams({
+  await nextTick()
+  if (featureForm.value) {
+    await featureForm.value.setParams({
+      logicalModelId: params.logicalModelId,
       modelId: params.modelId,
       prompt: params.prompt,
       resolution: params.resolution,
@@ -111,19 +114,21 @@ function handleCopyParamsFromTask(params: {
         sourceUrl: url,
       })),
       supplementaryImages: params.supplementaryImages,
+      quality: params.quality,
     })
     success('参数已复制到表单')
-  })
+  }
 }
 
 // ─── 监听来自任务面板的参数复制事件 ───
 // 自由生图任务由独立的 FreeGenPage 处理，此处忽略 free-gen 任务
 
-watch(() => tm.copyParamsEvent.value, (evt) => {
+watch(() => tm.copyParamsEvent.value, async (evt) => {
   if (!evt) return
   const task = evt.task
   if (!task.feature_id || task.feature_id === 'free-gen') return
-  handleCopyParamsFromTask({
+  await handleCopyParamsFromTask({
+    logicalModelId: task.logical_model_id,
     modelId: task.model,
     prompt: getUserPrompt(task),
     resolution: task.resolution,
@@ -131,6 +136,7 @@ watch(() => tm.copyParamsEvent.value, (evt) => {
     input_image_urls: task.input_image_urls || [],
     feature_id: task.feature_id,
     supplementaryImages: task.supplementaryImages,
+    quality: task.image_quality ?? undefined,
   })
 })
 
@@ -145,8 +151,7 @@ onMounted(async () => {
     sessionStorage.removeItem('regenerate_task')
     try {
       const params = JSON.parse(stored)
-      await nextTick()
-      handleCopyParamsFromTask(params)
+      await handleCopyParamsFromTask(params)
     } catch { /* ignore parse errors */ }
   }
 })
@@ -160,8 +165,7 @@ onActivated(async () => {
     sessionStorage.removeItem('regenerate_task')
     try {
       const params = JSON.parse(stored)
-      await nextTick()
-      handleCopyParamsFromTask(params)
+      await handleCopyParamsFromTask(params)
     } catch { /* ignore parse errors */ }
   }
 })
