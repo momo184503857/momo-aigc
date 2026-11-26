@@ -1,7 +1,8 @@
 import { pointsBilling } from '@/services/billingMode'
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import http from '@/services/http'
+import { useAuthStore } from '@/stores/auth'
 
 /**
  * 模型目录 store（前端唯一模型真源，替代原 types/adapter.ts 的 MODELS/TEXT_MODELS
@@ -77,12 +78,24 @@ function numericPricing(value: unknown): Record<string, number> | null {
 }
 
 export const useModelCatalogStore = defineStore('modelCatalog', () => {
+  const auth = useAuthStore()
   const imageGroups = ref<CatalogGroup[]>([])
   const textGroups = ref<CatalogGroup[]>([])
   const loaded = ref(false)
   const loading = ref(false)
   let loadedAt = 0
   let catalogRequest: Promise<void> | undefined
+  let accountRevision = 0
+
+  watch(() => auth.token, () => {
+    accountRevision += 1
+    imageGroups.value = []
+    textGroups.value = []
+    loaded.value = false
+    loading.value = false
+    loadedAt = 0
+    catalogRequest = undefined
+  }, { flush: 'sync' })
 
   function normalize(res: CatalogResponse, kind: 'image' | 'text'): CatalogGroup[] {
     const source = kind === 'image' && res.models
@@ -112,12 +125,14 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   }
 
   async function loadCatalog(): Promise<void> {
+    const requestRevision = accountRevision
     loading.value = true
     try {
       const [imgRes, txtRes] = await Promise.all([
         http.get('/models/catalog', { params: { kind: 'image', ...(pointsBilling ? { billing: 'points' } : {}) } }),
         http.get('/models/catalog', { params: { kind: 'text' } }),
       ])
+      if (requestRevision !== accountRevision) return
       imageGroups.value = normalize(imgRes.data.data, 'image')
       textGroups.value = normalize(txtRes.data.data, 'text')
       loaded.value = true
@@ -125,8 +140,10 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     } catch (e) {
       console.error('[modelCatalog] 拉取模型目录失败:', e)
     } finally {
-      loading.value = false
-      catalogRequest = undefined
+      if (requestRevision === accountRevision) {
+        loading.value = false
+        catalogRequest = undefined
+      }
     }
   }
 

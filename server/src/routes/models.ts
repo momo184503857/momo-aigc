@@ -44,10 +44,12 @@ function buildTextGroups() {
 
 modelsRouter.get('/catalog', (req: AuthRequest, res) => {
   const kind = req.query.kind === 'text' ? 'text' : 'image'
+  const userId = req.user!.userId
+  res.set('Cache-Control', 'private, no-store')
   res.json({
     success: true,
     data: kind === 'image'
-      ? { models: req.query.billing === 'points' ? buildPointsImageModels() : attachUserChannelRoutes(buildImageModels(), req.user!.userId) }
+      ? { models: req.query.billing === 'points' ? buildPointsImageModels(userId) : attachUserChannelRoutes(buildImageModels(userId), userId) }
       : { platform: buildTextGroups() },
   })
 })

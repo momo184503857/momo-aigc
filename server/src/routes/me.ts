@@ -10,7 +10,7 @@ import { generationFlags } from '../db/generationPermissions.js'
 export const meRouter = Router()
 
 meRouter.get('/', authMiddleware, (req: AuthRequest, res) => {
-  const user = db.prepare('SELECT id, username, email, nickname, points, theme_color, image_enabled, video_enabled FROM users WHERE id = ?').get(req.user!.userId) as any
+  const user = db.prepare('SELECT id, username, email, nickname, points, theme_color, image_enabled, video_enabled, sunburst_enabled FROM users WHERE id = ?').get(req.user!.userId) as any
   res.json({
     success: true,
     data: {

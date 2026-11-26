@@ -15,13 +15,15 @@ memory.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL,
 memory.prepare(`INSERT INTO users (username, role) VALUES ('legacy-admin', 'admin')`).run()
 migrateGenerationPermissions(memory)
 migrateGenerationPermissions(memory)
-const legacy = memory.prepare(`SELECT image_enabled, video_enabled, role FROM users WHERE username = 'legacy-admin'`).get() as {
+const legacy = memory.prepare(`SELECT image_enabled, video_enabled, sunburst_enabled, role FROM users WHERE username = 'legacy-admin'`).get() as {
   image_enabled: number
   video_enabled: number
+  sunburst_enabled: number
   role: string
 }
 assert.equal(legacy.image_enabled, 1)
 assert.equal(legacy.video_enabled, 0)
+assert.equal(legacy.sunburst_enabled, 0)
 assert.equal(legacy.role, 'admin')
 memory.close()
 
@@ -75,6 +77,7 @@ try {
   assert.equal(created.status, 200)
   assert.equal(created.json.data.image_enabled, true)
   assert.equal(created.json.data.video_enabled, false)
+  assert.equal(created.json.data.sunburst_enabled, false)
   const createdRow = db.prepare(`SELECT image_enabled, video_enabled FROM users WHERE username = 'new-user'`).get() as {
     image_enabled: number
     video_enabled: number

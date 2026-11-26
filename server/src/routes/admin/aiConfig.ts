@@ -6,7 +6,6 @@ import { adminMiddleware } from '../../middleware/admin.js'
 import { resolveKeyPlain, maskKey } from '../../utils/crypto.js'
 import { getAdapter, listAdapters } from '../../providers/index.js'
 import type { ProviderRuntimeConfig, ChatImage } from '../../providers/types.js'
-import { SUNBURST_MODEL } from '../../providers/sunburstOptions.js'
 import { DEFAULT_VISION_CONFIG_KEY, getDefaultVisionSetting } from '../../providers/defaultVision.js'
 import { validateProviderBaseUrl } from '../../utils/ssrf.js'
 import {
@@ -784,20 +783,17 @@ adminAiConfigRouter.post('/logical-models', (_req, res) => {
   res.status(410).json({ success: false, error: '逻辑模型由平台代码定义，不支持新增；请修改 server/src/db/logicalModels.ts 后重启' })
 })
 
-// PATCH /api/admin/ai-config/logical-models/:id —— 显示名、统一售卖价与 Sunburst 状态
+// PATCH /api/admin/ai-config/logical-models/:id —— 显示名、统一售卖价
 adminAiConfigRouter.patch('/logical-models/:id', (req: AuthRequest, res) => {
   try {
     const { id } = req.params
     const row = db.prepare(`SELECT * FROM ai_logical_models WHERE id = ? AND deleted_at IS NULL`).get(id) as any
     if (!row) { res.status(404).json({ success: false, error: '逻辑模型不存在' }); return }
     const { name, sale_pricing, default_params, remark, status } = req.body || {}
-    if (default_params !== undefined || remark !== undefined) {
-      res.status(400).json({ success: false, error: '逻辑模型的类型和能力由代码定义' }); return
+    if (default_params !== undefined || remark !== undefined || status !== undefined) {
+      res.status(400).json({ success: false, error: '逻辑模型的类型、能力和状态由代码定义' }); return
     }
-    if (status !== undefined && (row.code !== SUNBURST_MODEL || (status !== 'active' && status !== 'disabled'))) {
-      res.status(400).json({ success: false, error: '仅支持将 Sunburst 模型设为启用或停用' }); return
-    }
-    if (name === undefined && sale_pricing === undefined && status === undefined) {
+    if (name === undefined && sale_pricing === undefined) {
       res.status(400).json({ success: false, error: '无更新字段' }); return
     }
     if (name !== undefined && !String(name).trim()) {
@@ -817,8 +813,8 @@ adminAiConfigRouter.patch('/logical-models/:id', (req: AuthRequest, res) => {
       }
       saleJson = JSON.stringify(sale_pricing)
     }
-    db.prepare(`UPDATE ai_logical_models SET name = ?, sale_pricing = ?, status = ?, updated_at = ? WHERE id = ?`)
-      .run(name === undefined ? row.name : String(name).trim(), saleJson, status ?? row.status, new Date().toISOString(), id)
+    db.prepare(`UPDATE ai_logical_models SET name = ?, sale_pricing = ?, updated_at = ? WHERE id = ?`)
+      .run(name === undefined ? row.name : String(name).trim(), saleJson, new Date().toISOString(), id)
     const updated = db.prepare(`SELECT * FROM ai_logical_models WHERE id = ?`).get(id) as any
     res.json({ success: true, data: serializeLogicalModel(updated) })
   } catch (err: any) {

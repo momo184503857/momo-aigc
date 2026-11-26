@@ -3,7 +3,7 @@ import { imageReferenceGate } from '../utils/imageReferenceGate.js'
 import { Router } from 'express'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
-import { requireImagePermission } from '../middleware/generationAccess.js'
+import { canUseSunburst, requireImagePermission } from '../middleware/generationAccess.js'
 import { getImageAdapter } from '../providers/index.js'
 import { ProviderCallError } from '../providers/http.js'
 import { diagnostics } from '../utils/diagnostics.js'
@@ -487,6 +487,9 @@ generationsRouter.post('/', requireImagePermission, pointsMaintenance, (req: Aut
     res.status(404).json({ success: false, error: '逻辑模型不存在或已停用' }); return
   }
   const isSunburst = logical.code === SUNBURST_MODEL
+  if (isSunburst && !canUseSunburst(userId)) {
+    res.status(403).json({ success: false, error: '当前账号没有 Sunburst 生图权限' }); return
+  }
   const imageQuality = isSunburst ? quality ?? DEFAULT_SUNBURST_QUALITY : null
   const imageComplexity = isSunburst ? DEFAULT_SUNBURST_COMPLEXITY : null
   if (isSunburst && !SUNBURST_QUALITIES.includes(imageQuality)) {

@@ -222,38 +222,49 @@ try {
   reset.close()
 
   const sunburst = db.prepare(`
-    SELECT l.id, p.id AS provider_id FROM ai_logical_models l
+    SELECT l.id, p.id AS provider_id, m.id AS channel_id FROM ai_logical_models l
     JOIN ai_models m ON m.logical_model_id = l.id JOIN api_providers p ON p.id = m.provider_id
     WHERE l.code = 'gpt-image-2.6-sunburst' AND p.code = 'openai-official'
-  `).get() as { id: number; provider_id: number }
+  `).get() as { id: number; provider_id: number; channel_id: number }
   db.prepare("UPDATE ai_models SET status='active' WHERE provider_id=? AND logical_model_id=?").run(sunburst.provider_id, sunburst.id)
   db.prepare("INSERT INTO api_provider_keys(provider_id,name,encrypted_key,key_iv,key_tag) VALUES (?,'sunburst','test-only','','')").run(sunburst.provider_id)
   assert.equal((await charge(1)).status, 200)
-  const modelPath = `/admin/ai-config/logical-models/${sunburst.id}`
-  const hasSunburst = async (billing: string) => {
-    const response = await api('GET', `/models/catalog?kind=image${billing}`)
+  const permissionPath = `/admin/users/${userId}`
+  const secondId = Number(db.prepare(`
+    INSERT INTO users (username,password_hash,points) VALUES ('sunburst-ungranted','unused',1)
+  `).run().lastInsertRowid)
+  const second = signToken({ userId: secondId, username: 'sunburst-ungranted', role: 'user' })
+  const hasSunburst = async (billing: string, token = user) => {
+    const response = await api('GET', `/models/catalog?kind=image${billing}`, undefined, token)
     assert.equal(response.status, 200)
     assert.ok(response.body.data.models.some((model: any) => model.id === logical.id))
     return response.body.data.models.some((model: any) => model.id === sunburst.id)
   }
   assert.equal(await hasSunburst('&billing=points'), false)
   assert.equal(await hasSunburst(''), false)
-  assert.equal((await api('PATCH', modelPath, { status: 'active' })).status, 403)
-  assert.equal((await api('PATCH', modelPath, { status: true }, admin)).status, 400)
-  assert.equal((await api('PATCH', `/admin/ai-config/logical-models/${logical.id}`, { status: 'disabled' }, admin)).status, 400)
+  assert.equal((await api('PUT', permissionPath, { sunburst_enabled: true })).status, 403)
+  assert.equal((await api('PUT', permissionPath, { sunburst_enabled: 'true' }, admin)).status, 400)
+  assert.equal((await api('PATCH', `/admin/ai-config/logical-models/${sunburst.id}`, { status: 'active' }, admin)).status, 400)
 
-  // 模拟升级前已有的启用状态。第一次同步应先关闭。
-  db.prepare("UPDATE ai_logical_models SET status='active' WHERE id=?").run(sunburst.id)
-  db.prepare("DELETE FROM system_config WHERE key='sunburst_admin_switch_v1'").run()
+  // 旧版本可能将逻辑模型设为关闭。新版恢复模型定义，用户权限仍默认关闭。
+  db.prepare("UPDATE ai_logical_models SET status='disabled' WHERE id=?").run(sunburst.id)
   syncCanonicalLogicalModels()
   assert.equal(await hasSunburst('&billing=points'), false)
-  assert.equal((await submit({ logicalModelId: sunburst.id })).status, 404)
-  const opened = await api('PATCH', modelPath, { status: 'active' }, admin)
-  assert.equal(opened.status, 200)
-  assert.equal(opened.body.data.status, 'active')
+  assert.equal((await submit({ logicalModelId: sunburst.id })).status, 403)
+  assert.equal((await submit({ logicalModelId: undefined, channelModelId: sunburst.channel_id })).status, 403)
+  assert.equal((await api('PUT', permissionPath, { sunburst_enabled: true }, admin)).status, 200)
   syncCanonicalLogicalModels()
   assert.equal(await hasSunburst('&billing=points'), true)
   assert.equal(await hasSunburst(''), true)
+  assert.equal(await hasSunburst('&billing=points', second), false)
+  assert.equal(await hasSunburst('', second), false)
+  assert.equal(await hasSunburst('&billing=points', admin), false)
+  assert.equal((await api('POST', '/generations', { ...request, logicalModelId: sunburst.id }, second)).status, 403)
+  assert.equal((await api('GET', '/me')).body.data.sunburst_enabled, true)
+  assert.equal((await api('PUT', permissionPath, { image_enabled: false }, admin)).status, 200)
+  assert.equal(await hasSunburst('&billing=points'), false)
+  assert.equal((await submit({ logicalModelId: sunburst.id })).status, 403)
+  assert.equal((await api('PUT', permissionPath, { image_enabled: true }, admin)).status, 200)
   const beforeInvalid = balance()
   assert.equal((await submit({ logicalModelId: sunburst.id, quality: 'auto' })).status, 400)
   assert.equal(balance(), beforeInvalid)
@@ -270,17 +281,15 @@ try {
       .get(run.body.data.tasks[0].id)
     assert.deepEqual(task, { status: 'completed', ...expected })
   }
-  const closed = await api('PATCH', modelPath, { status: 'disabled' }, admin)
+  const closed = await api('PUT', permissionPath, { sunburst_enabled: false }, admin)
   assert.equal(closed.status, 200)
-  assert.equal(closed.body.data.status, 'disabled')
-  assert.equal(closed.body.data.routes[0].routeEnabled, true)
   syncCanonicalLogicalModels()
   assert.equal(await hasSunburst('&billing=points'), false)
   assert.equal(await hasSunburst(''), false)
   const beforeBlockedSubmit = { tasks: taskCount(), points: balance(), upstream: officialImageRequests.length }
-  assert.equal((await submit({ logicalModelId: sunburst.id })).status, 404)
+  assert.equal((await submit({ logicalModelId: sunburst.id })).status, 403)
   assert.deepEqual({ tasks: taskCount(), points: balance(), upstream: officialImageRequests.length }, beforeBlockedSubmit)
-  console.log('[PASS] Sunburst 默认关闭、管理员开关、目录与提交拦截、启动保留状态')
+  console.log('[PASS] Sunburst 默认关闭、逐用户授权隔离、目录与提交拦截、启动保留状态')
   console.log('[PASS] Sunburst 画质档位、固定复杂度、旧请求兼容与任务保存')
   console.log('[PASS] 调账权限、精度、余额校验、目录双合约与停用用户 Key 接口')
   console.log('[PASS] 平台扣费不可绕过、并发不透支、逐张退款、改价快照、终态幂等')

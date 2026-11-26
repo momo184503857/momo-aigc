@@ -1,4 +1,6 @@
 import { db } from '../db/index.js'
+import { canUseSunburst } from '../middleware/generationAccess.js'
+import { SUNBURST_MODEL } from '../providers/sunburstOptions.js'
 import { getChannelModelCapabilities, parseParams } from './channelModel.js'
 import { sortImageModels } from './imageModelOrder.js'
 
@@ -55,14 +57,15 @@ function toapisPricing(
 }
 
 /** 用户可见生图目录。含直连所需的 base URL / 协议 / 上游模型名，不含任何 Key。pricing 只带平台 ToAPIs 已填写的积分。当前路由只下发平台 ToAPIs。 */
-export function buildImageModels() {
+export function buildImageModels(userId?: number) {
   const toapisPrices = platformToapisPriceIndex()
   const logicalRows = db.prepare(`
     SELECT id, code, name, default_params
     FROM ai_logical_models
     WHERE kind = 'image' AND status = 'active' AND deleted_at IS NULL
+      AND (code <> ? OR ?)
     ORDER BY id ASC
-  `).all() as any[]
+  `).all(SUNBURST_MODEL, userId !== undefined && canUseSunburst(userId) ? 1 : 0) as any[]
   const channelRows = db.prepare(`
     SELECT m.*, p.id AS provider_id, p.name AS provider_name, p.display_name AS provider_display_name,
            p.base_url, p.adapter AS provider_adapter
@@ -136,9 +139,11 @@ export function attachUserChannelRoutes<T extends { id: number; logicalCode: str
 }
 
 /** 网页积分目录。无 billing 参数的旧目录仍返回渠道与直连路由。 */
-export function buildPointsImageModels() {
+export function buildPointsImageModels(userId?: number) {
   const logical = db.prepare(`SELECT id, code, name, default_params, sale_pricing
-    FROM ai_logical_models WHERE kind = 'image' AND status = 'active' AND deleted_at IS NULL`).all() as any[]
+    FROM ai_logical_models WHERE kind = 'image' AND status = 'active' AND deleted_at IS NULL
+      AND (code <> ? OR ?)
+  `).all(SUNBURST_MODEL, userId !== undefined && canUseSunburst(userId) ? 1 : 0) as any[]
   return sortImageModels(logical).flatMap((row) => {
     const base = parseParams(row.default_params)
     const prices = parseParams(row.sale_pricing) as Record<string, number> | null

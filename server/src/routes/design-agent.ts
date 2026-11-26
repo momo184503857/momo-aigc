@@ -294,7 +294,7 @@ designAgentRouter.post('/turn', userRateLimit('design-agent', 20), async (req: A
     .filter((r: any) => typeof r?.actionId === 'string').slice(0, MAX_ACTIONS)
   if (!message && toolResults.length === 0) { res.status(400).json({ success: false, error: '请输入内容' }); return }
 
-  const models = buildImageModels()
+  const models = buildImageModels(userId)
   const imageModel = models.find((m) => m.id === Number(body.imageDefaults?.logicalModelId)) ?? models[0]
   if (!imageModel) { res.status(400).json({ success: false, error: '暂无可用的生图模型' }); return }
   const resolutions = imageModel.capabilities.resolutions

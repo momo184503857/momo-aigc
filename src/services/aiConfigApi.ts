@@ -210,7 +210,7 @@ export const aiConfigApi = {
   listLogicalModels: () => http.get<{ data: LogicalModelRow[] }>('/admin/ai-config/logical-models'),
   saveImageModelOrder: (codes: string[]) => http.put('/admin/ai-config/logical-models/order', { codes }),
   deleteLogicalModel: (id: number) => http.delete(`/admin/ai-config/logical-models/${id}`),
-  updateLogicalModel: (id: number, payload: { name?: string; sale_pricing?: Record<string, number>; status?: LogicalModelRow['status'] }) =>
+  updateLogicalModel: (id: number, payload: { name?: string; sale_pricing?: Record<string, number> }) =>
     http.patch<{ data: LogicalModelRow }>(`/admin/ai-config/logical-models/${id}`, payload),
   updateLogicalModelRouteConfig: (id: number, routes: Array<{ channelModelId: number; enabled: boolean }>) =>
     http.put<{ data: LogicalModelRow }>(`/admin/ai-config/logical-models/${id}/route-order`, {

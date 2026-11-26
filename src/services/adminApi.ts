@@ -12,7 +12,7 @@ export const adminApi = {
   createUser(username: string, password: string, permissions?: { image_enabled?: boolean; video_enabled?: boolean }) {
     return http.post('/admin/users', { username, password, ...permissions })
   },
-  updateUser(id: number, data: { status?: string; role?: string; note?: string; image_enabled?: boolean; video_enabled?: boolean }) {
+  updateUser(id: number, data: { status?: string; role?: string; note?: string; image_enabled?: boolean; video_enabled?: boolean; sunburst_enabled?: boolean }) {
     return http.put(`/admin/users/${id}`, data)
   },
   updateUserStatus(userId: number, status: string) {

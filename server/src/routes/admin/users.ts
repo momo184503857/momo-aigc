@@ -109,13 +109,13 @@ adminUsersRouter.post('/', (req: AuthRequest, res) => {
 
   res.json({
     success: true,
-    data: { id: result.lastInsertRowid, username, image_enabled: imageEnabled, video_enabled: videoEnabled },
+    data: { id: result.lastInsertRowid, username, image_enabled: imageEnabled, video_enabled: videoEnabled, sunburst_enabled: false },
   })
 })
 
 // Edit user (status / role / admin note)
 adminUsersRouter.put('/:id', (req: AuthRequest, res) => {
-  const { status, role, note, image_enabled, video_enabled } = req.body
+  const { status, role, note, image_enabled, video_enabled, sunburst_enabled } = req.body
   const userId = req.params.id
 
   const user = db.prepare('SELECT id FROM users WHERE id = ?').get(userId) as any
@@ -162,6 +162,16 @@ adminUsersRouter.put('/:id', (req: AuthRequest, res) => {
       return
     }
     updates.push('video_enabled = ?')
+    params.push(parsed ? 1 : 0)
+  }
+
+  if (sunburst_enabled !== undefined) {
+    const parsed = parseFlag(sunburst_enabled)
+    if (parsed === null) {
+      res.status(400).json({ success: false, error: 'Sunburst 权限值无效' })
+      return
+    }
+    updates.push('sunburst_enabled = ?')
     params.push(parsed ? 1 : 0)
   }
 

@@ -968,7 +968,7 @@ export function initSchema(): void {
   // ai-provider（AI 接入体系重构）：逻辑模型/渠道/渠道模型 + 存量数据迁移（幂等）
   initAiProviderMigration()
 
-  // 同步逻辑模型清单，保留管理员设置的 Sunburst 状态。
+  // 同步逻辑模型清单。Sunburst 权限由用户表单独管理。
   syncCanonicalLogicalModels()
 
   // 易联 API 渠道（依赖上面的逻辑模型 gpt-image-2 已同步）

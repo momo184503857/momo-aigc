@@ -11,6 +11,12 @@ function flagEnabled(userId: number, column: 'image_enabled' | 'video_enabled'):
   return !!row?.enabled
 }
 
+export function canUseSunburst(userId: number): boolean {
+  return !!db.prepare(`
+    SELECT 1 FROM users WHERE id = ? AND status = 'active' AND image_enabled = 1 AND sunburst_enabled = 1
+  `).get(userId)
+}
+
 export function requireImagePermission(req: AuthRequest, res: Response, next: NextFunction): void {
   if (!req.user || !flagEnabled(req.user.userId, 'image_enabled')) {
     deny(res, '无图片权限')
