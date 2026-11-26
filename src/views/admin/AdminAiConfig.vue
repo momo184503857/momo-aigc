@@ -4,7 +4,6 @@ import ModelFieldHelp from './ModelFieldHelp.vue'
 import ImageModelOrderDialog from './ImageModelOrderDialog.vue'
 import ChannelPricesPanel from './ChannelPricesPanel.vue'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
-import { SUNBURST_MODEL } from '../../../server/src/providers/sunburstOptions'
 /**
  * AdminAiConfig - 管理后台「配置」页：渠道目录与模型清单。
  *
@@ -400,23 +399,6 @@ async function modelOrderSaved() {
 const renamingId = ref<number | null>(null)
 const renamingValue = ref('')
 const deletingLogicalId = ref<number | null>(null)
-const savingAvailability = ref(false)
-
-async function updateAvailability(row: LogicalModelRow, enabled: boolean) {
-  if (savingAvailability.value) return
-  savingAvailability.value = true
-  try {
-    const { data } = await aiConfigApi.updateLogicalModel(row.id, { status: enabled ? 'active' : 'disabled' })
-    row.status = data.data.status
-    success(row.status === 'active' ? '模型已开启' : '模型已关闭')
-    await loadAllLogicalModels()
-    await modelCatalog.refresh()
-  } catch (e) {
-    error(e, '保存模型开关失败')
-  } finally {
-    savingAvailability.value = false
-  }
-}
 
 async function deleteLogicalModel(row: LogicalModelRow) {
   if (deletingLogicalId.value !== null) return
@@ -894,7 +876,7 @@ onMounted(() => {
         <section class="rounded-lg border bg-card p-4">
           <div class="mb-3 flex flex-wrap items-center gap-2">
             <h3 class="text-sm font-semibold">逻辑模型</h3>
-            <ModelFieldHelp label="逻辑模型">这里可修改显示名、渠道开关和图片售价。Sunburst 的用户端开关控制生图列表展示和新任务提交。视频标价在「渠道价格」。</ModelFieldHelp>
+            <ModelFieldHelp label="逻辑模型">这里可修改显示名、渠道开关和图片售价。视频标价在「渠道价格」。</ModelFieldHelp>
             <ToggleGroup
               type="single"
               variant="outline"
@@ -926,19 +908,7 @@ onMounted(() => {
                   </div>
                   <div class="text-muted-foreground truncate text-xs">{{ row.code }}</div>
                 </div>
-                <div v-if="row.code === SUNBURST_MODEL" class="flex shrink-0 flex-col items-end gap-1">
-                  <span class="text-muted-foreground text-xs">用户端开关</span>
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs">{{ row.status === 'active' ? '已开启' : '已关闭' }}</span>
-                    <Switch
-                      :model-value="row.status === 'active'"
-                      :disabled="savingAvailability"
-                      :aria-label="`${row.name} 用户端开关`"
-                      @update:model-value="updateAvailability(row, $event)"
-                    />
-                  </div>
-                </div>
-                <Badge v-else :variant="row.kind === 'image' ? 'warning' : 'secondary'">{{ kindLabel(row.kind) }}</Badge>
+                <Badge :variant="row.kind === 'image' ? 'warning' : 'secondary'">{{ kindLabel(row.kind) }}</Badge>
               </div>
               <p class="text-muted-foreground text-xs">{{ catalogSaleSummary(row) }}</p>
               <p class="text-muted-foreground text-xs">{{ row.modelCount }} 个渠道</p>

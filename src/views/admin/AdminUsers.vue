@@ -13,6 +13,9 @@ import {
 import { useUiFeedback } from '@/composables/useUiFeedback'
 const { success, warning, error, confirmDanger } = useUiFeedback()
 import { adminApi } from '@/services/adminApi'
+import { aiConfigApi, type LogicalModelRow } from '@/services/aiConfigApi'
+import { useModelCatalogStore } from '@/stores/modelCatalog'
+import { SUNBURST_MODEL } from '../../../server/src/providers/sunburstOptions'
 import { toBJMinute } from '@/utils/datetime'
 import { BasicPage } from '@/components/global-layout'
 import FieldHint from '@/components/FieldHint.vue'
@@ -321,16 +324,67 @@ async function adjustPoints() {
   } catch (e) { error(e, '积分调整失败') } finally { pointsBusy.value = false }
 }
 
-onMounted(() => {
-  loadUsers()
+const modelCatalog = useModelCatalogStore()
+const sunburstModel = ref<LogicalModelRow>()
+const loadingSunburst = ref(true)
+const savingSunburst = ref(false)
+const sunburstEnabled = computed(() => sunburstModel.value?.status === 'active')
+const sunburstStatus = computed(() => {
+  if (loadingSunburst.value) return '读取中'
+  if (!sunburstModel.value) return '无法读取'
+  return sunburstEnabled.value ? '已开启' : '已关闭'
 })
+
+async function loadSunburst() {
+  loadingSunburst.value = true
+  try {
+    const { data } = await aiConfigApi.listLogicalModels()
+    sunburstModel.value = data.data.find(model => model.code === SUNBURST_MODEL)
+  } catch {
+    sunburstModel.value = undefined
+  } finally {
+    loadingSunburst.value = false
+  }
+}
+
+async function updateSunburst(enabled: boolean) {
+  if (!sunburstModel.value || loadingSunburst.value || savingSunburst.value) return
+  savingSunburst.value = true
+  try {
+    const { data } = await aiConfigApi.updateLogicalModel(sunburstModel.value.id, { status: enabled ? 'active' : 'disabled' })
+    sunburstModel.value = data.data
+    success(sunburstEnabled.value ? 'Sunburst 已开启' : 'Sunburst 已关闭')
+    await modelCatalog.refresh()
+  } catch (e) {
+    error(e, '保存 Sunburst 开关失败')
+  } finally {
+    savingSunburst.value = false
+  }
+}
+
+function refreshPage() {
+  void loadUsers()
+  void loadSunburst()
+}
+
+onMounted(refreshPage)
 </script>
 
 <template>
   <BasicPage title="用户管理" sticky>
     <template #actions>
+      <div class="flex items-center gap-2 text-sm">
+        <span class="font-medium">Sunburst 全站开关</span>
+        <span class="text-muted-foreground" role="status">{{ sunburstStatus }}</span>
+        <Switch
+          :model-value="sunburstEnabled"
+          :disabled="!sunburstModel || loadingSunburst || savingSunburst"
+          :aria-label="`${SUNBURST_MODEL} 全站开关`"
+          @update:model-value="updateSunburst"
+        />
+      </div>
       <FieldHint label="用户管理">管理账户，增加或减少用户积分。1 积分＝1 元。图片权限默认开启，视频权限默认关闭。</FieldHint>
-      <Button  variant="outline" :disabled="loading" @click="loadUsers">
+      <Button  variant="outline" :disabled="loading || loadingSunburst || savingSunburst" @click="refreshPage">
         <RefreshCw :class="loading ? 'animate-spin' : ''" />
         刷新
       </Button>
