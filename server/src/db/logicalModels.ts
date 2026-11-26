@@ -1,11 +1,12 @@
 import { db } from './index.js'
+import { SUNBURST_MODEL } from '../providers/sunburstOptions.js'
 
 /**
  * 逻辑模型清单（平台代码内置，唯一事实源）。
  *
- * code / 类型 / 能力定义 / 状态均以本清单为准，管理员仅可修改显示名（DB name 列）。
+ * code、类型和能力定义以本清单为准；Sunburst 的启用状态由管理员维护。
  * 启动时 syncCanonicalLogicalModels() 幂等同步进 ai_logical_models：
- *   - 清单内的行：按 code upsert（能力/类型/状态以代码为准，显示名与备注不动）；已删除的行不恢复；
+ *   - 清单内的行：按 code upsert，保留显示名、售价及管理员维护的状态；已删除的行不恢复；
  *   - 清单外且无渠道模型关联的行：清除（历史验收/试错残留）；
  *   - 清单外但仍被渠道模型引用的行：保留（避免破坏关联），但不再可管理。
  * 新增/调整逻辑模型 = 修改本清单后重启服务。
@@ -29,7 +30,7 @@ export interface LogicalModelSeed {
   default_params: Record<string, unknown>
   /** 初始售卖价，单位为积分（1 积分 = ¥1）；后续由管理员维护。 */
   sale_pricing?: Record<string, number>
-  /** 缺省 active；置 disabled 后启动同步会把库内状态一并禁用（用户端目录不再展示） */
+  /** 缺省 active。管理员维护状态的模型只在首次同步时使用这个值。 */
   status?: 'active' | 'disabled'
 }
 
@@ -70,9 +71,10 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
     default_params: IMAGE_26_DEFAULT_PARAMS,
   },
   {
-    code: 'gpt-image-2.6-sunburst',
-    name: 'gpt-image-2.6-sunburst',
+    code: SUNBURST_MODEL,
+    name: SUNBURST_MODEL,
     kind: 'image',
+    status: 'disabled',
     sale_pricing: IMAGE_26_SALE_PRICING,
     default_params: IMAGE_26_DEFAULT_PARAMS,
   },
@@ -305,7 +307,7 @@ export function syncCanonicalLogicalModels(): void {
     ON CONFLICT(code) DO UPDATE SET
       kind = excluded.kind,
       default_params = excluded.default_params,
-      status = excluded.status,
+      status = CASE WHEN excluded.code = ? THEN ai_logical_models.status ELSE excluded.status END,
       updated_at = CURRENT_TIMESTAMP
     WHERE ai_logical_models.deleted_at IS NULL
   `)
@@ -318,7 +320,16 @@ export function syncCanonicalLogicalModels(): void {
   `)
   db.transaction(() => {
     for (const m of CANONICAL_LOGICAL_MODELS) {
-      upsert.run(m.code, m.name, m.kind, JSON.stringify(m.default_params), m.status ?? 'active')
+      upsert.run(m.code, m.name, m.kind, JSON.stringify(m.default_params), m.status ?? 'active', SUNBURST_MODEL)
+    }
+    const initialized = db.prepare(`
+      INSERT OR IGNORE INTO system_config (key, value) VALUES ('sunburst_admin_switch_v1', 'initialized')
+    `).run()
+    if (initialized.changes) {
+      db.prepare(`
+        UPDATE ai_logical_models SET status = 'disabled', updated_at = CURRENT_TIMESTAMP
+        WHERE code = ? AND deleted_at IS NULL AND status <> 'disabled'
+      `).run(SUNBURST_MODEL)
     }
     prune.run(...codes)
   })()

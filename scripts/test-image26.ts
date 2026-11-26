@@ -51,6 +51,7 @@ try {
     FROM ai_models m JOIN api_providers p ON p.id = m.provider_id WHERE m.logical_model_id = ?
   `).get(sunburst.id) as any
   assert.equal(sunburst.name, 'gpt-image-2.6-sunburst')
+  assert.equal(sunburst.status, 'disabled')
   assert.notEqual(sunburst.id, logical.id)
   assert.deepEqual(JSON.parse(sunburst.sale_pricing), prices)
   assert.equal(officialRoute.provider_code, 'openai-official')
@@ -75,6 +76,7 @@ try {
   assert.deepEqual(db.prepare(`SELECT logical_model_id, route_priority FROM ai_models WHERE id = ?`).get(officialRoute.id),
     { logical_model_id: sunburst.id, route_priority: 10 })
   assert.equal(db.prepare(`SELECT logical_model_id FROM ai_models WHERE id = ?`).pluck().get(channel.id), logical.id)
+  db.prepare(`UPDATE ai_logical_models SET status = 'active' WHERE id = ?`).run(sunburst.id)
   assert.deepEqual(buildPointsImageModels().find(m => m.id === sunburst.id)?.pricing, prices)
   db.prepare(`UPDATE ai_models SET route_enabled = 0 WHERE id = ?`).run(officialRoute.id)
   seedOpenAiGptImage26Sunburst()
