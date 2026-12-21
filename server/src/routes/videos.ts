@@ -9,8 +9,9 @@ import { isLocalFileUrl, isStoredUrl, importVideoFromUrl, readLocalImage } from 
 import { getAdapter } from '../providers/index.js'
 import type { ProviderRuntimeConfig } from '../providers/types.js'
 import {
-  composePrompt, mediaCaps, referenceLimits, validateReferences, validateSeedanceAudios,
-  type PromptPart, type VideoAdapterFamily, type VideoGenRequest, type VideoMode, type VideoReference, type VideoTaskView,
+  buildHappyWanBody, buildToapisVideoRequest, composePrompt, isHappyWanModel, MAGI_MODEL, mediaCaps, referenceLimits,
+  SEEDANCE_25_MODEL, validateReferences,
+  type PromptPart, type VideoAdapterFamily, type VideoGenRequest, type VideoReference, type VideoTaskView,
 } from '../providers/videoProtocol.js'
 
 export const videosRouter = Router()
@@ -44,10 +45,14 @@ function missingKeyMessage(adapter: string): string {
   if (adapter === 'kling_video') return '未配置可灵 API Key。请在模型配置的可灵渠道里填写'
   if (adapter === 'seedance_video') return '未配置 Seedance API Key。请在模型配置的 Seedance 渠道里填写'
   if (adapter === 'minimax_image' || adapter === 'minimax_video') return '未配置 MiniMax API Key。请在模型配置的 MiniMax 渠道里填写'
+  if (adapter === 'toapis') return '未配置 ToAPIs API Key。请在模型配置的 ToAPIs 渠道里填写'
   return '未配置 API Key。请在模型配置的对应渠道里填写'
 }
 
 function videoFamily(adapter: string | undefined, code: string): VideoAdapterFamily {
+  if (code === MAGI_MODEL) return 'magi'
+  if (code === SEEDANCE_25_MODEL) return 'seedance25'
+  if (isHappyWanModel(code)) return 'happywan'
   if (adapter === 'minimax_image' || adapter === 'minimax_video' || code.startsWith('minimax-')) return 'minimax'
   if (adapter === 'seedance_video' || code.startsWith('seedance')) return 'seedance'
   if (adapter === 'kling_video' || code.startsWith('kling-')) return 'kling'
@@ -59,11 +64,11 @@ function videoAdapterCode(adapter: string): string {
   return adapter === 'minimax_image' ? 'minimax_video' : adapter
 }
 
-function loadKey(providerId: number): { keyId: number; plain: string } | null {
-  const row = db.prepare(`
-    SELECT * FROM api_provider_keys WHERE provider_id = ? AND status = 'active'
-    ORDER BY priority ASC, id ASC LIMIT 1
-  `).get(providerId) as { id: number; encrypted_key: string; key_iv: string; key_tag: string } | undefined
+function loadKey(providerId: number, keyId?: number): { keyId: number; plain: string } | null {
+  const row = (keyId === undefined
+    ? db.prepare(`SELECT * FROM api_provider_keys WHERE provider_id = ? AND status = 'active' ORDER BY priority ASC, id ASC LIMIT 1`).get(providerId)
+    : db.prepare(`SELECT * FROM api_provider_keys WHERE provider_id = ? AND id = ?`).get(providerId, keyId)
+  ) as { id: number; encrypted_key: string; key_iv: string; key_tag: string } | undefined
   if (!row) return null
   try {
     const plain = resolveKeyPlain(row).trim()
@@ -132,6 +137,7 @@ function serializeTask(row: any) {
     ratio: row.ratio,
     duration: row.duration,
     audio: !!row.audio,
+    promptExpansionMode: row.prompt_expansion_mode || '',
     inputMedia: media,
     resultUrl: row.result_url || '',
     status: row.status,
@@ -183,8 +189,8 @@ async function upstreamMedia(url: string, kind: 'image' | 'video' | 'audio'): Pr
   return `data:${file.mimeType};base64,${file.buffer.toString('base64')}`
 }
 
-function parseMode(value: unknown): VideoMode | null {
-  if (value === 'image' || value === 'reference') return value
+function parseMode(value: unknown): 'text' | 'reference' | null {
+  if (value === 'text' || value === 'reference') return value
   return null
 }
 
@@ -224,7 +230,7 @@ function runtimeOf(channel: ChannelPick): ProviderRuntimeConfig {
 }
 
 function videoAdapter(code: string) {
-  const adapter = getAdapter(videoAdapterCode(code)) as any
+  const adapter = getAdapter(code) as any
   if (typeof adapter.submitVideo !== 'function' || typeof adapter.queryVideo !== 'function') {
     throw new Error(`渠道协议「${code}」不支持视频`)
   }
@@ -253,7 +259,9 @@ export async function advanceVideoTask(taskId: number): Promise<void> {
       refund(taskId, '渠道已删除')
       return
     }
-    const key = loadKey(provider.id)
+    const toapis = provider.adapter === 'toapis'
+    if (toapis && Date.now() - Date.parse(`${task.updated_at.replace(' ', 'T')}Z`) < 5000) return
+    const key = loadKey(provider.id, toapis ? task.provider_key_id ?? undefined : undefined)
     if (!key) return
     const channel: ChannelPick = {
       modelId: task.channel_model_id,
@@ -266,18 +274,24 @@ export async function advanceVideoTask(taskId: number): Promise<void> {
       keyId: key.keyId,
       apiKey: key.plain,
     }
-    const view = await videoAdapter(provider.adapter).queryVideo(task.provider_task_id, runtimeOf(channel))
+    if (toapis) db.prepare(`UPDATE video_tasks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(taskId)
+    const view = await videoAdapter(videoAdapterCode(provider.adapter)).queryVideo(task.provider_task_id, runtimeOf(channel))
     if (view.status === 'failed') {
       refund(taskId, view.errorMessage || '生成失败')
       return
     }
     if (view.status === 'completed') {
-      if (!view.videoUrl) {
+      const sourceUrl = view.videoUrl || view.fallbackVideoUrl
+      if (!sourceUrl) {
         refund(taskId, '上游未返回视频地址')
         return
       }
       try {
-        const stored = await importVideoFromUrl({ userId: task.user_id, taskNo: task.task_no, sourceUrl: view.videoUrl })
+        const input = { userId: task.user_id, taskNo: task.task_no, sourceUrl }
+        const stored = await importVideoFromUrl(input).catch((error: unknown) => {
+          if (!view.fallbackVideoUrl || view.fallbackVideoUrl === sourceUrl) throw error
+          return importVideoFromUrl({ ...input, sourceUrl: view.fallbackVideoUrl })
+        })
         db.prepare(`
           UPDATE video_tasks
           SET status = 'completed', progress = 100, result_url = ?, error_message = '', updated_at = CURRENT_TIMESTAMP, completed_at = CURRENT_TIMESTAMP
@@ -360,8 +374,8 @@ videosRouter.get('/models', (_req, res) => {
       smartDuration: !!caps.smartDuration,
       audio: !!caps.audio,
       maxPromptChars: caps.maxPromptChars ?? 20000,
-      lastFrame: limits.lastFrame,
-      referenceAudio: media.referenceAudio,
+      lastFrame: false,
+      referenceAudio: false,
       refImageMax: media.refImageMax,
       refVideoCountMax: media.refVideoCountMax,
       refAudioCountMax: media.refAudioCountMax,
@@ -413,6 +427,10 @@ videosRouter.get('/:id', async (req: AuthRequest, res) => {
 videosRouter.post('/', async (req: AuthRequest, res) => {
   try {
     const body = req.body || {}
+    if (body.mode === 'image' || body.firstFrameUrl || body.lastFrameUrl) {
+      res.status(400).json({ success: false, error: '首尾帧图生视频已下线，请改用参考生视频' })
+      return
+    }
     if (body.key || body.apiKey || body.api_key) {
       res.status(400).json({ success: false, error: 'API Key 不能由页面提交' })
       return
@@ -423,24 +441,23 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
     `).get(logicalId) as any
     if (!logical) { res.status(404).json({ success: false, error: '视频模型不存在或已停用' }); return }
     const caps = readCaps(logical.default_params)
-    let family = videoFamily(undefined, String(logical.code))
-    const mode = parseMode(body.mode)
-    if (!mode) {
-      res.status(400).json({ success: false, error: '只支持图生视频、全模态参考生视频或全能参考生视频' })
-      return
-    }
     const resolution = String(body.resolution || caps.resolutions?.[0] || '')
     if (!caps.resolutions?.includes(resolution)) {
       res.status(400).json({ success: false, error: `不支持分辨率 ${resolution}` })
       return
     }
-    const lockImageRatio = family === 'minimax' && mode === 'image'
-    const ratio = lockImageRatio ? 'adaptive' : String(body.ratio || caps.aspectRatios?.[0] || '')
-    if (!lockImageRatio && caps.aspectRatios?.length && !caps.aspectRatios.includes(ratio)) {
+    const supportsText = logical.code === MAGI_MODEL || logical.code === SEEDANCE_25_MODEL || isHappyWanModel(logical.code)
+    const mode = parseMode(body.mode)
+    if (!mode || (mode === 'text' && !supportsText)) {
+      res.status(400).json({ success: false, error: supportsText ? '请选择文生视频或多模态参考生视频' : '该模型只支持参考生视频' })
+      return
+    }
+    const ratio = String(body.ratio || caps.aspectRatios?.[0] || '')
+    if (caps.aspectRatios?.length && !caps.aspectRatios.includes(ratio)) {
       res.status(400).json({ success: false, error: `不支持比例 ${ratio}` })
       return
     }
-    const duration = Number(body.duration)
+    const duration = Number(supportsText ? body.duration ?? 5 : body.duration)
     const smart = duration === -1
     if (smart && !caps.smartDuration) {
       res.status(400).json({ success: false, error: '该模型不支持智能时长' })
@@ -453,15 +470,8 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
     const prompt = String(body.prompt || '')
     const parts = parseParts(body.parts)
     const references = parseReferences(body.references)
-    const firstFrameUrl = mode === 'image' && body.firstFrameUrl ? String(body.firstFrameUrl) : ''
-    const lastFrameUrl = mode === 'image' && body.lastFrameUrl ? String(body.lastFrameUrl) : ''
-    if (mode === 'image' && !firstFrameUrl) {
-      res.status(400).json({ success: false, error: '请上传首帧' })
-      return
-    }
-    const frameLimits = referenceLimits(family, String(logical.code))
-    if (mode === 'image' && lastFrameUrl && !frameLimits.lastFrame) {
-      res.status(400).json({ success: false, error: frameLimits.lastFrameError || '该模型只支持首帧' })
+    if (mode === 'text' && (references.length || parts.length)) {
+      res.status(400).json({ success: false, error: '文生视频只接收文本提示词' })
       return
     }
     const expansion = typeof body.promptExpansionMode === 'string' ? body.promptExpansionMode : ''
@@ -473,10 +483,6 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
       res.status(400).json({ success: false, error: '提示词扩写仅支持关闭、均衡或质量优先' })
       return
     }
-    if (mode === 'reference' && (body.firstFrameUrl || body.lastFrameUrl)) {
-      res.status(400).json({ success: false, error: '首尾帧不能和参考素材一起提交' })
-      return
-    }
     const routes = listRoutes(logical.id)
     const channel = routes.find((route) => route.key)
     if (!channel || !channel.key) {
@@ -484,20 +490,8 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
       res.status(400).json({ success: false, error: routes.length ? missingKeyMessage(adapter) : '该模型没有可用渠道' })
       return
     }
-    family = videoFamily(channel.adapter, String(logical.code))
-    const imageAudios = mode === 'image' ? references.filter((item) => item.kind === 'audio') : []
-    if (mode === 'image' && imageAudios.length !== references.length) {
-      res.status(400).json({ success: false, error: '图生视频不能附带参考图或参考视频' })
-      return
-    }
-    if (mode === 'image' && imageAudios.length && family !== 'seedance') {
-      res.status(400).json({ success: false, error: '该模型不支持参考音频' })
-      return
-    }
-    if (mode === 'image' && family === 'seedance') {
-      const audioError = validateSeedanceAudios(imageAudios)
-      if (audioError) { res.status(400).json({ success: false, error: audioError }); return }
-    }
+    const family = videoFamily(channel.adapter, String(logical.code))
+    const toapis = channel.adapter === 'toapis'
     let officialPrompt = prompt.trim()
     if (mode === 'reference') {
       const invalid = validateReferences(family, references, logical.code)
@@ -509,21 +503,48 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
         return
       }
     }
-    if (mode === 'reference' && !officialPrompt.trim()) {
-      res.status(400).json({ success: false, error: '请填写提示词或用 @ 引用素材' })
-      return
-    }
-    if (family === 'minimax' && mode === 'image' && !officialPrompt.trim()) {
+    if (mode === 'text' && !officialPrompt) {
       res.status(400).json({ success: false, error: '请填写提示词' })
       return
     }
-    if (officialPrompt.length > (caps.maxPromptChars ?? 20000)) {
+    if (mode === 'reference' && family !== 'seedance25' && family !== 'happywan' && !officialPrompt.trim()) {
+      res.status(400).json({ success: false, error: '请填写提示词或用 @ 引用素材' })
+      return
+    }
+    if (!toapis && Array.from(officialPrompt).length > (caps.maxPromptChars ?? 20000)) {
       res.status(400).json({ success: false, error: `提示词最长 ${caps.maxPromptChars ?? 20000} 字` })
       return
     }
     const credits = creditsFor(channel.providerId, logical.id, resolution)
     const pointsCost = credits === null ? 0 : roundCredits(yuanFromCredits(credits))
     const userId = req.user!.userId
+    const request: VideoGenRequest = {
+      model: channel.modelCode,
+      prompt: officialPrompt,
+      mode,
+      resolution,
+      ratio,
+      duration,
+      audio: caps.audio ? body.audio !== false : false,
+      promptExpansionMode: expansion || undefined,
+      parts: mode === 'reference' && parts.length ? parts : undefined,
+      references: mode === 'reference' ? references : undefined,
+    }
+    if (toapis || family === 'happywan') {
+      try {
+        if (toapis) buildToapisVideoRequest(request)
+        else buildHappyWanBody(request)
+        for (const { url, kind } of references) {
+          if (isLocalFileUrl(url) && !url.startsWith(`/api/files/inputs/${userId}/`)) throw new Error('请重新上传参考素材')
+          if (!isStoredUrl(url)) throw new Error('请先上传参考素材')
+          if (isLocalFileUrl(url) && /%|\\|\/\.\.?\//.test(url)) throw new Error('参考素材路径无效')
+          if (!toapis && kind === 'video' && isLocalFileUrl(url)) throw new Error('参考视频需要公网地址，请在存储里改用 OSS')
+        }
+      } catch (error: any) {
+        res.status(400).json({ success: false, error: error.message })
+        return
+      }
+    }
     let taskId = 0
     try {
       const created = db.transaction(() => {
@@ -538,12 +559,12 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
         const inserted = db.prepare(`
           INSERT INTO video_tasks (
             task_no, user_id, logical_model_id, channel_model_id, channel_provider_id, provider_code, provider_key_id,
-            mode, prompt, resolution, ratio, duration, audio, input_media, status, progress, points_cost
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', 0, ?)
+            mode, prompt, resolution, ratio, duration, audio, prompt_expansion_mode, input_media, status, progress, points_cost
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', 0, ?)
         `).run(
           number, userId, logical.id, channel.modelId, channel.providerId, channel.providerCode, channel.key!.keyId,
           mode, officialPrompt, resolution, ratio, smart ? -1 : duration, body.audio === false ? 0 : 1,
-          JSON.stringify(mode === 'reference' ? references : [...[firstFrameUrl, lastFrameUrl].filter(Boolean), ...imageAudios.map((item) => item.url)]), pointsCost,
+          expansion || null, JSON.stringify(references), pointsCost,
         )
         const id = Number(inserted.lastInsertRowid)
         if (pointsCost > 0) {
@@ -562,31 +583,10 @@ videosRouter.post('/', async (req: AuthRequest, res) => {
     }
 
     try {
-      const request: VideoGenRequest = {
-        model: channel.modelCode,
-        prompt: officialPrompt,
-        mode,
-        resolution,
-        ratio,
-        duration: smart ? -1 : duration,
-        audio: caps.audio ? body.audio !== false : false,
-        promptExpansionMode: expansion || undefined,
-        parts: mode === 'reference' ? (parts.length ? parts : [{ type: 'text', text: officialPrompt }]) : undefined,
-        references: mode === 'reference'
-          ? await Promise.all(references.map(async (item) => ({
-            ...item,
-            url: await upstreamMedia(item.url, item.kind),
-          })))
-          : imageAudios.length
-            ? await Promise.all(imageAudios.map(async (item) => ({
-              ...item,
-              url: await upstreamMedia(item.url, 'audio'),
-            })))
-            : undefined,
-        firstFrameUrl: firstFrameUrl ? await upstreamMedia(firstFrameUrl, 'image') : undefined,
-        lastFrameUrl: lastFrameUrl ? await upstreamMedia(lastFrameUrl, 'image') : undefined,
+      if (!toapis && request.references) {
+        request.references = await Promise.all(request.references.map(async (item) => ({ ...item, url: await upstreamMedia(item.url, item.kind) })))
       }
-      const submitted = await videoAdapter(channel.adapter).submitVideo(request, runtimeOf({
+      const submitted = await videoAdapter(videoAdapterCode(channel.adapter)).submitVideo(request, runtimeOf({
         modelId: channel.modelId,
         modelCode: channel.modelCode,
         providerId: channel.providerId,

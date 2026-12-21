@@ -109,7 +109,7 @@ const amendment = computed(() => {
         </SelectTrigger>
         <SelectContent>
           <SelectItem v-for="r in validAspectRatios" :key="r" :value="String(r)">
-            {{ r }}
+            {{ r === 'auto' ? '自动' : r }}
           </SelectItem>
         </SelectContent>
       </Select>

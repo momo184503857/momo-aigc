@@ -9,7 +9,7 @@ import { seedVideoChannels } from './seedVideoChannels.js'
 import { seedMinimaxImageChannel } from './seedMinimaxImage.js'
 import { db } from './index.js'
 import { config } from '../config.js'
-import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBananaProModelId, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedOpenAiGptImage26Sunburst, seedToapisBanana21, seedToapisGptImage25, seedToapisGptImage26, seedYilianChannel } from './seedApiProviders.js'
+import { initApiProviders, migrateApiYiGptImage25QualityHigh, migrateToapisBananaProModelId, migrateToapisBaseUrl, migrateToapisVipModelIds, seedApiYiGptImage25VipChannel, seedOpenAiGptImage26Sunburst, seedToapisBanana21, seedToapisBanana3, seedToapisGptImage25, seedToapisGptImage26, seedYilianChannel } from './seedApiProviders.js'
 import { initAiProviderMigration } from './migrateAiProvider.js'
 import { seedCanonicalLogicalModelPricing, syncCanonicalLogicalModels } from './logicalModels.js'
 import { initUserActivitySchema } from '../utils/userActivity.js'
@@ -1125,6 +1125,7 @@ export function initSchema(): void {
   seedVideoChannels()
   seedMinimaxImageChannel()
   seedToapisGptImage26()
+  seedToapisBanana3()
   initEditableGenerationPrompts(db)
   console.log('[DB] Schema initialized')
 }

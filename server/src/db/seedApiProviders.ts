@@ -242,6 +242,55 @@ export function seedToapisGptImage26(): void {
   console.log('[DB] Seeded ToAPIs gpt-image-2.6-sunburst channel model')
 }
 
+/**
+ * 为既有 banana3（gemini-nano-banana-3）逻辑模型补齐 ToAPIs 渠道映射与积分价目。
+ *
+ * 参数依据 ToAPIs Gemini Nano Banana 3 generation 文档：
+ *  - 上游模型 ID：gemini-nano-banana-3（普通异步版，按实际出图张数计费）
+ *  - 分辨率：1K / 2K / 4K / 8K，ToAPIs 积分 4 / 5 / 8 / 12（对应 ¥0.14 / ¥0.175≈0.18 / ¥0.28 / ¥0.42）
+ *  - 优先级默认追加在已有渠道之后（MAX(route_priority) + 1），不覆盖管理员后台配置。
+ * 需在 initChannelPrices 之后调用。
+ */
+export function seedToapisBanana3(): void {
+  const marker = 'seed_toapis_banana_3_v1'
+  const flag = db.prepare(`SELECT value FROM system_config WHERE key = ?`).get(marker) as { value: string } | undefined
+  if (flag?.value === 'done') return
+  const provider = db.prepare(`SELECT id FROM api_providers WHERE code = 'toapis' AND owner_user_id IS NULL`).get() as { id: number } | undefined
+  const logical = db.prepare(`SELECT id FROM ai_logical_models WHERE code = 'gemini-nano-banana-3' AND deleted_at IS NULL`).get() as { id: number } | undefined
+  if (!provider || !logical) return
+
+  const pricing = JSON.stringify({ '1K': 0.14, '2K': 0.18, '4K': 0.28, '8K': 0.42 })
+  db.transaction(() => {
+    const nextPriority = Number((db.prepare(`
+      SELECT COALESCE(MAX(route_priority), 0) + 1 AS n
+      FROM ai_models WHERE logical_model_id = ? AND supports_image_gen = 1
+    `).get(logical.id) as { n: number }).n)
+    db.prepare(`
+      INSERT INTO ai_models
+        (provider_id, model_id, display_name, supports_vision, supports_image_gen, supports_chat,
+         logical_model_id, param_overrides, pricing, cost_pricing, route_priority, route_enabled,
+         status, remark, created_at, updated_at)
+      VALUES (?, 'gemini-nano-banana-3', 'Gemini Nano Banana 3', 1, 1, 0,
+              ?, NULL, ?, ?, ?, 1,
+              'active', 'ToAPIs 普通异步版；支持 1K/2K/4K/8K 与最多 14 张参考图；按出图张数计费（4/5/8/12 积分）',
+              CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      ON CONFLICT(provider_id, model_id) DO NOTHING
+    `).run(provider.id, logical.id, pricing, pricing, nextPriority)
+    const insertPrice = db.prepare(`
+      INSERT INTO channel_model_prices (provider_id, logical_model_id, resolution, credits)
+      VALUES (?, ?, ?, ?) ON CONFLICT(provider_id, logical_model_id, resolution) DO NOTHING
+    `)
+    for (const [resolution, credits] of Object.entries({ '1K': 4, '2K': 5, '4K': 8, '8K': 12 })) {
+      insertPrice.run(provider.id, logical.id, resolution, credits)
+    }
+    db.prepare(`
+      INSERT INTO system_config (key, value) VALUES (?, 'done')
+      ON CONFLICT(key) DO UPDATE SET value = 'done'
+    `).run(marker)
+  })()
+  console.log('[DB] Seeded ToAPIs gemini-nano-banana-3 channel model')
+}
+
 /** 单独注册官方 Sunburst 渠道。密钥由管理员配置，目录只展示有可用 Key 的模型。 */
 export function seedOpenAiGptImage26Sunburst(): void {
   const marker = 'seed_openai_gpt_image_26_sunburst_v1'

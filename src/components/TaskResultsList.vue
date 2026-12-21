@@ -49,7 +49,7 @@ function shortTime(value: string) {
   const text = toBJMinute(value)
   return text.startsWith(String(new Date().getFullYear()) + '-') ? text.slice(5) : text
 }
-function groupMeta(task: TaskItem) { return [task.aspectRatio, task.resolution].filter(Boolean).join(' · ') }
+function groupMeta(task: TaskItem) { return [task.aspectRatio === 'auto' ? '自动' : task.aspectRatio, task.resolution].filter(Boolean).join(' · ') }
 const selectedTask = computed(() => tasks.value.find(t => t.id === selected.value?.id) || selected.value)
 const labels: Record<string, string> = { submitted: '已提交', queued: '排队中', in_progress: '生成中', importing: '正在保存图片', failed: '生成失败', completed: '图片已就绪' }
 function load(more = false) { return tm.loadHistory(more) }

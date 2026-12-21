@@ -26,6 +26,14 @@
 | 存储 | 本机磁盘（默认，直接传）/ 阿里云 OSS（管理后台可切换） |
 | AI 适配 | toapis / openai_image / volcengine_image / openai_compat / volcengine |
 
+## 本地工作目录
+
+当前本机项目目录（2026-11-14 更新）：`/path/to/momo-aigc`。已有项目在此目录执行下方开发、构建与检查命令；本地数据库路径为 `server/data/momo.db`。
+
+```bash
+cd /path/to/momo-aigc
+```
+
 ## 快速开始
 
 环境要求：Node.js 20.9+；`better-sqlite3` 含原生模块，Windows 需 VS Build Tools，Ubuntu 需 `build-essential`。

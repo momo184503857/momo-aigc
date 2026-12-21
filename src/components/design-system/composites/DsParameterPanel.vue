@@ -36,7 +36,10 @@ function selectModel(value: string) {
   emit('update:modelId', id)
   emit('model-change', id)
 }
-const ratioText = (ratio: string) => aspectUsage(ratio) ? `${aspectUsage(ratio)} ${ratio}` : ratio
+const ratioText = (ratio: string) => {
+  if (ratio === 'auto') return '自动'
+  return aspectUsage(ratio) ? `${aspectUsage(ratio)} ${ratio}` : ratio
+}
 const resolutionText = (r: string) => resolutionLabel(r) ? `${resolutionLabel(r)} ${r}` : r
 function resolutionPrice(resolution: string): string {
   return props.models.find(model => model.value === props.modelId)?.prices?.[resolution] || ''
@@ -78,7 +81,7 @@ function selectResolution(value: string) {
             <SelectTrigger aria-label="用途尺寸"><span class="ds-parameter-key">尺寸</span><span class="ds-parameter-text">{{ aspectRatio ? ratioText(aspectRatio) : '选择尺寸' }}</span></SelectTrigger>
             <SelectContent position="popper" align="start">
               <SelectItem v-for="ratio in aspectRatios" :key="ratio" :value="ratio">
-                <span class="ds-parameter-model-option"><span>{{ aspectUsage(ratio) || ratio }}</span><span v-if="aspectUsage(ratio)" class="ds-parameter-model-price">{{ ratio }}</span></span>
+                <span class="ds-parameter-model-option"><span>{{ ratio === 'auto' ? '自动' : (aspectUsage(ratio) || ratio) }}</span><span v-if="ratio === 'auto' || aspectUsage(ratio)" class="ds-parameter-model-price">{{ ratio === 'auto' ? '由 AI 决定' : ratio }}</span></span>
               </SelectItem>
             </SelectContent>
           </Select>

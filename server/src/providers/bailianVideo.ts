@@ -1,7 +1,7 @@
 import { getJson, postJson, joinUrl, extractErrorMessage, ProviderCallError } from './http.js'
 import type { ProviderAdapter, ProviderRuntimeConfig, ChatRequest, ChatResult, ConnectionTestResult } from './types.js'
 import {
-  buildWanBody, parseWanQuery, parseWanSubmit, redactSecret, resolveBailianBase,
+  buildHappyWanBody, buildWanBody, isHappyWanModel, parseWanQuery, parseWanSubmit, redactSecret, resolveBailianBase,
   type VideoGenRequest, type VideoTaskView,
 } from './videoProtocol.js'
 
@@ -14,8 +14,8 @@ export const bailianVideoAdapter: ProviderAdapter & {
   queryVideo(providerTaskId: string, ctx: ProviderRuntimeConfig): Promise<VideoTaskView>
 } = {
   code: 'bailian_video',
-  label: '百炼万相视频',
-  description: '阿里云百炼万相 3.0 异步视频。Base URL 填北京业务空间根地址。',
+  label: '阿里云百炼视频',
+  description: '阿里云百炼万相 3.0 / HappyWan 异步视频。Base URL 可填北京业务空间根地址或默认百炼地址。',
 
   async chat(_req: ChatRequest, _ctx: ProviderRuntimeConfig): Promise<ChatResult> {
     throw new ProviderCallError('该渠道只支持视频生成')
@@ -41,17 +41,20 @@ export const bailianVideoAdapter: ProviderAdapter & {
   async submitVideo(req, ctx) {
     if (!ctx.apiKey) throw new ProviderCallError('未配置百炼 API Key')
     const base = resolveBailianBase(ctx.baseUrl)
+    const happywan = isHappyWanModel(req.model)
+    const body = happywan ? buildHappyWanBody(req) : buildWanBody(req)
+    const fallback = happywan ? 'HappyWan 视频提交失败' : '万相视频提交失败'
     const result = await postJson(
       joinUrl(base, '/api/v1/services/aigc/video-generation/video-synthesis'),
       { Authorization: `Bearer ${ctx.apiKey}`, 'X-DashScope-Async': 'enable' },
-      buildWanBody(req),
+      body,
       60_000,
     )
-    if (result.status >= 400 || result.json?.code) await fail(result, ctx.apiKey, '万相视频提交失败')
+    if (result.status >= 400 || result.json?.code) await fail(result, ctx.apiKey, fallback)
     try {
       return { providerTaskId: parseWanSubmit(result.json) }
     } catch (error: any) {
-      throw new ProviderCallError(redactSecret(error.message || '万相视频提交失败', ctx.apiKey))
+      throw new ProviderCallError(redactSecret(error.message || fallback, ctx.apiKey))
     }
   },
 

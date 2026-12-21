@@ -1,10 +1,10 @@
 /**
- * 万相 3.0 / 可灵 4.0 / 可灵 4.0 Flash / Seedance 2.0 / MiniMax 视频 V2 的请求体与任务响应解析。
+ * 视频生成请求体与任务响应解析。
  * 不发网络请求，方便在没有 Key 时做单测。
  */
 
-export type VideoMode = 'image' | 'reference'
-export type VideoAdapterFamily = 'wan' | 'kling' | 'seedance' | 'minimax'
+export type VideoMode = 'text' | 'image' | 'reference'
+export type VideoAdapterFamily = 'wan' | 'happywan' | 'kling' | 'seedance' | 'minimax' | 'magi' | 'seedance25'
 
 export interface VideoReference {
   kind: 'image' | 'video' | 'audio'
@@ -55,6 +55,45 @@ export const SEEDANCE_REF_VIDEO_MAX = 3
 export const SEEDANCE_REF_AUDIO_MAX = 3
 const SEEDANCE_REF_MIN_SECONDS = 2
 const SEEDANCE_REF_MAX_SECONDS = 15
+
+export const MAGI_MODEL = 'magi-2'
+export const TOAPIS_VIDEO_TASKS_PATH = '/v1/videos/generations'
+export const MAGI_VIDEO_PARAMS = {
+  resolutions: ['1080p'],
+  aspectRatios: ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16'],
+  durationMin: 4,
+  durationMax: 30,
+  smartDuration: false,
+  audio: true,
+  maxPromptChars: 8000,
+}
+
+export const SEEDANCE_25_MODEL = 'seedance-2-5'
+export const SEEDANCE_25_VIDEO_PARAMS = {
+  resolutions: ['720p', '480p', '1080p', '4k'],
+  aspectRatios: [...SEEDANCE_RATIOS],
+  durationMin: 4,
+  durationMax: 30,
+  smartDuration: true,
+  audio: true,
+  maxPromptChars: 20000,
+}
+
+export const HAPPYWAN_MODEL = 'happywan'
+export const HAPPYWAN_MODELS = ['happywan', 'happywan-prime'] as const
+export const HAPPYWAN_VIDEO_PARAMS = {
+  resolutions: ['480P', '720P', '1080P'],
+  aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+  durationMin: 2,
+  durationMax: 45,
+  smartDuration: true,
+  audio: true,
+  maxPromptChars: 25000,
+}
+
+export function isHappyWanModel(model: string): boolean {
+  return (HAPPYWAN_MODELS as readonly string[]).includes(model)
+}
 
 interface ReferenceLimits {
   lastFrame: boolean
@@ -111,6 +150,19 @@ export function klingProfile(model: string): KlingProfile {
 
 /** 参考视频时长与尾帧。可灵 4.0 与 Flash 分开，避免把 30 秒 / 1080P / 尾帧套到 Flash。 */
 export function referenceLimits(adapter: VideoAdapterFamily, model?: string): ReferenceLimits {
+  if (adapter === 'seedance25') {
+    return { lastFrame: false, refVideoMin: 0, refVideoMax: 0, refVideoTotalMax: 0, refEachError: '', refTotalError: '' }
+  }
+  if (adapter === 'happywan') {
+    return {
+      lastFrame: false,
+      refVideoMin: 2,
+      refVideoMax: 45,
+      refVideoTotalMax: 45,
+      refEachError: 'HappyWan 参考视频每段需在 2–45 秒',
+      refTotalError: 'HappyWan 参考视频总时长不超过 45 秒',
+    }
+  }
   if (adapter === 'kling') return klingProfile(model || 'kling-4.0')
   if (adapter === 'minimax') {
     return {
@@ -120,6 +172,16 @@ export function referenceLimits(adapter: VideoAdapterFamily, model?: string): Re
       refVideoTotalMax: 15,
       refEachError: '参考视频每段需在 2–15 秒',
       refTotalError: '参考视频总时长不超过 15 秒',
+    }
+  }
+  if (adapter === 'magi') {
+    return {
+      lastFrame: true,
+      refVideoMin: 2,
+      refVideoMax: 30,
+      refVideoTotalMax: 30,
+      refEachError: '参考视频每段需在 2–30 秒',
+      refTotalError: '参考视频总时长不超过 30 秒',
     }
   }
   if (adapter === 'seedance') {
@@ -216,10 +278,51 @@ const MINIMAX_MEDIA_CAPS: VideoMediaCaps = {
   aspectMax: 2.5,
 }
 
+const MAGI_MEDIA_CAPS: VideoMediaCaps = {
+  ...SHARED_MEDIA_CAPS,
+  refAudioCountMax: 5,
+  refCombinedMax: 20,
+  refAudioMin: 2,
+  refAudioMax: 30,
+  refAudioTotalMax: 30,
+}
+
+const SEEDANCE_25_MEDIA_CAPS: VideoMediaCaps = {
+  ...SHARED_MEDIA_CAPS,
+  refImageMax: 30,
+  refVideoCountMax: 10,
+  refAudioCountMax: 10,
+  refCombinedMax: 50,
+  imageMaxMb: 30,
+  videoMaxMb: 100,
+  audioMaxMb: 100,
+}
+
+const HAPPYWAN_MEDIA_CAPS: VideoMediaCaps = {
+  referenceAudio: true,
+  refImageMax: 50,
+  refVideoCountMax: 10,
+  refAudioCountMax: 10,
+  refCombinedMax: 70,
+  refAudioMin: 2,
+  refAudioMax: 45,
+  refAudioTotalMax: 45,
+  imageMaxMb: 30,
+  videoMaxMb: 200,
+  audioMaxMb: 15,
+  imageMinPx: 0,
+  imageMaxPx: 0,
+  aspectMin: 0,
+  aspectMax: 0,
+}
+
 /** 上传数量和体积。万相、可灵沿用原来的 10 张图 / 5 段视频 / 共 15 个。 */
 export function mediaCaps(adapter: VideoAdapterFamily): VideoMediaCaps {
+  if (adapter === 'happywan') return HAPPYWAN_MEDIA_CAPS
   if (adapter === 'seedance') return SEEDANCE_MEDIA_CAPS
   if (adapter === 'minimax') return MINIMAX_MEDIA_CAPS
+  if (adapter === 'magi') return MAGI_MEDIA_CAPS
+  if (adapter === 'seedance25') return SEEDANCE_25_MEDIA_CAPS
   return SHARED_MEDIA_CAPS
 }
 
@@ -227,6 +330,7 @@ export interface VideoTaskView {
   status: 'queued' | 'in_progress' | 'completed' | 'failed'
   progress: number
   videoUrl?: string
+  fallbackVideoUrl?: string
   errorCode?: string
   errorMessage?: string
 }
@@ -267,13 +371,18 @@ export function composePrompt(adapter: VideoAdapterFamily, parts: PromptPart[]):
     if (part.type === 'text') return part.text || ''
     const index = part.index
     if (!index || !Number.isInteger(index) || index < 1) throw new Error('引用序号无效')
-    if (part.type === 'audio' && adapter !== 'seedance' && adapter !== 'minimax') throw new Error('该模型不支持引用音频')
-    if (adapter === 'kling') return part.type === 'image' ? `@image_${index}` : `@video_${index}`
-    if (adapter === 'seedance' || adapter === 'minimax') {
+    if (adapter === 'seedance' || adapter === 'minimax' || adapter === 'magi' || adapter === 'seedance25') {
       if (part.type === 'image') return `图片${index}`
       if (part.type === 'video') return `视频${index}`
       return `音频${index}`
     }
+    if (adapter === 'happywan') {
+      if (part.type === 'image') return `图${index}`
+      if (part.type === 'video') return `视频${index}`
+      return `音频${index}`
+    }
+    if (part.type === 'audio') throw new Error('该模型不支持引用音频')
+    if (adapter === 'kling') return part.type === 'image' ? `@image_${index}` : `@video_${index}`
     return part.type === 'image' ? `图${index}` : `视频${index}`
   }).join('')
 }
@@ -335,6 +444,23 @@ function validateSeedanceReferences(refs: VideoReference[]): string | null {
 
 /** 官方数量和时长。返回错误文案，通过则返回 null。 */
 export function validateReferences(adapter: VideoAdapterFamily, refs: VideoReference[], model?: string): string | null {
+  if (adapter === 'happywan' || adapter === 'magi' || adapter === 'seedance25') {
+    const caps = mediaCaps(adapter)
+    const images = refs.filter((item) => item.kind === 'image')
+    const videos = refs.filter((item) => item.kind === 'video')
+    const audios = refs.filter((item) => item.kind === 'audio')
+    if (!refs.length) return '请上传参考图、参考视频或参考音频'
+    if (refs.length > caps.refCombinedMax) return `参考素材最多 ${caps.refCombinedMax} 个`
+    if (images.length > caps.refImageMax) return `参考图最多 ${caps.refImageMax} 张`
+    if (videos.length > caps.refVideoCountMax) return `参考视频最多 ${caps.refVideoCountMax} 段`
+    if (audios.length > caps.refAudioCountMax) return `参考音频最多 ${caps.refAudioCountMax} 段`
+    if (adapter === 'seedance25') return null
+    const limits = referenceLimits(adapter)
+    const audioEachError = adapter === 'happywan' ? 'HappyWan 参考音频每段需在 2–45 秒' : '参考音频每段需在 2–30 秒'
+    const audioTotalError = adapter === 'happywan' ? 'HappyWan 参考音频总时长不超过 45 秒' : '参考音频总时长不超过 30 秒'
+    return sumClipDurations(videos, '参考视频', limits.refVideoMin, limits.refVideoMax, limits.refVideoTotalMax, limits.refEachError, limits.refTotalError)
+      || sumClipDurations(audios, '参考音频', caps.refAudioMin, caps.refAudioMax, caps.refAudioTotalMax, audioEachError, audioTotalError)
+  }
   if (refs.some((item) => item.kind === 'audio') && adapter !== 'seedance' && adapter !== 'minimax') return '该模型不支持参考音频'
   if (adapter === 'seedance') return validateSeedanceReferences(refs)
   if (adapter === 'minimax') return validateMinimaxReferences(refs)
@@ -373,6 +499,7 @@ function referencePrompt(adapter: VideoAdapterFamily, req: VideoGenRequest): str
 }
 
 export function buildWanBody(req: VideoGenRequest): Record<string, unknown> {
+  if (req.mode === 'text') throw new Error('只支持图生视频或全模态参考生视频')
   const input: Record<string, unknown> = {}
   const media: Array<{ type: string; url: string }> = []
   if (req.mode === 'reference') {
@@ -397,6 +524,52 @@ export function buildWanBody(req: VideoGenRequest): Record<string, unknown> {
     prompt_extend: true,
     watermark: false,
     audio: req.audio !== false,
+  }
+  if (req.ratio) parameters.ratio = req.ratio
+  return { model: req.model, input, parameters }
+}
+
+/** 百炼 HappyWan 异步视频请求体。官方不支持 prompt_extend，不传该字段。 */
+export function buildHappyWanBody(req: VideoGenRequest): Record<string, unknown> {
+  if (!isHappyWanModel(req.model)) throw new Error('不支持的 HappyWan 模型')
+  if (req.mode === 'image' || req.firstFrameUrl || req.lastFrameUrl) {
+    throw new Error('首尾帧图生视频已下线，请改用参考生视频')
+  }
+  const params = HAPPYWAN_VIDEO_PARAMS
+  if (!params.resolutions.includes(req.resolution)) {
+    throw new Error('HappyWan 只支持 480P / 720P / 1080P')
+  }
+  if (req.duration !== -1 && (!Number.isInteger(req.duration) || req.duration < params.durationMin || req.duration > params.durationMax)) {
+    throw new Error('HappyWan 时长需在 2–45 秒，或使用智能时长')
+  }
+  if (req.ratio && !params.aspectRatios.includes(req.ratio)) {
+    throw new Error('HappyWan 不支持该比例')
+  }
+  const input: Record<string, unknown> = {}
+  const refs = req.references || []
+  if (req.mode === 'text') {
+    if (refs.length) throw new Error('文生视频不能附带参考素材')
+    const prompt = req.prompt.trim()
+    if (!prompt) throw new Error('请填写提示词')
+    if (Array.from(prompt).length > params.maxPromptChars) throw new Error(`提示词最长 ${params.maxPromptChars} 字`)
+    input.prompt = prompt
+  } else {
+    const error = validateReferences('happywan', refs)
+    if (error) throw new Error(error)
+    const prompt = referencePrompt('happywan', req).trim()
+    if (Array.from(prompt).length > params.maxPromptChars) throw new Error(`提示词最长 ${params.maxPromptChars} 字`)
+    if (prompt) input.prompt = prompt
+    input.media = refs.map((item) => ({
+      type: item.kind === 'image' ? 'reference_image' : item.kind === 'video' ? 'reference_video' : 'reference_audio',
+      url: item.url,
+    }))
+  }
+  const parameters: Record<string, unknown> = {
+    reference_task_type: req.mode === 'reference' ? 'reference' : 'auto',
+    resolution: req.resolution,
+    duration: req.duration,
+    audio: req.audio !== false,
+    watermark: false,
   }
   if (req.ratio) parameters.ratio = req.ratio
   return { model: req.model, input, parameters }
@@ -841,4 +1014,110 @@ export function parseMinimaxQuery(json: any): VideoTaskView {
   }
   if (raw === 'running') return { status: 'in_progress', progress: 55 }
   return { status: 'queued', progress: 15 }
+}
+
+const MAGI_MODES: Record<VideoMode, string> = {
+  text: 'text_to_video',
+  image: 'first_frame_image_to_video',
+  reference: 'reference_to_video',
+}
+
+export function buildMagiRequest(req: VideoGenRequest): Record<string, unknown> {
+  if (req.model !== MAGI_MODEL) throw new Error('ToAPIs 视频仅支持 MAGI-2')
+  const params = MAGI_VIDEO_PARAMS
+  if (!params.resolutions.includes(req.resolution)) throw new Error('MAGI-2 只支持 1080p')
+  if (!Number.isInteger(req.duration) || req.duration < params.durationMin || req.duration > params.durationMax) {
+    throw new Error('MAGI-2 时长需在 4–30 秒')
+  }
+  const prompt = (req.mode === 'reference' ? referencePrompt('magi', req) : req.prompt).trim()
+  if (!prompt || Array.from(prompt).length > params.maxPromptChars) throw new Error('MAGI-2 提示词需在 1–8000 字')
+  const body: Record<string, unknown> = {
+    model: req.model,
+    video_generation_mode: MAGI_MODES[req.mode],
+    prompt,
+    duration: req.duration,
+    resolution: req.resolution,
+    generate_audio: req.audio !== false,
+  }
+  const refs = req.references || []
+  if (req.mode === 'image') {
+    if (!req.firstFrameUrl) throw new Error('请上传首帧')
+    if (refs.length) throw new Error('图生视频不能附带参考素材')
+    body.image_urls = [req.firstFrameUrl]
+    if (req.lastFrameUrl) body.last_frame_url = req.lastFrameUrl
+    return body
+  }
+  if (req.firstFrameUrl || req.lastFrameUrl) throw new Error('只有图生视频可使用首尾帧')
+  const ratio = req.ratio || params.aspectRatios[0]
+  if (!params.aspectRatios.includes(ratio)) throw new Error('MAGI-2 不支持该比例')
+  body.aspect_ratio = ratio
+  if (req.mode === 'text') {
+    if (refs.length) throw new Error('文生视频不能附带参考素材')
+    return body
+  }
+  const error = validateReferences('magi', refs)
+  if (error) throw new Error(error)
+  for (const kind of ['image', 'video', 'audio'] as const) {
+    const urls = refs.filter((item) => item.kind === kind).map((item) => item.url)
+    if (urls.length) body[`${kind}_urls`] = urls
+  }
+  return body
+}
+
+export function buildToapisVideoRequest(req: VideoGenRequest): Record<string, unknown> {
+  if (req.model === MAGI_MODEL) return buildMagiRequest(req)
+  if (req.model !== SEEDANCE_25_MODEL) throw new Error('ToAPIs 视频模型不受支持')
+
+  const params = SEEDANCE_25_VIDEO_PARAMS
+  if (req.mode === 'image' || req.firstFrameUrl || req.lastFrameUrl) throw new Error('首尾帧图生视频已下线，请改用参考生视频')
+  if (!params.resolutions.includes(req.resolution)) throw new Error('Seedance 2.5 不支持该分辨率')
+  if (req.duration !== -1 && (!Number.isInteger(req.duration) || req.duration < params.durationMin || req.duration > params.durationMax)) {
+    throw new Error('Seedance 2.5 时长需在 4–30 秒，或使用智能时长')
+  }
+  const ratio = req.ratio || params.aspectRatios[0]
+  if (!params.aspectRatios.some((item) => item === ratio)) throw new Error('Seedance 2.5 不支持该比例')
+  const prompt = (req.mode === 'reference' ? referencePrompt('seedance25', req) : req.prompt).trim()
+  if (req.mode === 'text' && !prompt) throw new Error('请填写提示词')
+  if (prompt.length > params.maxPromptChars) throw new Error(`提示词最长 ${params.maxPromptChars} 字`)
+
+  const body: Record<string, unknown> = {
+    model: req.model,
+    video_operation: 'generate',
+    duration: req.duration,
+    resolution: req.resolution,
+    aspect_ratio: ratio,
+    output_format: 'mp4',
+    generate_audio: req.audio !== false,
+  }
+  if (prompt) body.prompt = prompt
+  const refs = req.references || []
+  if (req.mode === 'text') {
+    if (refs.length) throw new Error('文生视频不能附带参考素材')
+    return body
+  }
+  const error = validateReferences('seedance25', refs)
+  if (error) throw new Error(error)
+  for (const kind of ['image', 'video', 'audio'] as const) {
+    const assets = refs.filter((item) => item.kind === kind).map(({ url }) => ({ url, role: `reference_${kind}` }))
+    if (assets.length) body[`${kind}_with_roles`] = assets
+  }
+  return body
+}
+
+export function parseToapisVideoQuery(json: any): VideoTaskView {
+  const status = json?.status
+  if (status === 'completed') {
+    const result = json.result?.data?.[0]
+    const videoUrl = typeof result?.url === 'string' ? result.url : undefined
+    const fallbackVideoUrl = typeof result?.fallback_url === 'string' ? result.fallback_url : undefined
+    return { status, progress: 100, videoUrl, fallbackVideoUrl }
+  }
+  if (status === 'failed') {
+    return { status, progress: 0, errorCode: json.error?.code, errorMessage: String(json.error?.message || '生成失败') }
+  }
+  if (status === 'queued' || status === 'in_progress') {
+    const progress = Number(json.progress)
+    return { status, progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0 }
+  }
+  throw new Error('ToAPIs 未返回有效的视频任务状态')
 }

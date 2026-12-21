@@ -43,7 +43,8 @@ try {
   assert.equal(pointsModel.capabilities.maxReferenceImages, 10)
   assert.equal(directModel.capabilities.maxReferenceImages, 10)
   assert.deepEqual(pointsModel.capabilities.resolutions, ['1K', '2K', '4K'])
-  assert.equal(pointsModel.capabilities.aspectRatiosByResolution['4K'].length, 10)
+  assert.equal(pointsModel.capabilities.aspectRatiosByResolution['4K'].length, 11)
+  assert.equal(pointsModel.capabilities.aspectRatiosByResolution['4K'][0], 'auto')
 
   const sunburst = db.prepare(`SELECT * FROM ai_logical_models WHERE code = 'gpt-image-2.6-sunburst'`).get() as any
   const officialRoute = db.prepare(`
@@ -114,8 +115,22 @@ try {
     await toapisImageAdapter.submitImageTask({ model: code!, logicalCode: code, prompt: 'test', aspectRatio: '1:1', resolution: '1K', n: 1, imageUrls: [] }, ctx)
     assert.equal(lastBody.quality, quality)
   }
+  // auto 比例在 ToAPIs 透传 size: 'auto'（ToAPIs 允许值含 auto）
+  await toapisImageAdapter.submitImageTask({
+    logicalCode: logical.code, model: channel.model_id, prompt: '自动比例', aspectRatio: 'auto', resolution: '2K', n: 1, imageUrls: [],
+  }, ctx)
+  assert.equal(lastBody.size, 'auto')
+  assert.equal(lastBody.resolution, '2K')
+  await submitToapis({
+    logicalCode: logical.code, model: channel.model_id, prompt: '自动比例', aspectRatio: 'auto', resolution: '2K',
+    baseUrl: ctx.baseUrl, apiKey: ctx.apiKey, refs: [],
+  })
+  assert.equal(lastBody.size, 'auto')
+  assert.equal(lastBody.resolution, '2K')
+
   for (const [resolution, ratios] of Object.entries(pointsModel.capabilities.aspectRatiosByResolution)) {
     for (const ratio of ratios) {
+      if (ratio === 'auto') continue
       const [width, height] = parsePixelSize(toOpenAiGptImage26Size(ratio, resolution))
       assert.equal(width % 16 + height % 16, 0)
       assert.ok(Math.max(width, height) <= 3840)

@@ -12,6 +12,7 @@ import type {
 import { postJson, joinUrl, extractErrorMessage, ProviderCallError } from './http.js'
 import { createOpenAiCompatAdapter } from './openaiCompat.js'
 import { resolveUpstreamImageUrls } from '../utils/upstreamImages.js'
+import { toapisVideo } from './toapisVideo.js'
 
 /**
  * ToAPIs 生图适配器（异步任务式）。
@@ -85,12 +86,13 @@ async function getJson(url: string, apiKey: string, timeoutMs = 120_000): Promis
 }
 
 function buildCreateBody(req: ImageGenRequest): Record<string, unknown> {
+  const size = req.aspectRatio || 'auto'
   if (req.logicalCode === 'gpt-image-2' || req.logicalCode === 'gpt-image-2.5' || req.logicalCode === 'gpt-image-2.6') {
     const body: Record<string, unknown> = {
       model: req.model,
       prompt: req.prompt,
       n: 1,
-      size: req.aspectRatio,
+      size,
       resolution: req.resolution,
     }
     if (req.logicalCode === 'gpt-image-2') {
@@ -106,7 +108,7 @@ function buildCreateBody(req: ImageGenRequest): Record<string, unknown> {
     model: req.model,
     prompt: req.prompt,
     n: 1,
-    size: req.aspectRatio,
+    size,
     metadata: { resolution: req.resolution },
   }
   if (req.imageUrls.length > 0) body.image_urls = req.imageUrls
@@ -121,7 +123,8 @@ const chatAdapter = createOpenAiCompatAdapter({
   defaultTestModel: 'gpt-5.5',
 })
 
-export const toapisImageAdapter: ImageProviderAdapter = {
+export const toapisImageAdapter: ImageProviderAdapter & typeof toapisVideo = {
+  ...toapisVideo,
   code: 'toapis',
   label: 'ToAPIs（异步任务）',
   description: 'ToAPIs 中转（生图为异步任务式：提交→轮询；支持余额查询；文字走 /v1/chat/completions）',

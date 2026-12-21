@@ -105,7 +105,7 @@ export async function testUpstreamKey(baseUrl: string, apiKey: string): Promise<
 }
 
 function toPixelSize(aspectRatio: string, resolution: string): string {
-  const base = resolution === '512' ? 512 : resolution === '2K' ? 2048 : resolution === '4K' ? 4096 : 1024
+  const base = resolution === '512' ? 512 : resolution === '2K' ? 2048 : resolution === '4K' ? 4096 : resolution === '8K' ? 8192 : 1024
   const match = /^(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)$/.exec(aspectRatio.trim())
   if (!match) throw new UpstreamError(`非法的宽高比：${aspectRatio}`)
   const w = Number(match[1])
@@ -123,12 +123,13 @@ function toapisBody(input: {
   resolution: string
   imageUrls: string[]
 }) {
+  const size = input.aspectRatio || 'auto'
   if (input.logicalCode === 'gpt-image-2' || input.logicalCode === 'gpt-image-2.5' || input.logicalCode === 'gpt-image-2.6') {
     const body: Record<string, unknown> = {
       model: input.model,
       prompt: input.prompt,
       n: 1,
-      size: input.aspectRatio,
+      size,
       resolution: input.resolution,
     }
     if (input.logicalCode === 'gpt-image-2') {
@@ -144,7 +145,7 @@ function toapisBody(input: {
     model: input.model,
     prompt: input.prompt,
     n: 1,
-    size: input.aspectRatio,
+    size,
     metadata: { resolution: input.resolution },
   }
   if (input.imageUrls.length) body.image_urls = input.imageUrls
@@ -261,14 +262,15 @@ export async function submitOpenAiImage(input: {
   resolution: string
   refs: DirectRef[]
 }): Promise<Array<{ url?: string; blob?: Blob }>> {
-  const size = toPixelSize(input.aspectRatio, input.resolution)
+  const isAutoAspect = !input.aspectRatio || input.aspectRatio === 'auto'
+  const size = isAutoAspect ? undefined : toPixelSize(input.aspectRatio, input.resolution)
   const headers = { Authorization: `Bearer ${input.apiKey}` }
   try {
     if (input.refs.length === 0) {
       const res = await fetch(joinUrl(input.baseUrl, '/v1/images/generations'), {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: input.model, prompt: input.prompt, n: 1, size, response_format: 'url' }),
+        body: JSON.stringify({ model: input.model, prompt: input.prompt, n: 1, ...(size ? { size } : {}), response_format: 'url' }),
       })
       const json = await readJson(res)
       if (!res.ok) throw new UpstreamError(errorMessage(json, `生图失败（HTTP ${res.status}）`))
@@ -278,7 +280,7 @@ export async function submitOpenAiImage(input: {
     form.append('model', input.model)
     form.append('prompt', input.prompt)
     form.append('n', '1')
-    form.append('size', size)
+    if (size) form.append('size', size)
     form.append('response_format', 'url')
     for (const [index, ref] of input.refs.entries()) {
       const material = await blobFromRef(ref)

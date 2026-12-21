@@ -336,7 +336,7 @@ onUnmounted(() => {
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="r in aspectRatios" :key="r" :value="String(r)">
-                {{ r }}
+                {{ r === 'auto' ? '自动' : r }}
               </SelectItem>
             </SelectContent>
           </Select>

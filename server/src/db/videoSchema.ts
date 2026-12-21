@@ -19,6 +19,7 @@ export function initVideoSchema(database: Database.Database): void {
       ratio VARCHAR(20),
       duration INTEGER,
       audio INTEGER NOT NULL DEFAULT 1,
+      prompt_expansion_mode VARCHAR(30),
       input_media TEXT,
       result_url TEXT,
       status VARCHAR(50) NOT NULL DEFAULT 'submitted',
@@ -33,4 +34,5 @@ export function initVideoSchema(database: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_video_tasks_user ON video_tasks(user_id);
     CREATE INDEX IF NOT EXISTS idx_video_tasks_status ON video_tasks(status);
   `)
+  try { database.exec(`ALTER TABLE video_tasks ADD COLUMN prompt_expansion_mode VARCHAR(30)`) } catch { /* column exists */ }
 }

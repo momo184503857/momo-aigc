@@ -76,27 +76,31 @@ export const openaiImageAdapter: ImageProviderAdapter = {
     if (!ctx.apiKey) throw new ProviderCallError('未配置 API Key（请先在该渠道下设置主 Key）')
     const endpoint = URL.canParse(ctx.baseUrl) ? new URL(ctx.baseUrl) : null
     const isApiYiGptImage25Vip = endpoint?.hostname === 'api.apiyi.com' && req.model === 'gpt-image-2.5-vip'
-    const isOfficialImage26 = endpoint?.origin === 'https://api.openai.com'
+    const isOfficialImage26 = (endpoint?.origin === 'https://api.openai.com' || ctx.code === 'openai-official')
       && /^gpt-image-2\.6-(sunburst|flare)$/.test(req.model)
     // 官方 API 检查总像素上下限；API易 VIP 保留自己支持的离散尺寸。
-    const size = isOfficialImage26
-      ? toOpenAiGptImage26Size(req.aspectRatio, req.resolution, req.sizeClamp)
-      : clampPixelSize(
-        isApiYiGptImage25Vip
-          ? toApiYiGptImage25VipSize(req.aspectRatio, req.resolution)
-          : toPixelSize(req.aspectRatio, req.resolution),
-        req.sizeClamp ?? {},
-      )
+    // 自动模式（auto）不传 size，让上游模型自行决定比例。
+    const isAutoAspect = !req.aspectRatio || req.aspectRatio === 'auto'
+    const size = isAutoAspect
+      ? undefined
+      : isOfficialImage26
+        ? toOpenAiGptImage26Size(req.aspectRatio, req.resolution, req.sizeClamp)
+        : clampPixelSize(
+          isApiYiGptImage25Vip
+            ? toApiYiGptImage25VipSize(req.aspectRatio, req.resolution)
+            : toPixelSize(req.aspectRatio, req.resolution),
+          req.sizeClamp ?? {},
+        )
     const headers = { authorization: `Bearer ${ctx.apiKey}` }
     const baseBody = (): Record<string, unknown> => {
       if (isOfficialImage26) {
         const prompt = req.negativePrompt ? `${req.prompt}\n\nAvoid: ${req.negativePrompt}` : req.prompt
         return {
-          model: req.model, prompt, size, n: 1, output_format: 'png', quality: req.imageQuality ?? 'auto',
+          model: req.model, prompt, ...(size ? { size } : {}), n: 1, output_format: 'png', quality: req.imageQuality ?? 'auto',
           ...(req.imageComplexity ? { complexity: req.imageComplexity } : {}),
         }
       }
-      const b: Record<string, unknown> = { model: req.model, prompt: req.prompt, size, response_format: 'url' }
+      const b: Record<string, unknown> = { model: req.model, prompt: req.prompt, ...(size ? { size } : {}), response_format: 'url' }
       if (!isApiYiGptImage25Vip) b.n = 1
       if (isApiYiGptImage25Vip) b.quality = 'high'
       if (req.negativePrompt) b.negative_prompt = req.negativePrompt

@@ -300,7 +300,7 @@ defineExpose({ open })
             <div class="zoom-info">{{ Math.round(resultScale * 100) }}%</div>
             <div class="strip-overlay detail-info-overlay">
               <span>模型: {{ modelDisplayName(currentTask.model) }}</span>
-              <span>参数: {{ currentTask.resolution }} / {{ currentTask.aspectRatio }}</span>
+              <span>参数: {{ currentTask.resolution }} / {{ currentTask.aspectRatio === 'auto' ? '自动' : currentTask.aspectRatio }}</span>
             </div>
             <div v-if="resultImages.length > 1" class="strip-overlay" style="bottom: 32px;">
               <DsThumbnail

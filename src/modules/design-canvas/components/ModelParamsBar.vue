@@ -34,7 +34,7 @@ function resolutionText(resolution: string) {
     <Select v-if="showRatio" :model-value="params.aspectRatio.value" @update:model-value="params.setAspectRatio(String($event))">
       <SelectTrigger size="sm" aria-label="画面比例"><SelectValue /></SelectTrigger>
       <SelectContent position="popper" align="start">
-        <SelectItem v-for="r in params.aspectRatios.value" :key="r" :value="r">{{ r }}</SelectItem>
+        <SelectItem v-for="r in params.aspectRatios.value" :key="r" :value="r">{{ r === 'auto' ? '自动' : r }}</SelectItem>
       </SelectContent>
     </Select>
     <Select :model-value="params.resolution.value" @update:model-value="params.setResolution(String($event))">

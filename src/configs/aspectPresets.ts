@@ -3,7 +3,7 @@
  * 只影响下拉里显示的文字，提交给后端的仍是原始比例 / 分辨率值。
  */
 const ASPECT_USAGE: Record<string, string> = {
-  'auto': '自动（跟随参考图）',
+  'auto': '自动',
   '1:1': '商品主图',
   '3:4': '详情页 / 小红书',
   '4:5': '小红书 / 竖版主图',
@@ -20,11 +20,18 @@ const RESOLUTION_LABEL: Record<string, string> = {
   '1K': '标准',
   '2K': '高清',
   '4K': '超清',
+  '8K': '极清',
 }
 
 /** 比例的用途名；不在映射里的返回空串，调用方只显示原始比例 */
 export function aspectUsage(ratio: string): string {
   return ASPECT_USAGE[ratio] ?? ''
+}
+
+/** 列表/详情中的简短比例文案：auto 显示为「自动」，其余原样返回 */
+export function aspectDisplayLabel(ratio: string | null | undefined): string {
+  if (!ratio) return ''
+  return ratio === 'auto' ? '自动' : ratio
 }
 
 /** 分辨率的清晰度名；不在映射里的返回空串 */

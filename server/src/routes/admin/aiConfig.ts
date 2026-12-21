@@ -138,6 +138,15 @@ function recordKeyCheck(keyId: number, ok: boolean) {
   db.prepare(`UPDATE api_provider_keys SET last_checked_at = CURRENT_TIMESTAMP, last_check_ok = ? WHERE id = ?`).run(ok ? 1 : 0, keyId)
 }
 
+function hasUnfinishedKeyTasks(keyId: number): boolean {
+  return !!db.prepare(`
+    SELECT 1 FROM generation_tasks WHERE provider_key_id = ? AND status NOT IN ('completed', 'failed')
+    UNION ALL
+    SELECT 1 FROM video_tasks WHERE provider_key_id = ? AND provider_code = 'toapis' AND status NOT IN ('completed', 'failed')
+    LIMIT 1
+  `).get(keyId, keyId)
+}
+
 // ── 适配器清单（前端下拉用）──
 
 adminAiConfigRouter.get('/adapters', (_req, res) => {
@@ -544,8 +553,7 @@ adminAiConfigRouter.patch('/keys/:id', (req: AuthRequest, res) => {
     const params: any[] = []
     if (name !== undefined) { fields.push('name = ?'); params.push(String(name).trim() || '未命名 Key') }
     if (key !== undefined) {
-      const active = db.prepare("SELECT 1 FROM generation_tasks WHERE provider_key_id = ? AND status NOT IN ('completed','failed') LIMIT 1").get(id)
-      if (active) { res.status(409).json({ success: false, error: '该 Key 仍有未结束任务，请添加新 Key，待旧任务结束后再更换' }); return }
+      if (hasUnfinishedKeyTasks(Number(id))) { res.status(409).json({ success: false, error: '该 Key 仍有未结束任务，请添加新 Key，待旧任务结束后再更换' }); return }
       const plain = String(key).trim()
       if (!plain) { res.status(400).json({ success: false, error: 'API Key 不能为空（留空表示不修改）' }); return }
       // 明文存储（F7）；轮换 Key 值沿用清空最近检测结果
@@ -591,8 +599,7 @@ adminAiConfigRouter.delete('/keys/:id', (req: AuthRequest, res) => {
     const { id } = req.params
     const row = db.prepare(`SELECT id FROM api_provider_keys WHERE id = ?`).get(id)
     if (!row) { res.status(404).json({ success: false, error: 'Key 不存在' }); return }
-    const active = db.prepare("SELECT 1 FROM generation_tasks WHERE provider_key_id = ? AND status NOT IN ('completed','failed') LIMIT 1").get(id)
-    if (active) { res.status(409).json({ success: false, error: '该 Key 仍有未结束任务，不能删除' }); return }
+    if (hasUnfinishedKeyTasks(Number(id))) { res.status(409).json({ success: false, error: '该 Key 仍有未结束任务，不能删除' }); return }
     db.prepare(`DELETE FROM api_provider_keys WHERE id = ?`).run(id)
     res.json({ success: true })
   } catch (err: any) {

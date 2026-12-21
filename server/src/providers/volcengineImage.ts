@@ -72,13 +72,14 @@ export const volcengineImageAdapter: ImageProviderAdapter = {
 
   async submitImageTask(req: ImageGenRequest, ctx: ProviderRuntimeConfig): Promise<ImageGenSubmitResult> {
     if (!ctx.apiKey) throw new ProviderCallError('未配置 API Key（请先在该渠道下设置主 Key）')
-    const size = toPixelSize(req.aspectRatio, req.resolution)
+    const isAutoAspect = !req.aspectRatio || req.aspectRatio === 'auto'
+    const size = isAutoAspect ? undefined : toPixelSize(req.aspectRatio, req.resolution)
     // 直接传模式：本地参考图转 base64 data URL（Ark image 数组官方支持）
     const imageUrls = await resolveUpstreamImageUrls('volcengine_image', req.imageUrls, { baseUrl: ctx.baseUrl, apiKey: ctx.apiKey })
     const body: Record<string, unknown> = {
       model: req.model,
       prompt: req.prompt,
-      size,
+      ...(size ? { size } : {}),
       response_format: 'url',
     }
     if (imageUrls.length > 0) body.image = imageUrls

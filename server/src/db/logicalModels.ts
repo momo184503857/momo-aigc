@@ -1,5 +1,8 @@
 import { db } from './index.js'
 import { SUNBURST_MODEL } from '../providers/sunburstOptions.js'
+import {
+  HAPPYWAN_MODEL, HAPPYWAN_VIDEO_PARAMS, MAGI_MODEL, MAGI_VIDEO_PARAMS, SEEDANCE_25_MODEL, SEEDANCE_25_VIDEO_PARAMS,
+} from '../providers/videoProtocol.js'
 
 /**
  * 逻辑模型清单（平台代码内置，唯一事实源）。
@@ -12,9 +15,9 @@ import { SUNBURST_MODEL } from '../providers/sunburstOptions.js'
  * 新增/调整逻辑模型 = 修改本清单后重启服务。
  */
 
-const ASPECTS_10 = ['1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3:2', '21:9']
-const ASPECTS_GPT_IMAGE_25 = ['1:1', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', '2:1', '1:2', '21:9', '9:21']
-const ASPECTS_14 = ['1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3:2', '1:4', '4:1', '1:8', '8:1', '21:9']
+const ASPECTS_10 = ['auto', '1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3:2', '21:9']
+const ASPECTS_GPT_IMAGE_25 = ['auto', '1:1', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', '2:1', '1:2', '21:9', '9:21']
+const ASPECTS_14 = ['auto', '1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3:2', '1:4', '4:1', '1:8', '8:1', '21:9']
 const IMAGE_26_DEFAULT_PARAMS = {
   resolutions: ['1K', '2K', '4K'],
   aspectRatios: ASPECTS_10,
@@ -42,9 +45,9 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
     default_params: {
       resolutions: ['1K', '2K', '4K'],
       aspectRatiosByResolution: {
-        '1K': ['1:1', '4:3', '3:4'],
-        '2K': ['1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3:2', '21:9'],
-        '4K': ['16:9', '9:16', '21:9', '4:3', '3:4', '2:3', '3:2'],
+        '1K': ['auto', '1:1', '4:3', '3:4'],
+        '2K': ['auto', '1:1', '16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '2:3', '3:2', '21:9'],
+        '4K': ['auto', '16:9', '9:16', '21:9', '4:3', '3:4', '2:3', '3:2'],
       },
       aspectRatios: ASPECTS_10,
       maxReferenceImages: 14,
@@ -87,6 +90,18 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
       maxReferenceImages: 14,
       maxPromptChars: 32000,
     },
+  },
+  {
+    code: 'gemini-nano-banana-3',
+    name: 'banana3',
+    kind: 'image',
+    default_params: {
+      resolutions: ['1K', '2K', '4K', '8K'],
+      aspectRatios: ASPECTS_14,
+      maxReferenceImages: 14,
+      maxPromptChars: 32000,
+    },
+    sale_pricing: { '1K': 0.14, '2K': 0.18, '4K': 0.28, '8K': 0.42 },
   },
   {
     code: 'gemini-3-pro-image-preview',
@@ -191,6 +206,12 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
     },
   },
   {
+    code: HAPPYWAN_MODEL,
+    name: 'HappyWan',
+    kind: 'video',
+    default_params: HAPPYWAN_VIDEO_PARAMS,
+  },
+  {
     code: 'kling-4.0',
     name: '可灵 4.0',
     kind: 'video',
@@ -292,6 +313,8 @@ export const CANONICAL_LOGICAL_MODELS: LogicalModelSeed[] = [
       promptExpansionDefault: 'balanced',
     },
   },
+  { code: MAGI_MODEL, name: 'MAGI-2', kind: 'video', default_params: MAGI_VIDEO_PARAMS },
+  { code: SEEDANCE_25_MODEL, name: 'Seedance 2.5', kind: 'video', default_params: SEEDANCE_25_VIDEO_PARAMS },
   { code: 'gpt-5.5', name: 'GPT-5.5', kind: 'text', default_params: {} },
   { code: 'gemini-3-flash', name: 'Gemini 3 Flash', kind: 'text', default_params: {} },
   { code: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', kind: 'text', default_params: {} },

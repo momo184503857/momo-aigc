@@ -49,7 +49,7 @@ export interface ProviderRow {
   status: string
 }
 
-const ASPECT_RE = /^\d{1,3}:\d{1,3}$/
+const ASPECT_RE = /^(auto|\d{1,3}:\d{1,3})$/
 
 export function parseParams(json: string | null | undefined): CapabilityParams | null {
   if (!json) return null
@@ -73,13 +73,13 @@ export function validateCapabilityParams(p: unknown, opts: { requireFull?: boole
     for (const [res, list] of Object.entries(c.aspectRatiosByResolution)) {
       if (!c.resolutions.includes(res)) return `aspectRatiosByResolution 含未知分辨率键 ${res}`
       if (!Array.isArray(list) || (list as unknown[]).some((a) => typeof a !== 'string' || !ASPECT_RE.test(a))) {
-        return `分辨率 ${res} 的宽高比列表格式非法（应为 "w:h" 字符串数组）`
+        return `分辨率 ${res} 的宽高比列表格式非法（应为 "auto" 或 "w:h" 字符串数组）`
       }
     }
   }
   if (c.aspectRatios !== undefined) {
     if (!Array.isArray(c.aspectRatios) || c.aspectRatios.some((a) => typeof a !== 'string' || !ASPECT_RE.test(a))) {
-      return 'aspectRatios 必须为 "w:h" 字符串数组'
+      return 'aspectRatios 必须为 "auto" 或 "w:h" 字符串数组'
     }
   }
   if (opts.requireFull && !c.aspectRatiosByResolution && !c.aspectRatios) {

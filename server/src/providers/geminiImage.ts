@@ -31,9 +31,9 @@ const chatAdapter = createOpenAiCompatAdapter({
   chatPath: '/v1/chat/completions',
 })
 
-/** 项目分辨率档位 → Gemini imageSize 合法值（Gemini 无 512 档，防御性升到 1K） */
+/** 项目分辨率档位 → Gemini imageSize 合法值（Gemini 无 512 档，防御性升到 1K；Nano Banana 3 支持 8K） */
 function toImageSize(resolution: string): string {
-  return resolution === '1K' || resolution === '2K' || resolution === '4K' ? resolution : '1K'
+  return resolution === '1K' || resolution === '2K' || resolution === '4K' || resolution === '8K' ? resolution : '1K'
 }
 
 export const geminiImageAdapter: ImageProviderAdapter = {
@@ -85,9 +85,13 @@ export const geminiImageAdapter: ImageProviderAdapter = {
       inlineData: { mimeType: r.mimeType, data: r.base64 },
     }))
     parts.push({ text: req.prompt })
+    const imageConfig: Record<string, string> = { imageSize: toImageSize(req.resolution) }
+    if (req.aspectRatio && req.aspectRatio !== 'auto') {
+      imageConfig.aspectRatio = req.aspectRatio
+    }
     const body = {
       contents: [{ role: 'user', parts }],
-      generationConfig: { imageConfig: { aspectRatio: req.aspectRatio, imageSize: toImageSize(req.resolution) } },
+      generationConfig: { imageConfig },
     }
     const url = joinUrl(ctx.baseUrl, `/v1beta/models/${encodeURIComponent(req.model)}:generateContent`)
     const result = await postJson(url, { 'x-goog-api-key': ctx.apiKey }, body, 600_000)

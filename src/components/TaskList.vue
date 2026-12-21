@@ -229,7 +229,8 @@ function showResultThumb(task: TaskItem) {
 }
 
 function aspectLabel(task: TaskItem): string {
-  const parts = [task.resolution, task.aspectRatio].filter(Boolean)
+  const ratio = task.aspectRatio === 'auto' ? '自动' : task.aspectRatio
+  const parts = [task.resolution, ratio].filter(Boolean)
   return parts.join(' / ') || '-'
 }
 

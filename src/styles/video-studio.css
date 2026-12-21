@@ -1,0 +1,2065 @@
+/* ==========================================================================
+   Momo Cinema Studio — Dual-Mode Optical Design System
+   - [data-vs-theme='light']: Daylight Architectural Studio (Leica White × Dieter Rams)
+   - [data-vs-theme='dark']:  Obsidian Optical Darkroom (Cinema Grading Suite)
+   Scoped strictly under .vs-studio and .vs-popover inside .ds-theme.
+   ========================================================================== */
+
+/* ---------- Shared Structure & Darkroom Tokens (Default / Dark) ---------- */
+
+.vs-studio,
+.vs-popover {
+  --vs-bg: #08090c;
+  --vs-bg-glow-top: rgba(255, 255, 255, 0.045);
+  --vs-bg-glow-bottom: color-mix(in srgb, var(--ds-brand, #ff7a00) 7%, transparent);
+  --vs-dot-color: rgba(255, 255, 255, 0.032);
+  --vs-slate-bg: rgba(10, 11, 15, 0.76);
+  --vs-reel-bg: rgba(12, 13, 18, 0.78);
+  --vs-dock-fade: rgba(8, 9, 12, 0.96);
+  --vs-dock-fade-end: rgba(8, 9, 12, 0);
+  --vs-surface: rgba(20, 22, 29, 0.86);
+  --vs-surface-card: rgba(255, 255, 255, 0.032);
+  --vs-surface-card-hover: rgba(255, 255, 255, 0.068);
+  --vs-surface-elevated: rgba(255, 255, 255, 0.055);
+  --vs-surface-popover: rgba(16, 18, 25, 0.96);
+  --vs-surface-picker: rgba(18, 20, 27, 0.97);
+  --vs-control: rgba(255, 255, 255, 0.045);
+  --vs-control-hover: rgba(255, 255, 255, 0.088);
+  --vs-control-active: rgba(255, 255, 255, 0.16);
+  --vs-control-model: rgba(255, 255, 255, 0.08);
+  --vs-prompt-well: rgba(255, 255, 255, 0.025);
+  --vs-prompt-well-border: rgba(255, 255, 255, 0.065);
+  --vs-border: rgba(255, 255, 255, 0.085);
+  --vs-border-subtle: rgba(255, 255, 255, 0.06);
+  --vs-border-strong: rgba(255, 255, 255, 0.17);
+  --vs-border-active: rgba(255, 255, 255, 0.24);
+  --vs-vf-bg: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.055), rgba(10, 11, 15, 0.78) 72%), linear-gradient(180deg, rgba(255, 255, 255, 0.038), rgba(255, 255, 255, 0.01));
+  --vs-vf-grid: rgba(255, 255, 255, 0.048);
+  --vs-vf-corner: rgba(255, 255, 255, 0.46);
+  --vs-vf-osd: rgba(255, 255, 255, 0.66);
+  --vs-dev-bg: radial-gradient(ellipse 65% 55% at 50% 45%, color-mix(in srgb, var(--ds-brand, #ff7a00) 11%, transparent), transparent 72%), #0c0d12;
+  --vs-dev-beam-edge: rgba(255, 255, 255, 0.045);
+  --vs-dev-beam-core: color-mix(in srgb, var(--ds-brand, #ff7a00) 18%, transparent);
+  --vs-failed-bg: radial-gradient(ellipse 60% 50% at 50% 40%, rgba(248, 113, 113, 0.09), transparent 72%), #0f1015;
+  --vs-failed-text: #fca5a5;
+  --vs-drop-bg: rgba(8, 9, 12, 0.86);
+  --vs-ink: #f5f5f7;
+  --vs-ink-active: #ffffff;
+  --vs-ink-secondary: #a8adb9;
+  --vs-ink-muted: #848a98;
+  --vs-rec: #ff453a;
+  --vs-amber: #f59e0b;
+  --vs-amber-ink: #fbbf24;
+  --vs-amber-bg: rgba(245, 158, 11, 0.12);
+  --vs-amber-border: rgba(245, 158, 11, 0.3);
+  --vs-emerald: #34d399;
+  --vs-emerald-bg: rgba(52, 211, 153, 0.09);
+  --vs-emerald-border: rgba(52, 211, 153, 0.28);
+  --vs-danger: #f87171;
+  --vs-danger-bg: rgba(248, 113, 113, 0.12);
+  --vs-danger-border: rgba(248, 113, 113, 0.25);
+  --vs-cta-bg: #f5f5f7;
+  --vs-cta-bg-hover: #ffffff;
+  --vs-cta-ink: #090a0d;
+  --vs-cta-border: rgba(255, 255, 255, 0.9);
+  --vs-cta-shadow: 0 8px 24px -6px rgba(255, 255, 255, 0.28);
+  --vs-cta-shadow-hover: 0 10px 28px -4px rgba(255, 255, 255, 0.42);
+  --vs-brand-soft: color-mix(in srgb, var(--ds-brand, #ff7a00) 14%, transparent);
+  --vs-brand-border: color-mix(in srgb, var(--ds-brand, #ff7a00) 48%, transparent);
+  --vs-brand-text: color-mix(in srgb, var(--ds-brand, #ff7a00) 90%, #ffffff);
+  --vs-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 10px rgba(0, 0, 0, 0.45);
+  --vs-shadow-dock: 0 24px 64px -16px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --vs-shadow-dock-focus: 0 28px 72px -16px rgba(0, 0, 0, 0.84), 0 0 0 1px rgba(255, 255, 255, 0.18), 0 0 0 4px var(--vs-brand-soft), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --vs-shadow-stage: 0 32px 84px -24px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --vs-shadow-pop: 0 24px 60px -12px rgba(0, 0, 0, 0.84), 0 0 0 1px rgba(255, 255, 255, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --vs-thumb-bg: #050507;
+  --vs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
+  color: var(--vs-ink);
+  font-family: var(--ds-font);
+}
+
+/* ---------- Daylight Architectural Studio Light Theme ---------- */
+
+.vs-studio[data-vs-theme='light'],
+.vs-popover[data-vs-theme='light'] {
+  --vs-bg: #f5f5f3;
+  --vs-bg-glow-top: rgba(255, 255, 255, 0.96);
+  --vs-bg-glow-bottom: color-mix(in srgb, var(--ds-brand, #eb6600) 6%, transparent);
+  --vs-dot-color: rgba(23, 21, 15, 0.055);
+  --vs-slate-bg: rgba(255, 255, 255, 0.82);
+  --vs-reel-bg: rgba(255, 255, 255, 0.76);
+  --vs-dock-fade: rgba(245, 245, 243, 0.96);
+  --vs-dock-fade-end: rgba(245, 245, 243, 0);
+  --vs-surface: rgba(255, 255, 255, 0.92);
+  --vs-surface-card: rgba(255, 255, 255, 0.88);
+  --vs-surface-card-hover: #ffffff;
+  --vs-surface-elevated: rgba(23, 21, 15, 0.045);
+  --vs-surface-popover: rgba(255, 255, 255, 0.98);
+  --vs-surface-picker: rgba(255, 255, 255, 0.98);
+  --vs-control: rgba(23, 21, 15, 0.04);
+  --vs-control-hover: rgba(23, 21, 15, 0.08);
+  --vs-control-active: #ffffff;
+  --vs-control-model: rgba(23, 21, 15, 0.06);
+  --vs-prompt-well: rgba(23, 21, 15, 0.024);
+  --vs-prompt-well-border: rgba(23, 21, 15, 0.075);
+  --vs-border: rgba(23, 21, 15, 0.09);
+  --vs-border-subtle: rgba(23, 21, 15, 0.06);
+  --vs-border-strong: rgba(23, 21, 15, 0.18);
+  --vs-border-active: rgba(23, 21, 15, 0.14);
+  --vs-vf-bg: radial-gradient(circle at 50% 42%, #ffffff, #f8f8f6 76%), linear-gradient(180deg, #ffffff, #f5f4f0);
+  --vs-vf-grid: rgba(23, 21, 15, 0.055);
+  --vs-vf-corner: rgba(23, 21, 15, 0.36);
+  --vs-vf-osd: rgba(23, 21, 15, 0.56);
+  --vs-dev-bg: radial-gradient(ellipse 65% 55% at 50% 45%, color-mix(in srgb, var(--ds-brand, #eb6600) 9%, transparent), transparent 72%), #ffffff;
+  --vs-dev-beam-edge: rgba(23, 21, 15, 0.025);
+  --vs-dev-beam-core: color-mix(in srgb, var(--ds-brand, #eb6600) 14%, transparent);
+  --vs-failed-bg: radial-gradient(ellipse 60% 50% at 50% 40%, rgba(180, 35, 24, 0.06), transparent 72%), #ffffff;
+  --vs-failed-text: #b42318;
+  --vs-drop-bg: rgba(248, 248, 246, 0.9);
+  --vs-ink: #17150f;
+  --vs-ink-active: #17150f;
+  --vs-ink-secondary: #56534c;
+  --vs-ink-muted: #726e65;
+  --vs-rec: #e11d48;
+  --vs-amber: #d97706;
+  --vs-amber-ink: #92400e;
+  --vs-amber-bg: rgba(217, 119, 6, 0.1);
+  --vs-amber-border: rgba(217, 119, 6, 0.28);
+  --vs-emerald: #146c43;
+  --vs-emerald-bg: rgba(20, 108, 67, 0.08);
+  --vs-emerald-border: rgba(20, 108, 67, 0.22);
+  --vs-danger: #b42318;
+  --vs-danger-bg: rgba(180, 35, 24, 0.08);
+  --vs-danger-border: rgba(180, 35, 24, 0.22);
+  --vs-cta-bg: #17150f;
+  --vs-cta-bg-hover: #2c2921;
+  --vs-cta-ink: #ffffff;
+  --vs-cta-border: #17150f;
+  --vs-cta-shadow: 0 8px 22px -6px rgba(23, 21, 15, 0.34);
+  --vs-cta-shadow-hover: 0 10px 26px -4px rgba(23, 21, 15, 0.45);
+  --vs-brand-soft: color-mix(in srgb, var(--ds-brand, #eb6600) 11%, transparent);
+  --vs-brand-border: color-mix(in srgb, var(--ds-brand, #eb6600) 42%, transparent);
+  --vs-brand-text: var(--ds-brand, #eb6600);
+  --vs-seg-shadow: 0 1px 3px rgba(23, 21, 15, 0.08), 0 4px 12px -4px rgba(23, 21, 15, 0.1);
+  --vs-shadow-dock: 0 20px 56px -18px rgba(23, 21, 15, 0.16), 0 0 0 1px rgba(23, 21, 15, 0.09), inset 0 1px 0 #ffffff;
+  --vs-shadow-dock-focus: 0 24px 64px -18px rgba(23, 21, 15, 0.2), 0 0 0 1px rgba(23, 21, 15, 0.16), 0 0 0 4px var(--vs-brand-soft), inset 0 1px 0 #ffffff;
+  --vs-shadow-stage: 0 24px 64px -24px rgba(23, 21, 15, 0.14), 0 0 0 1px rgba(23, 21, 15, 0.08), inset 0 1px 0 #ffffff;
+  --vs-shadow-pop: 0 20px 54px -14px rgba(23, 21, 15, 0.2), 0 0 0 1px rgba(23, 21, 15, 0.1);
+  --vs-thumb-bg: #17181d;
+  color-scheme: light;
+}
+
+/* ---------- Root Full-Bleed Cinema Shell ---------- */
+
+.vs-studio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 74% 50% at 50% 6%, var(--vs-bg-glow-top), transparent 70%),
+    radial-gradient(ellipse 46% 36% at 50% 96%, var(--vs-bg-glow-bottom), transparent 72%),
+    var(--vs-bg);
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+.vs-studio::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(var(--vs-dot-color) 1px, transparent 0);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 75% 75% at 50% 45%, rgba(0, 0, 0, 0.6), transparent 100%);
+  z-index: 0;
+}
+
+.vs-studio [data-slot='button'],
+.vs-popover [data-slot='button'] {
+  cursor: pointer;
+}
+
+/* ---------- Top Cinema Slate Bar ---------- */
+
+.vs-slate {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 54px;
+  padding: 0 20px;
+  flex-shrink: 0;
+  background: var(--vs-slate-bg);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--vs-border);
+}
+
+.vs-slate-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vs-rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--vs-control);
+  border: 1px solid var(--vs-border);
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--vs-ink-secondary);
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.vs-rec-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--vs-rec);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--vs-rec) 65%, transparent);
+}
+
+.vs-rec-dot--idle {
+  background: var(--vs-emerald);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--vs-emerald) 55%, transparent);
+}
+
+.vs-slate-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--vs-ink);
+  white-space: nowrap;
+}
+
+.vs-slate-spec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--vs-control);
+  border: 1px solid var(--vs-border-subtle);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vs-slate-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vs-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--vs-control);
+  border: 1px solid var(--vs-border);
+}
+
+.vs-seg-btn {
+  height: 28px !important;
+  padding: 0 11px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--vs-ink-secondary) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.vs-seg-btn:hover {
+  color: var(--vs-ink) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.vs-seg-btn--active,
+.vs-seg-btn--active:hover {
+  color: var(--vs-ink-active) !important;
+  background: var(--vs-control-active) !important;
+  border-color: var(--vs-border-active) !important;
+  box-shadow: var(--vs-seg-shadow);
+}
+
+.vs-seg-btn--xs {
+  height: 24px !important;
+  padding: 0 7px !important;
+  font-size: 11px !important;
+}
+
+.vs-slate-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vs-queue-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--vs-amber-bg);
+  border: 1px solid var(--vs-amber-border);
+  color: var(--vs-amber-ink);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.vs-icon-btn {
+  height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 9px !important;
+  background: var(--vs-control) !important;
+  border: 1px solid var(--vs-border) !important;
+  color: var(--vs-ink-secondary) !important;
+  font-size: 12px !important;
+  transition: all 160ms ease;
+}
+
+.vs-icon-btn:hover {
+  background: var(--vs-control-hover) !important;
+  border-color: var(--vs-border-strong) !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-icon-btn--active {
+  background: var(--vs-control-active) !important;
+  border-color: var(--vs-border-active) !important;
+  color: var(--vs-ink-active) !important;
+  box-shadow: var(--vs-seg-shadow);
+}
+
+/* ---------- Workspace Body: Stage + Filmstrip Rail ---------- */
+
+.vs-workspace {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.vs-main-column {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---------- Central Hero Screening Stage ---------- */
+
+.vs-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 28px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vs-border-strong) transparent;
+}
+
+.vs-stage--gallery {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 22px 28px 28px;
+}
+
+/* Optical Viewfinder Frame (Empty / Standby Composition) */
+
+.vs-viewfinder-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 900px;
+  gap: 18px;
+}
+
+.vs-viewfinder {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: min(100%, 760px);
+  height: clamp(236px, 38vh, 380px);
+  width: auto;
+  aspect-ratio: var(--vs-aspect, 16 / 9);
+  min-width: 240px;
+  border-radius: 20px;
+  background: var(--vs-vf-bg);
+  border: 1px solid var(--vs-border);
+  box-shadow: var(--vs-shadow-stage);
+  overflow: hidden;
+  transition: aspect-ratio 340ms var(--vs-ease), width 340ms var(--vs-ease), height 340ms var(--vs-ease);
+}
+
+.vs-vf-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent 33.2%, var(--vs-vf-grid) 33.3%, transparent 33.4%, transparent 66.5%, var(--vs-vf-grid) 66.6%, transparent 66.7%),
+    linear-gradient(to bottom, transparent 33.2%, var(--vs-vf-grid) 33.3%, transparent 33.4%, transparent 66.5%, var(--vs-vf-grid) 66.6%, transparent 66.7%);
+}
+
+.vs-vf-corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  border-color: var(--vs-vf-corner);
+  border-style: solid;
+  border-width: 0;
+}
+
+.vs-vf-corner--tl { top: 14px; left: 14px; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 3px; }
+.vs-vf-corner--tr { top: 14px; right: 14px; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 3px; }
+.vs-vf-corner--bl { bottom: 14px; left: 14px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 3px; }
+.vs-vf-corner--br { bottom: 14px; right: 14px; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 3px; }
+
+.vs-vf-osd-top,
+.vs-vf-osd-bottom {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  color: var(--vs-vf-osd);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.vs-vf-osd-top { top: 16px; }
+.vs-vf-osd-bottom { bottom: 16px; }
+
+.vs-vf-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 32px;
+  text-align: center;
+}
+
+.vs-vf-crosshair {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vs-surface-elevated);
+  border: 1px solid var(--vs-border-strong);
+  color: var(--vs-ink);
+  margin-bottom: 2px;
+}
+
+.vs-vf-headline {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--vs-ink);
+  margin: 0;
+}
+
+.vs-vf-sub {
+  font-size: 12px;
+  color: var(--vs-ink-secondary);
+  max-width: 340px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* Quick Director Storyboard Presets */
+.vs-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.vs-preset-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  height: auto !important;
+  padding: 11px 13px !important;
+  border-radius: 13px !important;
+  background: var(--vs-surface-card) !important;
+  border: 1px solid var(--vs-border) !important;
+  text-align: left !important;
+  white-space: normal !important;
+  transition: transform 200ms var(--vs-ease), background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.vs-preset-card:hover {
+  background: var(--vs-surface-card-hover) !important;
+  border-color: var(--vs-border-strong) !important;
+  box-shadow: var(--vs-seg-shadow);
+  transform: translateY(-2px);
+}
+
+.vs-preset-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 6px;
+}
+
+.vs-preset-tag {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  color: var(--vs-ink-muted);
+  letter-spacing: 0.04em;
+}
+
+.vs-preset-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--vs-ink);
+  line-height: 1.3;
+}
+
+.vs-preset-desc {
+  font-size: 11.5px;
+  color: var(--vs-ink-secondary);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- Theater Screening Mode (Selected Task Player) ---------- */
+
+.vs-screening {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 960px;
+  gap: 14px;
+  min-height: 0;
+}
+
+.vs-player-frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  border-radius: 18px;
+  background: #050507;
+  border: 1px solid var(--vs-border);
+  box-shadow: var(--vs-shadow-stage);
+  overflow: hidden;
+}
+
+.vs-player-video {
+  display: block;
+  width: 100%;
+  max-height: clamp(260px, 47vh, 520px);
+  object-fit: contain;
+  background: #000000;
+}
+
+/* Rendering / Developing Film Visualizer */
+.vs-developing {
+  position: relative;
+  width: 100%;
+  min-height: 290px;
+  max-height: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 28px;
+  border-radius: 18px;
+  background: var(--vs-dev-bg);
+  border: 1px solid var(--vs-border);
+  box-shadow: var(--vs-shadow-stage);
+  overflow: hidden;
+  gap: 14px;
+}
+
+.vs-scanbeam {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--vs-dev-beam-edge) 48%,
+    var(--vs-dev-beam-core) 50%,
+    var(--vs-dev-beam-edge) 52%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: vs-scan 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes vs-scan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.vs-dev-percent {
+  position: relative;
+  z-index: 2;
+  font-family: var(--ds-font-mono);
+  font-size: 46px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--vs-ink);
+}
+
+.vs-dev-status {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--vs-ink-secondary);
+}
+
+.vs-dev-steps {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.vs-dev-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--vs-ink-muted);
+  background: var(--vs-control);
+  border: 1px solid var(--vs-border-subtle);
+}
+
+.vs-dev-step--done {
+  color: var(--vs-emerald);
+  border-color: var(--vs-emerald-border);
+  background: var(--vs-emerald-bg);
+}
+
+.vs-dev-step--active {
+  color: var(--vs-ink);
+  border-color: var(--vs-brand-border);
+  background: var(--vs-brand-soft);
+}
+
+.vs-dev-bar {
+  position: relative;
+  z-index: 2;
+  width: min(340px, 82%);
+  height: 3px;
+  border-radius: 999px;
+  background: var(--vs-border);
+  overflow: hidden;
+}
+
+.vs-dev-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ds-brand, #ff7a00), var(--vs-ink));
+  transition: width 400ms var(--vs-ease);
+}
+
+/* Failed Diagnostic Stage */
+.vs-failed-stage {
+  width: 100%;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  border-radius: 18px;
+  background: var(--vs-failed-bg);
+  border: 1px solid var(--vs-danger-border);
+  box-shadow: var(--vs-shadow-stage);
+  text-align: center;
+}
+
+.vs-failed-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vs-danger-bg);
+  color: var(--vs-danger);
+}
+
+.vs-failed-msg {
+  font-size: 13px;
+  color: var(--vs-failed-text);
+  max-width: 520px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* Film Slate Metadata & Action Strip beneath player */
+.vs-meta-strip {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--vs-surface-card);
+  border: 1px solid var(--vs-border);
+}
+
+.vs-meta-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vs-meta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vs-chip-mono {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--vs-surface-elevated);
+  border: 1px solid var(--vs-border-subtle);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink-secondary);
+}
+
+.vs-chip-model {
+  color: var(--vs-ink);
+  font-weight: 600;
+  font-family: var(--ds-font);
+  background: var(--vs-control-model);
+}
+
+.vs-meta-prompt {
+  margin: 0;
+  font-size: 13px;
+  color: var(--vs-ink-secondary);
+  line-height: 1.55;
+  word-break: break-word;
+  cursor: pointer;
+}
+
+.vs-meta-prompt--clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vs-meta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vs-action-pill {
+  height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 9px !important;
+  background: var(--vs-control) !important;
+  border: 1px solid var(--vs-border) !important;
+  color: var(--vs-ink) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  transition: all 160ms ease;
+}
+
+.vs-action-pill:hover {
+  background: var(--vs-control-hover) !important;
+  border-color: var(--vs-border-strong) !important;
+}
+
+.vs-action-pill--primary {
+  background: var(--vs-brand-soft) !important;
+  border-color: var(--vs-brand-border) !important;
+  color: var(--vs-ink) !important;
+  font-weight: 600 !important;
+}
+
+.vs-action-pill--primary:hover {
+  background: color-mix(in srgb, var(--ds-brand, #ff7a00) 22%, var(--vs-control)) !important;
+  border-color: var(--ds-brand, #ff7a00) !important;
+}
+
+/* ---------- Gallery Wall Mode ---------- */
+
+.vs-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.vs-gallery-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 15px;
+  background: var(--vs-surface-card);
+  border: 1px solid var(--vs-border);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 200ms var(--vs-ease), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.vs-gallery-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--vs-border-strong);
+  background: var(--vs-surface-card-hover);
+  box-shadow: var(--vs-seg-shadow);
+}
+
+.vs-gallery-card--selected {
+  border-color: var(--vs-brand-border);
+  box-shadow: 0 0 0 1px var(--vs-brand-border);
+}
+
+.vs-gallery-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--vs-thumb-bg);
+  color: #f5f5f7;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vs-gallery-thumb .vs-dev-status {
+  color: #e4e6ec;
+}
+
+.vs-gallery-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vs-gallery-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.35), transparent 65%);
+  opacity: 0.78;
+  transition: opacity 180ms ease;
+}
+
+.vs-gallery-card:hover .vs-gallery-play {
+  opacity: 1;
+}
+
+.vs-gallery-play-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 16, 22, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.vs-gallery-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.vs-gallery-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vs-gallery-prompt {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vs-ink-secondary);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vs-gallery-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  margin-top: auto;
+  border-top: 1px solid var(--vs-border-subtle);
+}
+
+.vs-gallery-meta {
+  font-family: var(--ds-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vs-card-reuse-btn {
+  height: 26px !important;
+  padding: 0 9px !important;
+  border-radius: 7px !important;
+  gap: 4px !important;
+  background: var(--vs-brand-soft) !important;
+  border: 1px solid var(--vs-brand-border) !important;
+  color: var(--vs-ink) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.vs-card-reuse-btn:hover {
+  background: color-mix(in srgb, var(--ds-brand, #ff7a00) 22%, var(--vs-control)) !important;
+  border-color: var(--ds-brand, #ff7a00) !important;
+}
+
+/* ---------- Right Filmstrip Reel Sidebar ---------- */
+
+.vs-reel {
+  width: 288px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--vs-reel-bg);
+  backdrop-filter: blur(20px);
+  border-left: 1px solid var(--vs-border);
+}
+
+.vs-reel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--vs-border);
+  flex-shrink: 0;
+}
+
+.vs-reel-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--vs-ink);
+}
+
+.vs-reel-count {
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink-muted);
+}
+
+.vs-reel-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vs-border-strong) transparent;
+}
+
+.vs-reel-item {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--vs-surface-card);
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.vs-reel-item:hover {
+  background: var(--vs-surface-card-hover);
+  border-color: var(--vs-border);
+}
+
+.vs-reel-item--active {
+  background: var(--vs-surface-card-hover);
+  border-color: var(--vs-brand-border);
+  box-shadow: var(--vs-seg-shadow);
+}
+
+.vs-reel-thumb {
+  position: relative;
+  width: 82px;
+  height: 54px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--vs-thumb-bg);
+  color: #f5f5f7;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--vs-border-subtle);
+}
+
+.vs-reel-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vs-reel-progress-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.vs-reel-progress-fill {
+  height: 100%;
+  background: var(--vs-amber);
+  transition: width 300ms ease;
+}
+
+.vs-reel-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+}
+
+.vs-reel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.vs-reel-model {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--vs-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vs-reel-prompt {
+  font-size: 11px;
+  color: var(--vs-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vs-reel-specs {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vs-reel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vs-reel-reuse-btn {
+  height: 20px !important;
+  padding: 0 6px !important;
+  border-radius: 5px !important;
+  gap: 3px !important;
+  background: var(--vs-control) !important;
+  border: 1px solid var(--vs-border) !important;
+  color: var(--vs-ink-secondary) !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: opacity 150ms ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.vs-reel-item:hover .vs-reel-reuse-btn,
+.vs-reel-item--active .vs-reel-reuse-btn,
+.vs-reel-reuse-btn:focus-visible {
+  opacity: 1;
+}
+
+.vs-reel-reuse-btn:hover {
+  background: var(--vs-brand-soft) !important;
+  border-color: var(--vs-brand-border) !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.vs-status-dot--completed { background: var(--vs-emerald); }
+.vs-status-dot--running { background: var(--vs-amber); box-shadow: 0 0 6px color-mix(in srgb, var(--vs-amber) 60%, transparent); }
+.vs-status-dot--failed { background: var(--vs-danger); }
+
+.vs-reel-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--vs-ink-muted);
+  font-size: 12px;
+}
+
+/* ---------- Floating Glass Director Composer Dock ---------- */
+
+.vs-dock-region {
+  position: relative;
+  z-index: 15;
+  flex-shrink: 0;
+  padding: 0 24px 18px;
+  display: flex;
+  justify-content: center;
+  background: linear-gradient(to top, var(--vs-dock-fade) 58%, var(--vs-dock-fade-end) 100%);
+}
+
+.vs-dock {
+  width: 100%;
+  max-width: 920px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--vs-surface);
+  backdrop-filter: blur(28px) saturate(145%);
+  box-shadow: var(--vs-shadow-dock);
+  transition: box-shadow 220ms var(--vs-ease), background-color 200ms ease;
+}
+
+.vs-dock:focus-within {
+  box-shadow: var(--vs-shadow-dock-focus);
+}
+
+.vs-dock--reused {
+  animation: vs-dock-reuse-pulse 900ms var(--vs-ease);
+}
+
+@keyframes vs-dock-reuse-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ds-brand, #ff7a00) 0%, transparent), var(--vs-shadow-dock);
+  }
+  28% {
+    box-shadow: 0 0 0 2px var(--ds-brand, #ff7a00), 0 0 28px color-mix(in srgb, var(--ds-brand, #ff7a00) 24%, transparent), var(--vs-shadow-dock-focus);
+  }
+  100% {
+    box-shadow: var(--vs-shadow-dock-focus);
+  }
+}
+
+/* Top Layer: Multimodal Magnetic Asset Rail */
+.vs-asset-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px 9px;
+  border-bottom: 1px solid var(--vs-border-subtle);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.vs-asset-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.vs-asset-add {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  height: 44px !important;
+  padding: 0 14px !important;
+  border-radius: 12px !important;
+  background: var(--vs-control) !important;
+  border: 1px dashed var(--vs-border-strong) !important;
+  color: var(--vs-ink-secondary) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  flex-shrink: 0;
+  transition: all 160ms ease;
+}
+
+.vs-asset-add:hover {
+  background: var(--vs-control-hover) !important;
+  border-color: var(--vs-brand-border) !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-asset-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 4px 8px 4px 5px;
+  border-radius: 12px;
+  background: var(--vs-surface-elevated);
+  border: 1px solid var(--vs-border);
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.vs-asset-chip:hover {
+  background: var(--vs-control-hover);
+  border-color: var(--vs-border-strong);
+}
+
+.vs-asset-trigger {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  height: 36px !important;
+  padding: 0 4px 0 0 !important;
+  background: transparent !important;
+  border: none !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-asset-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--vs-control);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--vs-ink-secondary);
+}
+
+.vs-asset-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.vs-asset-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--vs-ink);
+}
+
+.vs-asset-dur {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink-muted);
+}
+
+.vs-asset-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.vs-asset-op-btn {
+  width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  color: var(--vs-ink-muted) !important;
+  background: transparent !important;
+}
+
+.vs-asset-op-btn:hover {
+  color: var(--vs-ink) !important;
+  background: var(--vs-control-hover) !important;
+}
+
+.vs-quota-text {
+  margin-left: auto;
+  font-family: var(--ds-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink-muted);
+  white-space: nowrap;
+  padding-left: 8px;
+}
+
+/* Middle Layer: Director Script Input Box with Bottom-Right Anchored Counter */
+.vs-prompt-stage {
+  position: relative;
+  padding: 10px 12px 6px;
+}
+
+.vs-prompt-shell {
+  position: relative;
+  border-radius: 13px;
+  padding: 10px 14px 28px;
+  background: var(--vs-prompt-well);
+  border: 1px solid var(--vs-prompt-well-border);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.vs-prompt-shell:focus-within {
+  border-color: var(--vs-border-strong);
+}
+
+.vs-prompt-corner {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.vs-textarea {
+  width: 100% !important;
+  min-height: 62px !important;
+  max-height: 156px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--vs-ink) !important;
+  font-size: 14px !important;
+  line-height: 1.6 !important;
+  resize: none !important;
+  outline: none !important;
+}
+
+.vs-textarea::placeholder {
+  color: var(--vs-ink-muted) !important;
+}
+
+/* Prompt box styling inside vs-prompt-shell */
+.vs-prompt-box-wrap .video-prompt {
+  min-height: 62px;
+  max-height: 156px;
+  overflow-y: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--vs-ink);
+  font-size: 14px;
+  line-height: 1.62;
+  caret-color: var(--ds-brand, #ff7a00);
+}
+
+.vs-prompt-box-wrap .video-prompt:empty::before {
+  color: var(--vs-ink-muted);
+}
+
+.vs-prompt-box-wrap .vs-mention-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline: 3px;
+  padding: 1px 7px 1px 4px;
+  border: 1px solid var(--vs-brand-border);
+  border-radius: 7px;
+  background: var(--vs-brand-soft);
+  color: var(--vs-ink);
+  font-size: 12px;
+  font-weight: 500;
+  vertical-align: middle;
+  user-select: none;
+  line-height: 1.45;
+}
+
+.vs-prompt-box-wrap .vs-mention-chip img {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.vs-mention-picker {
+  position: absolute;
+  z-index: 40;
+  min-width: 196px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 13px;
+  background: var(--vs-surface-picker);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--vs-border-strong);
+  box-shadow: var(--vs-shadow-pop);
+}
+
+.vs-mention-option {
+  width: 100% !important;
+  height: auto !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  padding: 6px 8px !important;
+  border-radius: 8px !important;
+  color: var(--vs-ink) !important;
+  font-size: 12.5px !important;
+}
+
+.vs-mention-option:hover {
+  background: var(--vs-control-hover) !important;
+}
+
+.vs-mention-option-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+/* Bottom Layer: Tactile Cinema Control Strip */
+.vs-control-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px 11px;
+}
+
+.vs-controls-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.vs-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.vs-pill-trigger {
+  height: 34px !important;
+  padding: 0 9.5px !important;
+  border-radius: 10px !important;
+  background: var(--vs-control) !important;
+  border: 1px solid var(--vs-border) !important;
+  color: var(--vs-ink) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  gap: 5px !important;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.vs-pill-trigger:hover {
+  background: var(--vs-control-hover) !important;
+  border-color: var(--vs-border-strong) !important;
+}
+
+.vs-pill-trigger--model {
+  background: var(--vs-control-model) !important;
+  border-color: var(--vs-border-strong) !important;
+  font-weight: 600 !important;
+}
+
+.vs-pill-trigger--on {
+  background: var(--vs-brand-soft) !important;
+  border-color: var(--vs-brand-border) !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-pill-mono {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+/* Mode ToggleGroup inside Control Strip */
+.vs-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--vs-control);
+  border: 1px solid var(--vs-border);
+  gap: 2px;
+}
+
+.vs-mode-toggle [data-slot='toggle-group-item'] {
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  border: none !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--vs-ink-secondary) !important;
+  background: transparent !important;
+  cursor: pointer;
+}
+
+.vs-mode-toggle [data-slot='toggle-group-item'][data-state='on'] {
+  background: var(--vs-control-active) !important;
+  color: var(--vs-ink-active) !important;
+  box-shadow: var(--vs-seg-shadow);
+}
+
+.vs-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: var(--vs-control);
+  border: 1px solid var(--vs-border);
+  font-size: 12px;
+  color: var(--vs-ink-secondary);
+}
+
+.vs-char-meter {
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink-muted);
+  user-select: none;
+}
+
+.vs-char-meter--warn {
+  color: var(--vs-amber);
+}
+
+.vs-char-meter--over {
+  color: var(--vs-danger);
+}
+
+.vs-unready-tip {
+  font-size: 11.5px;
+  color: var(--vs-amber-ink);
+}
+
+/* Primary Flagship Action CTA */
+.vs-cta {
+  height: 38px !important;
+  padding: 0 18px !important;
+  border-radius: 11px !important;
+  background: var(--vs-cta-bg) !important;
+  color: var(--vs-cta-ink) !important;
+  border: 1px solid var(--vs-cta-border) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  gap: 7px !important;
+  box-shadow: var(--vs-cta-shadow);
+  transition: transform 140ms var(--vs-ease), box-shadow 180ms ease, background-color 160ms ease, opacity 160ms ease;
+}
+
+.vs-cta:hover:not(:disabled) {
+  background: var(--vs-cta-bg-hover) !important;
+  box-shadow: var(--vs-cta-shadow-hover);
+  transform: translateY(-1px);
+}
+
+.vs-cta:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.vs-cta:disabled {
+  opacity: 0.36 !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+}
+
+.vs-cta-price {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  opacity: 0.72;
+}
+
+/* ---------- Optical Ratio Frame Icon ---------- */
+
+.vs-ratio-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.vs-ratio-rect {
+  display: block;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.vs-ratio-rect--16-9 { width: 15px; height: 9px; }
+.vs-ratio-rect--9-16 { width: 9px; height: 15px; }
+.vs-ratio-rect--21-9 { width: 16px; height: 7px; }
+.vs-ratio-rect--4-3 { width: 14px; height: 11px; }
+.vs-ratio-rect--3-4 { width: 11px; height: 14px; }
+.vs-ratio-rect--1-1 { width: 12px; height: 12px; }
+.vs-ratio-rect--adaptive { width: 13px; height: 11px; border-style: dashed; }
+
+/* ---------- Dual-Mode Popovers (Model Showcase, Ratio, Resolution, Duration, Rules) ---------- */
+
+.vs-popover {
+  background: var(--vs-surface-popover) !important;
+  backdrop-filter: blur(28px) saturate(140%);
+  border: 1px solid var(--vs-border-strong) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--vs-shadow-pop) !important;
+  color: var(--vs-ink) !important;
+  padding: 12px !important;
+}
+
+.vs-popover--models {
+  width: min(520px, calc(100vw - 32px)) !important;
+}
+
+.vs-popover--compact {
+  width: 268px !important;
+}
+
+.vs-popover--duration {
+  width: 300px !important;
+}
+
+.vs-popover--hint {
+  width: 330px !important;
+}
+
+.vs-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--vs-border-subtle);
+}
+
+.vs-pop-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vs-ink);
+  letter-spacing: 0.01em;
+}
+
+.vs-pop-sub {
+  font-size: 11px;
+  color: var(--vs-ink-muted);
+}
+
+/* Model Showcase Grid */
+.vs-model-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vs-border-strong) transparent;
+}
+
+.vs-model-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  height: auto !important;
+  padding: 10px 12px !important;
+  border-radius: 12px !important;
+  background: var(--vs-control) !important;
+  border: 1px solid var(--vs-border-subtle) !important;
+  color: var(--vs-ink) !important;
+  text-align: left !important;
+  white-space: normal !important;
+  transition: all 150ms ease;
+}
+
+.vs-model-card:hover {
+  background: var(--vs-control-hover) !important;
+  border-color: var(--vs-border-strong) !important;
+}
+
+.vs-model-card--selected {
+  background: var(--vs-brand-soft) !important;
+  border-color: var(--vs-brand-border) !important;
+}
+
+.vs-model-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 6px;
+}
+
+.vs-model-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vs-ink);
+}
+
+.vs-model-badge {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--vs-surface-elevated);
+  color: var(--vs-ink-secondary);
+}
+
+.vs-model-badge--flagship {
+  background: var(--vs-brand-soft);
+  color: var(--vs-brand-text);
+  border: 1px solid var(--vs-brand-border);
+}
+
+.vs-model-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-family: var(--ds-font-mono);
+  font-size: 10.5px;
+  color: var(--vs-ink-secondary);
+}
+
+.vs-model-cap-sep {
+  opacity: 0.4;
+}
+
+/* Option Grids in Ratio / Resolution / Duration Popovers */
+.vs-option-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.vs-option-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vs-option-btn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 36px !important;
+  padding: 0 10px !important;
+  border-radius: 9px !important;
+  background: var(--vs-control) !important;
+  border: 1px solid var(--vs-border-subtle) !important;
+  color: var(--vs-ink-secondary) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+.vs-option-btn:hover {
+  background: var(--vs-control-hover) !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-option-btn--active {
+  background: var(--vs-brand-soft) !important;
+  border-color: var(--vs-brand-border) !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-option-row {
+  justify-content: space-between !important;
+  padding: 0 12px !important;
+}
+
+.vs-duration-readout {
+  font-family: var(--ds-font-mono);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--vs-ink);
+}
+
+.vs-duration-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vs-duration-chip {
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  font-family: var(--ds-font-mono) !important;
+  font-size: 11.5px !important;
+  font-variant-numeric: tabular-nums !important;
+  background: var(--vs-control) !important;
+  border: 1px solid var(--vs-border) !important;
+  color: var(--vs-ink-secondary) !important;
+}
+
+.vs-duration-chip:hover {
+  background: var(--vs-control-hover) !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-duration-chip--active {
+  background: var(--vs-brand-soft) !important;
+  border-color: var(--vs-brand-border) !important;
+  color: var(--vs-ink) !important;
+}
+
+.vs-smart-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  margin-top: 4px;
+  border-top: 1px solid var(--vs-border-subtle);
+  font-size: 12.5px;
+  color: var(--vs-ink-secondary);
+}
+
+.vs-hint-copy {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--vs-ink-secondary);
+}
+
+/* ---------- Global Full-Screen Drag & Drop Overlay ---------- */
+
+.vs-drop-overlay {
+  position: absolute;
+  inset: 14px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 20px;
+  background: var(--vs-drop-bg);
+  backdrop-filter: blur(18px);
+  border: 1.5px dashed var(--ds-brand, #ff7a00);
+  pointer-events: none;
+  text-align: center;
+}
+
+.vs-drop-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vs-brand-soft);
+  border: 1px solid var(--vs-brand-border);
+  color: var(--vs-ink);
+}
+
+.vs-drop-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--vs-ink);
+}
+
+.vs-drop-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vs-ink-secondary);
+}
+
+/* ---------- Loading Skeleton ---------- */
+
+.vs-loading-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--vs-ink-secondary);
+  font-size: 13px;
+}
+
+/* ---------- Responsive Breakpoints ---------- */
+
+@media (max-width: 1180px) {
+  .vs-reel {
+    width: 244px;
+  }
+  .vs-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vs-slate-spec {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .vs-reel {
+    display: none;
+  }
+  .vs-slate {
+    padding: 0 14px;
+  }
+  .vs-stage {
+    padding: 14px 14px 12px;
+  }
+  .vs-dock-region {
+    padding: 0 12px 12px;
+  }
+  .vs-meta-strip {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 600px) {
+  .vs-slate-center {
+    display: none;
+  }
+  .vs-presets {
+    grid-template-columns: 1fr;
+  }
+  .vs-model-grid {
+    grid-template-columns: 1fr;
+  }
+  .vs-controls-right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* ---------- Accessibility: Reduced Motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-scanbeam,
+  .vs-dock--reused {
+    animation: none;
+  }
+  .vs-scanbeam {
+    display: none;
+  }
+  .vs-viewfinder,
+  .vs-preset-card,
+  .vs-gallery-card,
+  .vs-cta {
+    transition: none;
+  }
+}

@@ -1,6 +1,8 @@
 import http from './http'
 import type { PromptPart } from '@/components/video/promptParts'
 
+export type VideoCreateMode = 'text' | 'reference'
+
 export interface VideoModelOption {
   id: number
   code: string
@@ -12,10 +14,6 @@ export interface VideoModelOption {
   smartDuration: boolean
   audio: boolean
   maxPromptChars: number
-  /** 图生视频是否接受尾帧。可灵 4.0 Flash 为 false。 */
-  lastFrame: boolean
-  /** 图生视频是否可附带参考音频。 */
-  referenceAudio?: boolean
   refImageMax?: number
   refVideoCountMax?: number
   refAudioCountMax?: number
@@ -39,7 +37,7 @@ export interface VideoModelOption {
   /** 渠道积分。缺档表示未定价。1000 积分 = ¥35。 */
   credits: Record<string, number>
   ready: boolean
-  family: 'wan' | 'kling' | 'seedance' | 'minimax'
+  family: 'wan' | 'happywan' | 'kling' | 'seedance' | 'minimax' | 'magi' | 'seedance25'
 }
 
 export interface VideoReferenceInput {
@@ -54,12 +52,13 @@ export interface VideoTask {
   logicalModelId: number | null
   model: string
   providerName: string
-  mode: 'image' | 'reference'
+  mode: VideoCreateMode | 'image'
   prompt: string
   resolution: string
   ratio: string
   duration: number
   audio: boolean
+  promptExpansionMode?: string
   inputMedia: unknown[]
   resultUrl: string
   status: string
@@ -74,14 +73,12 @@ export interface VideoCreatePayload {
   logicalModelId: number
   prompt?: string
   parts?: PromptPart[]
-  mode: 'image' | 'reference'
+  mode: VideoCreateMode
   resolution: string
-  ratio: string
+  ratio?: string
   duration: number
   audio?: boolean
   promptExpansionMode?: string
-  firstFrameUrl?: string
-  lastFrameUrl?: string
   references?: VideoReferenceInput[]
 }
 

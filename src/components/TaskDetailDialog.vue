@@ -188,7 +188,7 @@ function statusVariant(status: string): 'success' | 'destructive' | 'secondary' 
           </div>
           <div class="detail-cell">
             <dt>宽高比</dt>
-            <dd>{{ displayTask.aspectRatio }}</dd>
+            <dd>{{ displayTask.aspectRatio === 'auto' ? '自动' : displayTask.aspectRatio }}</dd>
           </div>
           <div class="detail-cell">
             <dt>进度</dt>
