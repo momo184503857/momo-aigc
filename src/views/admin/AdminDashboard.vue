@@ -1,17 +1,6 @@
 <script setup lang="ts">
-/**
- * AdminDashboard — 生图日志 / 统计看板
- *
- * 信息架构（第四版重排）：
- * 1. 页头两行固定：第一行「标题 + 视图分段」，第二行「当前视图的全部筛选」。
- * 2. 主体顶部是一条跨视图常驻的 KPI 带（吸顶），数据口径来自 getStatsSummary，
- *    失败格可一键把流水筛到 failed —— 「先读量级、再钻个案」是一条路径。
- * 3. 任务与积分视图：宽表压到 7 列，全量字段与删除动作收进右侧详情抽屉；
- *    表格是主体唯一纵向滚动区，表头与操作列吸边，分页钉在页脚。
- * 4. 生成统计视图：按「量-趋势 / 谁-排行 / 构成-占比 / 明细-表」四问排列，
- *    图表只在视图首次打开且容器有真实高度后挂载（statsActivated）。
- */
-import { ref, onMounted, computed, watch, nextTick } from 'vue'
+defineOptions({ name: 'AdminDashboard' })
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
   ArrowDown,
   ArrowUp,
@@ -27,20 +16,14 @@ import {
 } from '@lucide/vue'
 import { toBJMinute, toBJDate } from '@/utils/datetime'
 import { useUiFeedback } from '@/composables/useUiFeedback'
-const { success, error, confirmDanger } = useUiFeedback()
 import { useClientSort } from '@/composables/useClientSort'
 import { adminApi } from '@/services/adminApi'
-import { DsScrollPage as PageLayout } from '@/components/design-system'
 import { formatCredits } from '@/types/adapter'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
-
-const modelCatalog = useModelCatalogStore()
-import { CHART_COLORS, CHART_NEUTRALS, tooltipBase, withAlpha } from '@/plugins/echartsPalette'
+import { useAdminChartPalette } from '@/styles/adminChartTheme'
 import { Button } from '@/components/design-system/primitives/button'
 import { Input } from '@/components/design-system/primitives/input'
-import { Badge } from '@/components/design-system/primitives/badge'
 import { Skeleton } from '@/components/design-system/primitives/skeleton'
-import { ToggleGroup, ToggleGroupItem } from '@/components/design-system/primitives/toggle-group'
 import {
   Select,
   SelectContent,
@@ -67,11 +50,11 @@ import {
 } from '@/components/design-system/primitives/table'
 import { UiDateRangePicker, UiEmptyState, UiPagination } from '@/components/design-system'
 
-defineOptions({ name: 'AdminDashboard' })
+const { success, error, confirmDanger } = useUiFeedback()
+const modelCatalog = useModelCatalogStore()
+const palette = useAdminChartPalette()
 
-const activeTab = ref('activity')
-
-// 两个视图共用页头的分段控件切换；'activity' = 任务与积分流水，'stats' = 生成统计
+const activeTab = ref<'activity' | 'stats'>('activity')
 const isLog = computed(() => activeTab.value === 'activity')
 
 // ─── Shared ───
@@ -80,22 +63,19 @@ const allUsers = ref<UserOption[]>([])
 
 async function loadAllUsers() {
   try {
-    // 仅用作用户 id → 用户名映射，pageSize 取接口上限内的大值一次拉全
     const res = await adminApi.listUsers({ page: 1, pageSize: 1000 })
     allUsers.value = (res.data.data.list || []).map((u: any) => ({ id: u.id, username: u.username }))
   } catch { /* ignore */ }
 }
 
-// 日期范围选择器 value-format="YYYY-MM-DD"：选过日期后 v-model 会变成字符串，
-// 初始值仍是 Date 对象，两种都要兼容，否则选日期后点击查询会抛 TypeError。
 function fmtDate(d: Date | string): string {
   return typeof d === 'string' ? d.slice(0, 10) : toBJDate(d.toISOString())
 }
 
 const dateShortcuts = [
-  { text: '最近7天', value: (): [Date, Date] => { const e = new Date(); const s = new Date(); s.setDate(s.getDate() - 7); return [s, e] } },
-  { text: '最近30天', value: (): [Date, Date] => { const e = new Date(); const s = new Date(); s.setDate(s.getDate() - 30); return [s, e] } },
-  { text: '最近90天', value: (): [Date, Date] => { const e = new Date(); const s = new Date(); s.setDate(s.getDate() - 90); return [s, e] } },
+  { text: '近7天', value: (): [Date, Date] => { const e = new Date(); const s = new Date(); s.setDate(s.getDate() - 7); return [s, e] } },
+  { text: '近30天', value: (): [Date, Date] => { const e = new Date(); const s = new Date(); s.setDate(s.getDate() - 30); return [s, e] } },
+  { text: '近90天', value: (): [Date, Date] => { const e = new Date(); const s = new Date(); s.setDate(s.getDate() - 90); return [s, e] } },
 ]
 
 const statusMap: Record<string, string> = {
@@ -107,13 +87,9 @@ const reasonLabel: Record<string, string> = {
   generation: '图片生成', admin_recharge: '管理员充值', admin_deduct: '管理员扣减', refund: '失败退款', balance_reset: '历史余额清零',
 }
 
-// reka SelectItem 不接受空字符串 value，用哨兵值表示「全部」（替代原 clearable）
 const ALL = '__all__'
 
-// ════════════════════════════════════════════
-//  视图 1: 任务与积分（统一活动日志）
-// ════════════════════════════════════════════
-
+// ─── View 1: Activity Ledger ───
 interface ActivityRow {
   type: 'task' | 'txn'
   id: number
@@ -184,13 +160,10 @@ watch([actFilterType, actFilterStatus, actFilterUser, actFilterTaskId, actDateRa
   loadActivity()
 })
 
-// ─── 流水筛选的派生显示态（纯视图内）───
 const logFilterDirty = computed(
-  () => !!(actFilterUser.value || actFilterTaskId.value || actFilterType.value
-    || actFilterStatus.value || actDateRange.value),
+  () => !!(actFilterUser.value || actFilterTaskId.value || actFilterType.value || actFilterStatus.value || actDateRange.value),
 )
 
-/** 一次清空全部流水条件；多个 ref 同帧变更，watch 只会合并成一次重查 */
 function clearLogFilters() {
   actFilterUser.value = ''
   actFilterTaskId.value = ''
@@ -203,11 +176,6 @@ function toggleFailedOnly() {
   actFilterStatus.value = actFilterStatus.value === 'failed' ? '' : 'failed'
 }
 
-const showLogPagination = computed(
-  () => isLog.value && activityTotal.value > activityPageSize.value,
-)
-
-// ─── 详情抽屉：表格只留关键字段，其余全量字段与删除动作收在这里 ───
 const detailOpen = ref(false)
 const detailRow = ref<ActivityRow | null>(null)
 
@@ -220,14 +188,10 @@ async function deleteFromDetail() {
   const row = detailRow.value
   if (!row) return
   await handleDeleteActivity(row)
-  // 删除成功才会重拉列表；在确认框里取消时记录仍在，抽屉保持打开
   if (!activity.value.some((r) => r.type === row.type && r.id === row.id)) detailOpen.value = false
 }
 
-// ════════════════════════════════════════════
-//  视图 2: 生成统计
-// ════════════════════════════════════════════
-
+// ─── View 2: Generation Analytics ───
 interface StatRow {
   user_id: number; username: string; role: string; status: string
   points: number; submitted_count: number; completed_count: number
@@ -256,22 +220,19 @@ interface StatColumn {
 
 const statColumns: StatColumn[] = [
   { key: 'username', label: '用户名', sortable: true },
-  { label: '状态', cls: 'w-[80px]' },
-  { key: 'points', label: '积分余额', cls: 'w-[170px]', sortable: true },
-  { key: 'submitted_count', label: '提交', cls: 'w-[80px]', sortable: true },
-  { key: 'completed_count', label: '成功', cls: 'w-[80px]', sortable: true },
-  { key: 'failed_count', label: '失败', cls: 'w-[80px]', sortable: true },
-  { key: 'total_cost', label: '消耗', cls: 'w-[170px]', sortable: true },
-  { key: 'last_submitted_at', label: '最近提交', cls: 'w-[140px]', sortable: true },
-  { key: 'last_completed_at', label: '最近完成', cls: 'w-[140px]', sortable: true },
+  { label: '状态', cls: 'w-20' },
+  { key: 'points', label: '积分余额', cls: 'w-36', sortable: true },
+  { key: 'submitted_count', label: '提交', cls: 'w-20', sortable: true },
+  { key: 'completed_count', label: '成功', cls: 'w-20', sortable: true },
+  { key: 'failed_count', label: '失败', cls: 'w-20', sortable: true },
+  { key: 'total_cost', label: '消耗', cls: 'w-36', sortable: true },
+  { key: 'last_submitted_at', label: '最近提交', cls: 'w-36', sortable: true },
+  { key: 'last_completed_at', label: '最近完成', cls: 'w-36', sortable: true },
 ]
 
-// 排序仅作用于明细表；图表与排行始终使用后端返回顺序
 const { sortField, sortOrder, handleSort, sorted: sortedStats } = useClientSort(() => stats.value)
 
 const dailyStats = ref<DailyRow[]>([])
-// 是否已激活过「生成统计」视图：避免图表在容器尚未可见/未展开时 init，
-// 否则 echarts.init 时 clientHeight=0 会打印 DOM 尺寸警告。
 const statsActivated = ref(false)
 const summary = ref<SummaryData>({
   total_tasks: 0, total_completed: 0, total_failed: 0,
@@ -279,193 +240,187 @@ const summary = ref<SummaryData>({
 })
 const statsLoading = ref(false)
 const statsUpdatedAt = ref('')
-// 生成统计的日期区间必填：后端始终需要 start_date / end_date
+
 function defaultStatsRange(): [Date, Date] {
   return [new Date(Date.now() - 30 * 86400000), new Date()]
 }
 const statsDateRange = ref<[Date, Date]>(defaultStatsRange())
 const statsUserId = ref<number | null>(null)
-// 统计维度：次数 / 金额（同时驱动趋势图与柱状图）；周期：日/周/月（驱动趋势图分桶）
 const statsMetric = ref<'count' | 'cost'>('cost')
 const statsGranularity = ref<'day' | 'week' | 'month'>('day')
 
 const trendTitle = computed(() => {
   const period = statsGranularity.value === 'month' ? '每月' : statsGranularity.value === 'week' ? '每周' : '每日'
-  return statsMetric.value === 'cost' ? `${period}积分` : `${period}生成趋势`
+  return statsMetric.value === 'cost' ? `${period}积分消耗` : `${period}任务趋势`
 })
 
+const chartTooltip = computed(() => ({
+  trigger: 'axis' as const,
+  backgroundColor: palette.value.tooltipBg,
+  borderColor: palette.value.tooltipBorder,
+  borderWidth: 1,
+  padding: [10, 14],
+  textStyle: { color: palette.value.tooltipText, fontSize: 12 },
+}))
+
 const trendOption = computed(() => {
-  const grid = { left: '3%', right: '4%', bottom: '40px', top: '20px', containLabel: true }
+  const p = palette.value
+  const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const grid = { left: 20, right: 24, bottom: 32, top: 20, containLabel: true }
   const xAxis = {
     type: 'category' as const,
-    data: dailyStats.value.map(d => d.date),
-    axisLabel: { rotate: 45, color: CHART_NEUTRALS.textTertiary, fontSize: 11 },
-    axisLine: { lineStyle: { color: CHART_NEUTRALS.axisLine } },
+    data: dailyStats.value.map((d) => d.date),
+    boundaryGap: false,
+    axisLabel: { color: p.muted, fontSize: 11, margin: 12 },
+    axisLine: { lineStyle: { color: p.axisLine } },
+    axisTick: { show: false },
   }
 
-  // 金额：消耗积分随时间
   if (statsMetric.value === 'cost') {
     return {
-      color: [CHART_COLORS.orange],
-      tooltip: { ...tooltipBase, formatter: (p: any) => {
-        const credits = dailyStats.value[p[0].dataIndex]?.total_cost ?? 0
-        return `${p[0].axisValue}<br/>消耗 ${formatCredits(credits, { creditDigits: 2 })}`
-      } },
+      animation: animate,
+      animationDuration: 300,
+      color: [p.accent],
+      tooltip: {
+        ...chartTooltip.value,
+        formatter: (items: any) => {
+          const credits = dailyStats.value[items[0].dataIndex]?.total_cost ?? 0
+          return `${items[0].axisValue}<br/>消耗 <strong>${formatCredits(credits, { creditDigits: 2 })}</strong>`
+        },
+      },
       grid,
       xAxis,
       yAxis: {
         type: 'value' as const,
-        axisLabel: { formatter: (v: number) => `${v}`, color: CHART_NEUTRALS.textTertiary },
-        splitLine: { lineStyle: { color: CHART_NEUTRALS.splitLine } },
+        axisLabel: { color: p.muted, fontSize: 11 },
+        splitLine: { lineStyle: { color: p.splitLine } },
       },
       series: [{
-        name: '消耗金额', type: 'line',
-        data: dailyStats.value.map(d => d.total_cost),
-        smooth: true, symbol: 'circle', symbolSize: 6,
-        lineStyle: { width: 3, shadowBlur: 8, shadowColor: withAlpha(CHART_COLORS.orange, 0.3) },
-        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-          colorStops: [{ offset: 0, color: withAlpha(CHART_COLORS.orange, 0.18) }, { offset: 1, color: withAlpha(CHART_COLORS.orange, 0) }] } },
-        markPoint: { data: [{ type: 'max', name: '最大' }], symbolSize: 40, label: { fontSize: 10 } },
+        name: '消耗积分',
+        type: 'line',
+        data: dailyStats.value.map((d) => d.total_cost),
+        smooth: 0.35,
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 2.5 },
+        areaStyle: {
+          color: {
+            type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: [
+              { offset: 0, color: p.accentSoftTop },
+              { offset: 1, color: p.accentSoftBottom },
+            ],
+          },
+        },
       }],
     }
   }
 
-  // 次数：总任务/成功/失败
   return {
-    color: [CHART_COLORS.blue, CHART_COLORS.green, CHART_COLORS.red],
-    tooltip: { ...tooltipBase, boxShadow: `0 4px 12px ${CHART_NEUTRALS.shadow}` },
-    legend: { data: ['总任务', '成功', '失败'], bottom: 0, textStyle: { color: CHART_NEUTRALS.textSecondary } },
+    animation: animate,
+    animationDuration: 300,
+    color: [p.info, p.ok, p.danger],
+    tooltip: chartTooltip.value,
+    legend: { data: ['总任务', '成功', '失败'], bottom: 0, textStyle: { color: p.secondary, fontSize: 12 } },
     grid,
     xAxis,
     yAxis: {
       type: 'value' as const,
       minInterval: 1,
-      axisLabel: { color: CHART_NEUTRALS.textTertiary },
-      splitLine: { lineStyle: { color: CHART_NEUTRALS.splitLine } },
+      axisLabel: { color: p.muted, fontSize: 11 },
+      splitLine: { lineStyle: { color: p.splitLine } },
     },
     series: [
       {
-        name: '总任务', type: 'line', data: dailyStats.value.map(d => d.total_tasks),
-        smooth: true, symbol: 'circle', symbolSize: 6,
-        lineStyle: { width: 3, shadowBlur: 8, shadowColor: withAlpha(CHART_COLORS.blue, 0.3) },
-        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-          colorStops: [{ offset: 0, color: withAlpha(CHART_COLORS.blue, 0.12) }, { offset: 1, color: withAlpha(CHART_COLORS.blue, 0) }] } },
-        markPoint: { data: [{ type: 'max', name: '最大' }], symbolSize: 40, label: { fontSize: 10 } },
+        name: '总任务', type: 'line', data: dailyStats.value.map((d) => d.total_tasks),
+        smooth: 0.35, symbol: 'circle', symbolSize: 5, lineStyle: { width: 2.5 },
+        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: p.infoSoftTop }, { offset: 1, color: p.infoSoftBottom }] } },
       },
       {
-        name: '成功', type: 'line', data: dailyStats.value.map(d => d.completed),
-        smooth: true, symbol: 'circle', symbolSize: 6,
-        lineStyle: { width: 3, shadowBlur: 8, shadowColor: withAlpha(CHART_COLORS.green, 0.3) },
-        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-          colorStops: [{ offset: 0, color: withAlpha(CHART_COLORS.green, 0.1) }, { offset: 1, color: withAlpha(CHART_COLORS.green, 0) }] } },
+        name: '成功', type: 'line', data: dailyStats.value.map((d) => d.completed),
+        smooth: 0.35, symbol: 'circle', symbolSize: 5, lineStyle: { width: 2 },
+        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: p.okSoftTop }, { offset: 1, color: p.okSoftBottom }] } },
       },
       {
-        name: '失败', type: 'line', data: dailyStats.value.map(d => d.failed),
-        smooth: true, symbol: 'circle', symbolSize: 6,
-        lineStyle: { width: 2, shadowBlur: 6, shadowColor: withAlpha(CHART_COLORS.red, 0.2), type: 'dashed' },
-        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-          colorStops: [{ offset: 0, color: withAlpha(CHART_COLORS.red, 0.08) }, { offset: 1, color: withAlpha(CHART_COLORS.red, 0) }] } },
+        name: '失败', type: 'line', data: dailyStats.value.map((d) => d.failed),
+        smooth: 0.35, symbol: 'circle', symbolSize: 5, lineStyle: { width: 2, type: 'dashed' },
       },
     ],
   }
 })
 
-const pieOption = computed(() => ({
-  color: [CHART_COLORS.green, CHART_COLORS.red, CHART_COLORS.orange],
-  tooltip: {
-    trigger: 'item' as const,
-    backgroundColor: CHART_NEUTRALS.surface,
-    borderColor: CHART_NEUTRALS.tooltipBorder,
-    textStyle: { color: CHART_NEUTRALS.textPrimary },
-    formatter: '{b}: {c} ({d}%)' as any,
-  },
-  legend: { bottom: 0, textStyle: { color: CHART_NEUTRALS.textSecondary } },
-  graphic: [
-    { type: 'text', left: 'center', top: '38%',
-      style: { text: `${summary.value.total_tasks}`, textAlign: 'center',
-        fill: CHART_NEUTRALS.textPrimary, fontSize: 22, fontWeight: 700 } },
-    { type: 'text', left: 'center', top: '50%',
-      style: { text: '总任务', textAlign: 'center', fill: CHART_NEUTRALS.textTertiary, fontSize: 12 } },
-  ],
-  series: [{
-    name: '任务分布', type: 'pie',
-    radius: ['55%', '78%'],
-    center: ['50%', '45%'],
-    avoidLabelOverlap: false,
-    itemStyle: { borderRadius: 4, borderColor: CHART_NEUTRALS.surface, borderWidth: 3 },
-    label: { show: false },
-    emphasis: { label: { show: true, fontSize: 14, fontWeight: 'bold' } },
-    data: [
-      { value: summary.value.total_completed, name: '成功' },
-      { value: summary.value.total_failed, name: '失败' },
-      { value: summary.value.total_tasks - summary.value.total_completed - summary.value.total_failed, name: '进行中' },
+const pieOption = computed(() => {
+  const p = palette.value
+  return {
+    color: [p.ok, p.danger, p.accent],
+    tooltip: {
+      trigger: 'item' as const,
+      backgroundColor: p.tooltipBg,
+      borderColor: p.tooltipBorder,
+      textStyle: { color: p.tooltipText, fontSize: 12 },
+      formatter: '{b}: {c} ({d}%)',
+    },
+    legend: { bottom: 0, textStyle: { color: p.secondary, fontSize: 12 } },
+    graphic: [
+      { type: 'text', left: 'center', top: '38%', style: { text: `${summary.value.total_tasks}`, textAlign: 'center', fill: p.ink, fontSize: 24, fontWeight: 650 } },
+      { type: 'text', left: 'center', top: '51%', style: { text: '总任务', textAlign: 'center', fill: p.muted, fontSize: 12 } },
     ],
-  }],
-}))
+    series: [{
+      name: '任务分布',
+      type: 'pie',
+      radius: ['58%', '80%'],
+      center: ['50%', '45%'],
+      avoidLabelOverlap: false,
+      itemStyle: { borderRadius: 6, borderColor: p.surface, borderWidth: 3 },
+      label: { show: false },
+      data: [
+        { value: summary.value.total_completed, name: '成功' },
+        { value: summary.value.total_failed, name: '失败' },
+        { value: Math.max(0, summary.value.total_tasks - summary.value.total_completed - summary.value.total_failed), name: '进行中' },
+      ],
+    }],
+  }
+})
 
-const barTitle = computed(() => statsMetric.value === 'cost' ? '用户积分' : '用户生成统计')
-const barHint = computed(() => statsMetric.value === 'cost' ? '按消耗从高到低，只读' : '成功 / 失败 堆叠')
+const barTitle = computed(() => (statsMetric.value === 'cost' ? '用户积分消耗排行' : '用户生成任务分布'))
+const barHint = computed(() => (statsMetric.value === 'cost' ? '按净消耗降序' : '成功 / 失败堆叠'))
 
 const barOption = computed(() => {
-  const grid = { left: '3%', right: '4%', bottom: '40px', top: '10px', containLabel: true }
-  const axisLine = { lineStyle: { color: CHART_NEUTRALS.axisLine } }
+  const p = palette.value
+  const grid = { left: 16, right: 20, bottom: 42, top: 14, containLabel: true }
+  const axisLine = { lineStyle: { color: p.axisLine } }
 
-  // 金额：每个用户的消耗积分，按消耗降序
   if (statsMetric.value === 'cost') {
     const sorted = [...stats.value].sort((a, b) => b.total_cost - a.total_cost)
     return {
-      color: [CHART_COLORS.orange],
-      tooltip: { ...tooltipBase, formatter: (p: any) => {
-        const credits = sorted[p[0].dataIndex]?.total_cost ?? 0
-        return `${p[0].name}<br/>消耗 ${formatCredits(credits, { creditDigits: 2 })}`
-      } },
+      color: [p.accent],
+      tooltip: {
+        ...chartTooltip.value,
+        formatter: (items: any) => {
+          const credits = sorted[items[0].dataIndex]?.total_cost ?? 0
+          return `${items[0].name}<br/>消耗 <strong>${formatCredits(credits, { creditDigits: 2 })}</strong>`
+        },
+      },
       grid,
-      xAxis: {
-        type: 'category' as const, data: sorted.map(s => s.username),
-        axisLabel: { rotate: 30, color: CHART_NEUTRALS.textTertiary }, axisLine,
-      },
-      yAxis: {
-        type: 'value' as const,
-        axisLabel: { formatter: (v: number) => `${v}`, color: CHART_NEUTRALS.textTertiary },
-        splitLine: { lineStyle: { color: CHART_NEUTRALS.splitLine } },
-      },
+      xAxis: { type: 'category' as const, data: sorted.map((s) => s.username), axisLabel: { rotate: 28, color: p.muted, fontSize: 11 }, axisLine, axisTick: { show: false } },
+      yAxis: { type: 'value' as const, axisLabel: { color: p.muted, fontSize: 11 }, splitLine: { lineStyle: { color: p.splitLine } } },
       series: [{
-        name: '消耗金额', type: 'bar',
-        data: sorted.map(s => s.total_cost),
-        barWidth: '50%',
-        itemStyle: { borderRadius: [4, 4, 0, 0] },
-        emphasis: { itemStyle: { shadowBlur: 10, shadowColor: CHART_NEUTRALS.shadow } },
+        name: '消耗积分', type: 'bar', data: sorted.map((s) => s.total_cost),
+        barMaxWidth: 32, itemStyle: { borderRadius: [6, 6, 0, 0] },
       }],
     }
   }
 
-  // 次数：成功/失败堆叠
   return {
-    color: [CHART_COLORS.green, CHART_COLORS.red],
-    tooltip: tooltipBase,
-    legend: { data: ['成功', '失败'], bottom: 0, textStyle: { color: CHART_NEUTRALS.textSecondary } },
+    color: [p.ok, p.danger],
+    tooltip: chartTooltip.value,
+    legend: { data: ['成功', '失败'], bottom: 0, textStyle: { color: p.secondary, fontSize: 12 } },
     grid,
-    xAxis: {
-      type: 'category' as const, data: stats.value.map(s => s.username),
-      axisLabel: { rotate: 30, color: CHART_NEUTRALS.textTertiary }, axisLine,
-    },
-    yAxis: {
-      type: 'value' as const, minInterval: 1,
-      axisLabel: { color: CHART_NEUTRALS.textTertiary },
-      splitLine: { lineStyle: { color: CHART_NEUTRALS.splitLine } },
-    },
+    xAxis: { type: 'category' as const, data: stats.value.map((s) => s.username), axisLabel: { rotate: 28, color: p.muted, fontSize: 11 }, axisLine, axisTick: { show: false } },
+    yAxis: { type: 'value' as const, minInterval: 1, axisLabel: { color: p.muted, fontSize: 11 }, splitLine: { lineStyle: { color: p.splitLine } } },
     series: [
-      {
-        name: '成功', type: 'bar', data: stats.value.map(s => s.completed_count),
-        stack: 'x', barWidth: '50%',
-        itemStyle: { borderRadius: [4, 4, 0, 0] },
-        emphasis: { itemStyle: { shadowBlur: 10, shadowColor: CHART_NEUTRALS.shadow } },
-      },
-      {
-        name: '失败', type: 'bar', data: stats.value.map(s => s.failed_count),
-        stack: 'x',
-        itemStyle: { borderRadius: [0, 0, 0, 0] },
-      },
+      { name: '成功', type: 'bar', data: stats.value.map((s) => s.completed_count), stack: 'x', barMaxWidth: 32, itemStyle: { borderRadius: [4, 4, 0, 0] } },
+      { name: '失败', type: 'bar', data: stats.value.map((s) => s.failed_count), stack: 'x', barMaxWidth: 32 },
     ],
   }
 })
@@ -495,9 +450,6 @@ async function loadStats() {
   }
 }
 
-function handleStatsSearch() { loadStats() }
-
-/** 区间必填，选择器清除（✕）时回到默认「最近30天」并重查，避免 params 少掉 start_date/end_date */
 function handleStatsDateRangeChange(v: [Date, Date] | null) {
   if (!v) {
     statsDateRange.value = defaultStatsRange()
@@ -507,20 +459,21 @@ function handleStatsDateRangeChange(v: [Date, Date] | null) {
   statsDateRange.value = v
 }
 
-// 周期切换需重新分桶（金额/次数是前端切换，无需请求）
 watch(statsGranularity, () => loadStats())
 
-// ─── 视图切换 / 快捷区间（纯视图内）───
-/** 沿用原 handleTabChange 的激活时序：图表在面板可见后的下一帧才挂载 */
 function switchView(v: 'activity' | 'stats') {
   if (v === activeTab.value) return
   activeTab.value = v
-  handleTabChange(v)
+  if (v === 'stats') {
+    nextTick(() => { statsActivated.value = true })
+    loadStats()
+  } else if (activity.value.length === 0) {
+    loadActivity()
+  }
 }
 
 type RangeShortcut = { text: string; value: () => [Date, Date] }
 
-/** 快捷区间：作用于当前视图。流水视图改 ref 由 watch 统一重查；统计视图显式查询 */
 function applyRangeShortcut(s: RangeShortcut) {
   if (isLog.value) {
     actDateRange.value = s.value()
@@ -537,103 +490,140 @@ function isRangeActive(s: RangeShortcut): boolean {
   return fmtDate(range[0]) === fmtDate(start) && fmtDate(range[1]) === fmtDate(end)
 }
 
-const statsScope = computed(
-  () => `${fmtDate(statsDateRange.value[0])} ~ ${fmtDate(statsDateRange.value[1])}`,
-)
+const statsScope = computed(() => `${fmtDate(statsDateRange.value[0])} ~ ${fmtDate(statsDateRange.value[1])}`)
 
-function rate(n: number): string {
+function ratePct(n: number): number {
   const total = summary.value.total_tasks
-  return total ? `${Math.round((n / total) * 1000) / 10}%` : '—'
+  return total ? Math.min(100, Math.round((n / total) * 1000) / 10) : 0
+}
+
+function rateLabel(n: number): string {
+  return summary.value.total_tasks ? `${ratePct(n)}%` : '—'
 }
 
 const kpiCredits = computed(() => formatCredits(summary.value.total_points_consumed, { creditDigits: 2 }))
 
-interface KpiTile {
-  key: string
-  label: string
-  value: string
-  sub: string
-  tone?: string
-  interactive?: boolean
-  hint?: string
-}
-
-/** 常驻指标带：口径 = 统计区间（后端 getStatsSummary），两视图共用 */
-const kpiTiles = computed<KpiTile[]>(() => [
-  {
-    key: 'tasks', label: '提交任务', value: String(summary.value.total_tasks),
-    sub: `活跃用户 ${summary.value.active_users} 人`,
-  },
-  {
-    key: 'ok', label: '成功', value: String(summary.value.total_completed),
-    sub: `成功率 ${rate(summary.value.total_completed)}`, tone: 'is-ok',
-  },
-  {
-    key: 'fail', label: '失败', value: String(summary.value.total_failed),
-    sub: `失败率 ${rate(summary.value.total_failed)}`, tone: 'is-fail',
-    interactive: true, hint: '在任务流水中筛出失败记录',
-  },
-  {
-    key: 'cost', label: '积分', value: kpiCredits.value,
-    sub: '含进行中预扣，失败自动退款',
-  },
-])
-
-function onKpiPick(t: KpiTile) {
-  if (t.key !== 'fail') return
+function pickFailedFilter() {
   actFilterStatus.value = 'failed'
   switchView('activity')
 }
 
-function handleTabChange(t: string) {
-  if (t === 'stats') {
-    // nextTick：先让新视图完成布局，再挂载图表，
-    // 否则 echarts.init 会在 0 尺寸容器上打印 "Can't get DOM width or height"。
-    nextTick(() => { statsActivated.value = true })
-    loadStats()
-  } else if (t === 'activity' && activity.value.length === 0) {
-    loadActivity()
-  }
+function statusPillClass(status: string | null): string {
+  if (status === 'completed') return 'is-ok'
+  if (status === 'failed') return 'is-fail'
+  return 'is-warn'
 }
 
-// ─── Lifecycle ───
 onMounted(async () => {
   await loadAllUsers()
-  // 指标带跨视图常驻，故统计概览随首屏一起取数；图表挂载仍等视图首次打开
   loadActivity()
   loadStats()
 })
 </script>
 
 <template>
-  <PageLayout show-heading
-    title="生图日志"
-    subtitle="查看任务和积分流水；充值与扣减在用户管理操作。"
-    content-padding="0"
-    :show-footer="showLogPagination"
-  >
-    <template #extra>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        :model-value="activeTab"
-        @update:model-value="(v) => { if (v) switchView(String(v) as 'activity' | 'stats') }"
-      >
-        <ToggleGroupItem value="activity">任务与历史流水</ToggleGroupItem>
-        <ToggleGroupItem value="stats">生成统计</ToggleGroupItem>
-      </ToggleGroup>
-    </template>
+  <div class="ac-container">
+    <header class="ac-page-head">
+      <div>
+        <div class="ac-page-eyebrow">GENERATION TELEMETRY</div>
+        <h1 class="ac-page-title">生图日志</h1>
+        <p class="ac-page-desc">实时追踪全站生成任务、积分流水与成功率表现；账号充值与扣减在「用户管理」操作。</p>
+      </div>
+      <div class="ac-head-actions">
+        <div class="ac-segment" role="tablist" aria-label="视图切换">
+          <Button
+            variant="ghost"
+            class="ac-segment-btn"
+            :class="{ 'is-active': isLog }"
+            @click="switchView('activity')"
+          >
+            任务与历史流水
+          </Button>
+          <Button
+            variant="ghost"
+            class="ac-segment-btn"
+            :class="{ 'is-active': !isLog }"
+            @click="switchView('stats')"
+          >
+            生成统计
+          </Button>
+        </div>
+      </div>
+    </header>
 
-    <!-- 筛选行：当前视图的全部条件，永不下沉到滚动区 -->
-    <template #filters>
-      <div class="flex items-center gap-1">
+    <!-- Hero Telemetry Bento Strip -->
+    <section class="ac-kpi-grid" :aria-label="`统计概览 ${statsScope}`">
+      <div class="ac-kpi-card is-featured">
+        <div class="ac-kpi-top">
+          <span class="ac-kpi-label">区间积分消耗</span>
+          <span class="ac-kpi-dot is-accent" aria-hidden="true" />
+        </div>
+        <Skeleton v-if="statsLoading" class="h-8 w-28" />
+        <div v-else class="ac-kpi-value">{{ kpiCredits }}</div>
+        <div class="ac-kpi-sub">
+          <span>含进行中预扣，失败自动退款</span>
+        </div>
+      </div>
+
+      <div class="ac-kpi-card">
+        <div class="ac-kpi-top">
+          <span class="ac-kpi-label">提交任务</span>
+          <span class="ac-kpi-dot is-info" aria-hidden="true" />
+        </div>
+        <Skeleton v-if="statsLoading" class="h-8 w-20" />
+        <div v-else class="ac-kpi-value">{{ summary.total_tasks }}</div>
+        <div class="ac-kpi-sub">
+          <span>活跃用户 {{ summary.active_users }} 人</span>
+          <span class="ac-mono">{{ statsUpdatedAt ? `更新 ${statsUpdatedAt}` : '' }}</span>
+        </div>
+      </div>
+
+      <div class="ac-kpi-card">
+        <div class="ac-kpi-top">
+          <span class="ac-kpi-label">成功完成</span>
+          <span class="ac-kpi-dot is-ok" aria-hidden="true" />
+        </div>
+        <Skeleton v-if="statsLoading" class="h-8 w-20" />
+        <div v-else class="ac-kpi-value is-ok">{{ summary.total_completed }}</div>
+        <div class="ac-kpi-sub">
+          <span>成功率 {{ rateLabel(summary.total_completed) }}</span>
+        </div>
+        <div class="ac-micro-bar">
+          <div class="ac-micro-bar-fill is-ok" :style="{ width: `${ratePct(summary.total_completed)}%` }" />
+        </div>
+      </div>
+
+      <Button
+        variant="ghost"
+        class="ac-kpi-card is-clickable h-auto items-stretch justify-start"
+        title="点击在任务流水中筛出失败记录"
+        @click="pickFailedFilter"
+      >
+        <div class="ac-kpi-top">
+          <span class="ac-kpi-label">生成失败</span>
+          <span class="ac-kpi-dot is-fail" aria-hidden="true" />
+        </div>
+        <Skeleton v-if="statsLoading" class="h-8 w-20" />
+        <div v-else class="ac-kpi-value is-fail">{{ summary.total_failed }}</div>
+        <div class="ac-kpi-sub">
+          <span>失败率 {{ rateLabel(summary.total_failed) }}</span>
+          <span>点击筛查 →</span>
+        </div>
+        <div class="ac-micro-bar">
+          <div class="ac-micro-bar-fill is-fail" :style="{ width: `${ratePct(summary.total_failed)}%` }" />
+        </div>
+      </Button>
+    </section>
+
+    <!-- Filter Bar -->
+    <section class="ac-toolbar" aria-label="日志筛选">
+      <div class="ac-segment">
         <Button
           v-for="s in dateShortcuts"
           :key="s.text"
           variant="ghost"
-          size="xs"
-          :class="isRangeActive(s) ? 'bg-muted text-foreground' : 'text-muted-foreground'"
+          class="ac-segment-btn"
+          :class="{ 'is-active': isRangeActive(s) }"
           @click="applyRangeShortcut(s)"
         >
           {{ s.text }}
@@ -655,53 +645,59 @@ onMounted(async () => {
         @update:model-value="handleStatsDateRangeChange"
       />
 
-      <span class="mx-1 h-4 w-px shrink-0 bg-(--border)" />
+      <span class="ac-toolbar-sep" aria-hidden="true" />
 
-      <!-- 流水视图条件 -->
       <template v-if="isLog">
         <div class="relative w-44">
-          <Input v-model="actFilterUser" placeholder="用户名/昵称/邮箱"  />
-          <Button variant="ghost"
+          <Input v-model="actFilterUser" placeholder="用户名 / 昵称 / 邮箱" class="pr-8" />
+          <Button
             v-if="actFilterUser"
+            variant="ghost"
+            size="icon-xs"
             type="button"
-            class="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer"
+            class="absolute top-1/2 right-1.5 -translate-y-1/2"
             title="清除"
             @click="actFilterUser = ''"
           >
             <X class="size-3.5" />
           </Button>
         </div>
+
         <div class="relative w-52">
-          <Input v-model="actFilterTaskId" placeholder="任务号（gen-xxx，兼容旧渠道号）"  />
-          <Button variant="ghost"
+          <Input v-model="actFilterTaskId" placeholder="任务号（gen-xxx）" class="pr-8" />
+          <Button
             v-if="actFilterTaskId"
+            variant="ghost"
+            size="icon-xs"
             type="button"
-            class="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer"
+            class="absolute top-1/2 right-1.5 -translate-y-1/2"
             title="清除"
             @click="actFilterTaskId = ''"
           >
             <X class="size-3.5" />
           </Button>
         </div>
+
         <Select
           :model-value="actFilterType || ALL"
           @update:model-value="(v) => (actFilterType = String(v) === ALL ? '' : String(v))"
         >
-          <SelectTrigger class="w-30">
-            <SelectValue placeholder="类型" />
+          <SelectTrigger class="w-32">
+            <SelectValue placeholder="全部类型" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem :value="ALL">全部类型</SelectItem>
-            <SelectItem value="task">生成</SelectItem>
-            <SelectItem value="txn">管理员充值/扣减</SelectItem>
+            <SelectItem value="task">生成任务</SelectItem>
+            <SelectItem value="txn">充值 / 扣减</SelectItem>
           </SelectContent>
         </Select>
+
         <Select
           :model-value="actFilterStatus || ALL"
           @update:model-value="(v) => (actFilterStatus = String(v) === ALL ? '' : String(v))"
         >
-          <SelectTrigger class="w-30">
-            <SelectValue placeholder="状态筛选" />
+          <SelectTrigger class="w-28">
+            <SelectValue placeholder="全部状态" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem :value="ALL">全部状态</SelectItem>
@@ -710,15 +706,32 @@ onMounted(async () => {
             </SelectItem>
           </SelectContent>
         </Select>
+
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            :variant="actFilterStatus === 'failed' ? 'destructive' : 'outline'"
+            @click="toggleFailedOnly"
+          >
+            <CircleAlert class="size-3.5" />
+            仅看失败
+          </Button>
+          <Button v-if="logFilterDirty" variant="ghost" size="sm" @click="clearLogFilters">
+            清除
+          </Button>
+          <Button variant="outline" size="sm" :disabled="activityLoading" @click="loadActivity">
+            <RefreshCw class="size-3.5" :class="{ 'animate-spin': activityLoading }" />
+            刷新
+          </Button>
+        </div>
       </template>
 
-      <!-- 统计视图条件 -->
       <template v-else>
         <Select
           :model-value="statsUserId ? String(statsUserId) : ALL"
           @update:model-value="(v) => (statsUserId = String(v) === ALL ? null : Number(v))"
         >
-          <SelectTrigger class="w-45">
+          <SelectTrigger class="w-44">
             <SelectValue placeholder="全部用户" />
           </SelectTrigger>
           <SelectContent>
@@ -728,116 +741,62 @@ onMounted(async () => {
             </SelectItem>
           </SelectContent>
         </Select>
-        <span class="text-muted-foreground ml-1 text-xs">口径</span>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          :model-value="statsMetric"
-          @update:model-value="(v) => { if (v) statsMetric = String(v) as 'count' | 'cost' }"
-        >
-          <ToggleGroupItem value="count">次数</ToggleGroupItem>
-          <ToggleGroupItem value="cost">积分</ToggleGroupItem>
-        </ToggleGroup>
-        <span class="text-muted-foreground ml-1 text-xs">周期</span>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          :model-value="statsGranularity"
-          @update:model-value="(v) => { if (v) statsGranularity = String(v) as 'day' | 'week' | 'month' }"
-        >
-          <ToggleGroupItem value="day">日</ToggleGroupItem>
-          <ToggleGroupItem value="week">周</ToggleGroupItem>
-          <ToggleGroupItem value="month">月</ToggleGroupItem>
-        </ToggleGroup>
-      </template>
 
-      <!-- 动作簇：右对齐，随视图切换语义（流水=即时生效只需刷新，统计=必须点查询） -->
-      <template v-if="isLog">
-        <Button
-          size="sm"
-          :variant="actFilterStatus === 'failed' ? 'default' : 'outline'"
-          class="ml-auto"
-          @click="toggleFailedOnly"
-        >
-          <CircleAlert />仅看失败
-        </Button>
-        <Button v-if="logFilterDirty" variant="ghost" size="sm" @click="clearLogFilters">
-          清除筛选
-        </Button>
-        <Button variant="ghost" size="sm" class="gap-1.5" :disabled="activityLoading" @click="loadActivity">
-          <RefreshCw class="size-3.5" :class="{ 'animate-spin': activityLoading }" />刷新
-        </Button>
-        <span v-if="activity.length" class="text-muted-foreground text-xs tabular-nums">
-          本页 {{ activity.length }} / 共 {{ activityTotal }} 条
-        </span>
-      </template>
-      <template v-else>
-        <Button class="ml-auto" size="sm" :disabled="statsLoading" @click="handleStatsSearch">
-          <Search />查询
-        </Button>
-        <span v-if="!statsLoading" class="text-muted-foreground text-xs tabular-nums">
-          {{ stats.length }} 位用户 · {{ dailyStats.length }} 个数据点
-        </span>
-      </template>
-    </template>
-
-    <!-- 流水视图给满高（表格成为唯一滚动区），统计视图保持自然高度（随主体滚动） -->
-    <div class="flex flex-col bg-card" :class="isLog ? 'h-full min-h-0' : 'min-h-full'">
-      <!-- ═══ 常驻指标带（吸顶）═══ -->
-      <section class="kpi-band" :aria-label="`统计概览 ${statsScope}`">
-        <component
-          :is="t.interactive ? 'button' : 'div'"
-          v-for="t in kpiTiles"
-          :key="t.key"
-          :type="t.interactive ? 'button' : undefined"
-          class="kpi-tile"
-          :class="t.tone"
-          :title="t.hint"
-          @click="onKpiPick(t)"
-        >
-          <span class="kpi-label">{{ t.label }}</span>
-          <Skeleton v-if="statsLoading" class="h-6 w-16" />
-          <span v-else class="kpi-value">{{ t.value }}</span>
-          <span class="kpi-sub">{{ t.sub }}</span>
-        </component>
-
-        <div class="kpi-scope">
-          <Button variant="ghost"
-            type="button"
-            class="cursor-pointer tabular-nums"
-            title="切到生成统计视图查看该区间"
-            @click="switchView('stats')"
-          >
-            统计区间 {{ statsScope }}
+        <div class="ac-segment">
+          <Button variant="ghost" class="ac-segment-btn" :class="{ 'is-active': statsMetric === 'cost' }" @click="statsMetric = 'cost'">
+            按积分
           </Button>
-          <span v-if="statsLoading" class="text-muted-foreground text-xs">统计更新中…</span>
-          <span v-else-if="statsUpdatedAt" class="text-muted-foreground text-xs tabular-nums">
-            更新于 {{ statsUpdatedAt }}
-          </span>
-          <span v-else class="text-muted-foreground text-xs">统计未取到数据</span>
+          <Button variant="ghost" class="ac-segment-btn" :class="{ 'is-active': statsMetric === 'count' }" @click="statsMetric = 'count'">
+            按次数
+          </Button>
         </div>
-      </section>
 
-      <!-- ═══ 视图 1：任务与积分流水（表格是主体唯一滚动区）═══ -->
-      <div v-if="isLog" class="min-h-0 flex-1">
-        <Table sticky-header sticky-last-column max-height="100%">
+        <div class="ac-segment">
+          <Button variant="ghost" class="ac-segment-btn" :class="{ 'is-active': statsGranularity === 'day' }" @click="statsGranularity = 'day'">
+            日
+          </Button>
+          <Button variant="ghost" class="ac-segment-btn" :class="{ 'is-active': statsGranularity === 'week' }" @click="statsGranularity = 'week'">
+            周
+          </Button>
+          <Button variant="ghost" class="ac-segment-btn" :class="{ 'is-active': statsGranularity === 'month' }" @click="statsGranularity = 'month'">
+            月
+          </Button>
+        </div>
+
+        <Button class="ml-auto" size="sm" :disabled="statsLoading" @click="loadStats">
+          <Search class="size-3.5" />
+          查询
+        </Button>
+      </template>
+    </section>
+
+    <!-- View 1: Activity Ledger -->
+    <section v-if="isLog" class="ac-surface overflow-hidden">
+      <div class="ac-surface-head">
+        <div>
+          <h2 class="ac-surface-title">任务与积分流水</h2>
+          <p class="ac-surface-sub">点击任意一行可展开完整提示词、渠道任务号与操作详情</p>
+        </div>
+        <span class="ac-pill no-dot ac-mono">共 {{ activityTotal }} 条</span>
+      </div>
+
+      <div class="ac-table-wrap">
+        <Table sticky-last-column>
           <TableHeader>
             <TableRow>
-              <TableHead class="min-w-[16rem]">记录</TableHead>
-              <TableHead class="w-[110px]">用户</TableHead>
-              <TableHead class="w-[150px]">模型</TableHead>
-              <TableHead class="w-[92px]">状态</TableHead>
-              <TableHead class="w-[130px]">积分</TableHead>
-              <TableHead class="w-[150px]">时间</TableHead>
-              <TableHead class="w-[104px] text-right">操作</TableHead>
+              <TableHead class="min-w-64 pl-5">记录与内容</TableHead>
+              <TableHead class="w-28">用户</TableHead>
+              <TableHead class="w-40">模型</TableHead>
+              <TableHead class="w-28">状态</TableHead>
+              <TableHead class="w-36">积分变动</TableHead>
+              <TableHead class="w-40">时间</TableHead>
+              <TableHead class="w-28 pr-5 text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <template v-if="activityLoading">
-              <TableRow v-for="i in 5" :key="i">
-                <TableCell :colspan="7"><Skeleton class="h-8 w-full" /></TableCell>
+              <TableRow v-for="i in 6" :key="i">
+                <TableCell :colspan="7" class="px-5"><Skeleton class="h-10 w-full" /></TableCell>
               </TableRow>
             </template>
             <template v-else>
@@ -847,383 +806,268 @@ onMounted(async () => {
                 class="cursor-pointer"
                 @click="openDetail(row)"
               >
-                <TableCell>
+                <TableCell class="pl-5">
                   <div class="flex items-center gap-2">
-                    <Badge
-                      :variant="row.type === 'task' ? 'default' : row.amount >= 0 ? 'success' : 'destructive'"
+                    <span
+                      class="ac-pill no-dot"
+                      :class="row.type === 'task' ? 'is-info' : row.amount >= 0 ? 'is-ok' : 'is-fail'"
                     >
                       {{ row.type === 'task' ? '生成' : (reasonLabel[row.reason] || row.reason) }}
-                    </Badge>
+                    </span>
                     <span
                       v-if="row.type === 'task'"
-                      class="text-muted-foreground min-w-0 max-w-[18rem] truncate text-xs tabular-nums"
+                      class="ac-mono max-w-64 truncate text-xs text-muted-foreground"
                       :title="row.task_no || row.toapis_task_id || '-'"
                     >
                       {{ row.task_no || row.toapis_task_id || '-' }}
                     </span>
                   </div>
                   <div
-                    class="text-muted-foreground mt-1 max-w-[24rem] truncate text-xs"
+                    class="mt-1 max-w-96 truncate text-xs text-muted-foreground"
                     :title="row.type === 'task' ? (row.prompt || '—') : (row.note || '—')"
                   >
                     {{ row.type === 'task' ? (row.prompt || '—') : (row.note || '—') }}
                   </div>
                 </TableCell>
                 <TableCell>
-                  <div class="max-w-[110px] truncate" :title="row.username">{{ row.username }}</div>
+                  <div class="max-w-28 truncate font-medium" :title="row.username">{{ row.username }}</div>
                 </TableCell>
                 <TableCell>
-                  <div class="max-w-[150px] truncate">
+                  <div class="max-w-40 truncate text-xs text-muted-foreground">
                     {{ row.model ? modelCatalog.displayNameFor(row.model) : '—' }}
                   </div>
                 </TableCell>
                 <TableCell>
-                  <Badge
-                    v-if="row.type === 'task'"
-                    :variant="row.status === 'completed' ? 'success' : row.status === 'failed' ? 'destructive' : 'secondary'"
-                  >
+                  <span v-if="row.type === 'task'" class="ac-pill" :class="statusPillClass(row.status)">
                     {{ statusMap[row.status!] || row.status }}
-                  </Badge>
-                  <span v-else class="text-muted-foreground">—</span>
-                </TableCell>
-                <TableCell>
-                  <span class="font-semibold tabular-nums" :class="row.amount >= 0 ? 'text-success' : 'text-destructive'">
-                    {{ row.amount >= 0 ? '+' : '' }}{{ formatCredits(row.amount, { creditDigits: 2 }) }}
                   </span>
-                  <div
-                    v-if="row.balance_after != null"
-                    class="text-muted-foreground mt-1 text-xs tabular-nums"
-                  >
-                    当时余额 {{ formatCredits(row.balance_after, { creditDigits: 2 }) }}
+                  <span v-else class="text-xs text-muted-foreground">—</span>
+                </TableCell>
+                <TableCell class="ac-nowrap">
+                  <div class="ac-credit-num ac-nowrap" :class="row.amount >= 0 ? 'ac-credit-pos' : 'ac-credit-neg'">
+                    {{ row.amount >= 0 ? '+' : '' }}{{ formatCredits(row.amount, { creditDigits: 2 }) }}
+                  </div>
+                  <div v-if="row.balance_after != null" class="ac-mono ac-nowrap mt-0.5 text-xs text-muted-foreground">
+                    余 {{ formatCredits(row.balance_after, { creditDigits: 2 }) }}
                   </div>
                 </TableCell>
-                <TableCell class="tabular-nums">
+                <TableCell class="ac-mono ac-nowrap text-xs text-muted-foreground">
                   {{ toBJMinute(row.created_at) }}
                 </TableCell>
-                <TableCell class="text-right">
-                  <div class="flex items-center justify-end gap-1">
+                <TableCell class="pr-5 text-right">
+                  <div class="inline-flex items-center justify-end gap-1">
                     <Button variant="ghost" size="xs" @click.stop="openDetail(row)">详情</Button>
                     <Button
                       v-if="row.type === 'task'"
-                      variant="destructive"
+                      variant="ghost"
                       size="icon-xs"
-                      title="删除"
-
+                      class="text-destructive hover:text-destructive"
+                      title="删除任务"
                       @click.stop="handleDeleteActivity(row)"
                     >
-                      <Trash2 />
+                      <Trash2 class="size-3.5" />
                     </Button>
                   </div>
                 </TableCell>
               </TableRow>
               <TableEmpty v-if="!activity.length" :colspan="7">
-                <UiEmptyState
-                  title="没有符合条件的记录"
-                  description="放宽时间区间或清除筛选后再试。"
-                />
+                <UiEmptyState title="没有符合条件的记录" description="放宽时间区间或清除筛选后再试。" />
               </TableEmpty>
             </template>
           </TableBody>
         </Table>
       </div>
 
-      <!-- ═══ 视图 2：生成统计（按「量-排行-构成-明细」四问排布）═══ -->
-      <div v-else class="content-max px-(--ds-space-6) py-4">
-        <section class="stat-section">
-          <div class="section-head">
-            <TrendingUp class="text-muted-foreground size-3.5" />
-            <h3 class="section-title">{{ trendTitle }}</h3>
-            <span class="section-hint">{{ dailyStats.length }} 个点</span>
+      <div v-if="activityTotal > activityPageSize" class="border-t px-5 py-3">
+        <UiPagination
+          v-model:current-page="activityPage"
+          v-model:page-size="activityPageSize"
+          :total="activityTotal"
+          :show-size-selector="false"
+          @current-change="loadActivity"
+        />
+      </div>
+    </section>
+
+    <!-- View 2: Generation Analytics -->
+    <template v-else>
+      <section class="ac-surface ac-surface-pad">
+        <div class="mb-4 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <TrendingUp class="size-4 text-muted-foreground" />
+            <h2 class="ac-surface-title">{{ trendTitle }}</h2>
           </div>
-          <Skeleton v-if="statsLoading || !statsActivated" class="h-[340px] w-full" />
-          <VChart v-else-if="dailyStats.length" :option="trendOption" style="height:340px" autoresize />
-          <UiEmptyState
-            v-else
-            title="该区间没有生成记录"
-            description="换个时间区间，或在上方选择其他用户后点查询。"
-          />
+          <span class="ac-pill no-dot ac-mono">{{ statsScope }} · {{ dailyStats.length }} 个数据点</span>
+        </div>
+        <Skeleton v-if="statsLoading || !statsActivated" class="h-80 w-full" />
+        <VChart v-else-if="dailyStats.length" :option="trendOption" style="height: 320px" autoresize />
+        <UiEmptyState v-else title="该区间没有生成记录" description="换个时间区间，或选择其他用户后点查询。" />
+      </section>
+
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <section class="ac-surface ac-surface-pad xl:col-span-2">
+          <div class="mb-4 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <ChartBar class="size-4 text-muted-foreground" />
+              <h2 class="ac-surface-title">{{ barTitle }}</h2>
+            </div>
+            <span class="text-xs text-muted-foreground">{{ barHint }}</span>
+          </div>
+          <Skeleton v-if="statsLoading || !statsActivated" class="h-72 w-full" />
+          <VChart v-else-if="stats.length" :option="barOption" style="height: 300px" autoresize />
+          <UiEmptyState v-else title="暂无用户数据" />
         </section>
 
-        <div class="stat-section grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <section>
-            <div class="section-head">
-              <ChartBar class="text-muted-foreground size-3.5" />
-              <h3 class="section-title">{{ barTitle }}</h3>
-              <span class="section-hint">{{ barHint }}</span>
+        <section class="ac-surface ac-surface-pad">
+          <div class="mb-4 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <ChartPie class="size-4 text-muted-foreground" />
+              <h2 class="ac-surface-title">任务构成</h2>
             </div>
-            <Skeleton v-if="statsLoading || !statsActivated" class="h-[320px] w-full" />
-            <VChart v-else-if="stats.length" :option="barOption" style="height:320px" autoresize />
-            <UiEmptyState v-else title="暂无数据" description="该区间没有可统计的用户。" />
-          </section>
-
-          <section>
-            <div class="section-head">
-              <ChartPie class="text-muted-foreground size-3.5" />
-              <h3 class="section-title">任务构成</h3>
-              <span class="section-hint">成功 / 失败 / 进行中</span>
-            </div>
-            <Skeleton v-if="statsLoading || !statsActivated" class="h-[280px] w-full" />
-            <VChart v-else-if="summary.total_tasks" :option="pieOption" style="height:280px" autoresize />
-            <UiEmptyState v-else title="暂无数据" />
-          </section>
-        </div>
-
-        <section class="stat-section">
-          <div class="section-head">
-            <h3 class="section-title">用户明细</h3>
-            <span class="section-hint">点表头排序 · {{ stats.length }} 位用户</span>
+            <span class="text-xs text-muted-foreground">状态占比</span>
           </div>
-          <div class="rounded-md border">
-            <Table sticky-header max-height="min(58vh, 460px)">
-              <TableHeader>
-                <TableRow>
-                  <TableHead v-for="c in statColumns" :key="c.label" :class="c.cls">
-                    <Button variant="ghost"
-                      v-if="c.sortable"
-                      class="inline-flex items-center gap-1"
-                      @click="handleSort(c.key)"
-                    >
-                      {{ c.label }}
-                      <ArrowUp v-if="sortField === c.key && sortOrder === 'asc'" class="size-3.5" />
-                      <ArrowDown v-else-if="sortField === c.key && sortOrder === 'desc'" class="size-3.5" />
-                      <ArrowUpDown v-else class="text-muted-foreground size-3.5" />
-                    </Button>
-                    <template v-else>{{ c.label }}</template>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <template v-if="statsLoading">
-                  <TableRow v-for="i in 5" :key="i">
-                    <TableCell :colspan="9"><Skeleton class="h-8 w-full" /></TableCell>
-                  </TableRow>
-                </template>
-                <template v-else>
-                  <TableRow v-for="row in sortedStats" :key="row.user_id">
-                    <TableCell>{{ row.username }}</TableCell>
-                    <TableCell>
-                      <Badge :variant="row.status === 'active' ? 'success' : 'destructive'">
-                        {{ row.status === 'active' ? '正常' : '禁用' }}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <span class="tabular-nums">{{ formatCredits(row.points, { creditDigits: 2 }) }}</span>
-                    </TableCell>
-                    <TableCell class="tabular-nums">{{ row.submitted_count }}</TableCell>
-                    <TableCell class="tabular-nums">{{ row.completed_count }}</TableCell>
-                    <TableCell class="tabular-nums" :class="row.failed_count > 0 ? 'text-destructive' : ''">{{ row.failed_count }}</TableCell>
-                    <TableCell class="tabular-nums">{{ formatCredits(row.total_cost, { creditDigits: 2 }) }}</TableCell>
-                    <TableCell class="tabular-nums">{{ toBJMinute(row.last_submitted_at) }}</TableCell>
-                    <TableCell class="tabular-nums">{{ toBJMinute(row.last_completed_at) }}</TableCell>
-                  </TableRow>
-                  <TableEmpty v-if="!stats.length" :colspan="9">
-                    <UiEmptyState title="暂无数据" description="该区间内没有任何用户产生记录。" />
-                  </TableEmpty>
-                </template>
-              </TableBody>
-            </Table>
-          </div>
+          <Skeleton v-if="statsLoading || !statsActivated" class="h-72 w-full" />
+          <VChart v-else-if="summary.total_tasks" :option="pieOption" style="height: 300px" autoresize />
+          <UiEmptyState v-else title="暂无任务数据" />
         </section>
       </div>
-    </div>
 
-    <template #footer>
-      <UiPagination
-        v-model:current-page="activityPage"
-        v-model:page-size="activityPageSize"
-        :total="activityTotal"
-        :show-size-selector="false"
-        @current-change="loadActivity"
-      />
+      <section class="ac-surface overflow-hidden">
+        <div class="ac-surface-head">
+          <div>
+            <h2 class="ac-surface-title">用户明细</h2>
+            <p class="ac-surface-sub">点击表头按列排序 · 共 {{ stats.length }} 位用户</p>
+          </div>
+        </div>
+        <div class="ac-table-wrap">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead v-for="(c, idx) in statColumns" :key="c.label" :class="[c.cls, idx === 0 ? 'pl-5' : '']">
+                  <Button
+                    v-if="c.sortable"
+                    variant="ghost"
+                    size="xs"
+                    class="-ml-2 inline-flex items-center gap-1"
+                    @click="handleSort(c.key)"
+                  >
+                    {{ c.label }}
+                    <ArrowUp v-if="sortField === c.key && sortOrder === 'asc'" class="size-3" />
+                    <ArrowDown v-else-if="sortField === c.key && sortOrder === 'desc'" class="size-3" />
+                    <ArrowUpDown v-else class="size-3 text-muted-foreground" />
+                  </Button>
+                  <template v-else>{{ c.label }}</template>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <template v-if="statsLoading">
+                <TableRow v-for="i in 5" :key="i">
+                  <TableCell :colspan="9" class="px-5"><Skeleton class="h-8 w-full" /></TableCell>
+                </TableRow>
+              </template>
+              <template v-else>
+                <TableRow v-for="row in sortedStats" :key="row.user_id">
+                  <TableCell class="pl-5 font-medium">{{ row.username }}</TableCell>
+                  <TableCell>
+                    <span class="ac-pill" :class="row.status === 'active' ? 'is-ok' : 'is-fail'">
+                      {{ row.status === 'active' ? '正常' : '禁用' }}
+                    </span>
+                  </TableCell>
+                  <TableCell class="ac-credit-num">{{ formatCredits(row.points, { creditDigits: 2 }) }}</TableCell>
+                  <TableCell class="ac-mono text-xs">{{ row.submitted_count }}</TableCell>
+                  <TableCell class="ac-mono text-xs ac-credit-pos">{{ row.completed_count }}</TableCell>
+                  <TableCell class="ac-mono text-xs" :class="row.failed_count > 0 ? 'ac-credit-neg' : 'text-muted-foreground'">
+                    {{ row.failed_count }}
+                  </TableCell>
+                  <TableCell class="ac-credit-num">{{ formatCredits(row.total_cost, { creditDigits: 2 }) }}</TableCell>
+                  <TableCell class="ac-mono ac-nowrap text-xs text-muted-foreground">{{ toBJMinute(row.last_submitted_at) }}</TableCell>
+                  <TableCell class="ac-mono ac-nowrap text-xs text-muted-foreground">{{ toBJMinute(row.last_completed_at) }}</TableCell>
+                </TableRow>
+                <TableEmpty v-if="!stats.length" :colspan="9">
+                  <UiEmptyState title="暂无数据" description="该区间内没有任何用户产生记录。" />
+                </TableEmpty>
+              </template>
+            </TableBody>
+          </Table>
+        </div>
+      </section>
     </template>
 
-    <!-- 记录详情：表格压缩到 7 列后，全量字段与删除动作收在这里 -->
+    <!-- Inspector Drawer -->
     <Sheet :open="detailOpen" @update:open="(v: boolean) => (detailOpen = v)">
-      <SheetContent
-        side="right"
-        class="gap-0 p-0"
-        style="width: 27rem; max-width: calc(100vw - 2rem)"
-      >
+      <SheetContent side="right" class="gap-0 p-0 sm:max-w-md w-full">
         <SheetHeader class="border-b px-5 py-4 text-left">
-          <SheetTitle class="flex items-center gap-2">
-            {{ detailRow?.type === 'task' ? '生成任务记录' : '积分流水' }}
-            <Badge
-              v-if="detailRow"
-              :variant="detailRow.type === 'task' ? 'default' : detailRow.amount >= 0 ? 'success' : 'destructive'"
-            >
-              {{ detailRow.type === 'task' ? '生成' : (reasonLabel[detailRow.reason] || detailRow.reason) }}
-            </Badge>
-            <Badge
+          <SheetTitle class="flex flex-wrap items-center gap-2">
+            <span>{{ detailRow?.type === 'task' ? '生成任务详情' : '积分流水详情' }}</span>
+            <span
               v-if="detailRow?.type === 'task'"
-              :variant="detailRow.status === 'completed' ? 'success' : detailRow.status === 'failed' ? 'destructive' : 'secondary'"
+              class="ac-pill"
+              :class="statusPillClass(detailRow.status)"
             >
               {{ statusMap[detailRow.status!] || detailRow.status }}
-            </Badge>
+            </span>
           </SheetTitle>
-          <SheetDescription class="truncate font-mono text-xs">
-            {{ detailRow
-              ? (detailRow.type === 'task'
-                ? (detailRow.task_no || detailRow.toapis_task_id || '无任务号')
-                : `流水 #${detailRow.id}`)
-              : '' }}
+          <SheetDescription class="ac-mono truncate text-xs">
+            {{
+              detailRow
+                ? detailRow.type === 'task'
+                  ? detailRow.task_no || detailRow.toapis_task_id || '无任务号'
+                  : `流水 #${detailRow.id}`
+                : ''
+            }}
           </SheetDescription>
         </SheetHeader>
 
+        <div v-if="detailRow" class="ac-sheet-hero">
+          <div>
+            <div class="text-xs text-muted-foreground">积分变动</div>
+            <div class="ac-kpi-value mt-0.5" :class="detailRow.amount >= 0 ? 'is-ok' : 'is-fail'">
+              {{ detailRow.amount >= 0 ? '+' : '' }}{{ formatCredits(detailRow.amount, { creditDigits: 2 }) }}
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-muted-foreground">当时余额</div>
+            <div class="ac-credit-num mt-1">
+              {{ detailRow.balance_after == null ? '—' : formatCredits(detailRow.balance_after, { creditDigits: 2 }) }}
+            </div>
+          </div>
+        </div>
+
         <div v-if="detailRow" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <dl class="detail-grid">
+          <dl class="ac-detail-dl">
             <dt>用户</dt>
-            <dd>{{ detailRow.username }} <span class="text-muted-foreground">（#{{ detailRow.user_id }}）</span></dd>
+            <dd>{{ detailRow.username }} <span class="ac-mono text-xs text-muted-foreground">#{{ detailRow.user_id }}</span></dd>
+            <dt>类型</dt>
+            <dd>{{ detailRow.type === 'task' ? '图片生成' : (reasonLabel[detailRow.reason] || detailRow.reason) }}</dd>
             <dt>模型</dt>
             <dd>{{ detailRow.model ? modelCatalog.displayNameFor(detailRow.model) : '—' }}</dd>
             <dt>渠道</dt>
-            <dd>{{ detailRow.type === 'task' ? (detailRow.provider_code || '—') : '—' }}</dd>
+            <dd class="ac-mono text-xs">{{ detailRow.type === 'task' ? (detailRow.provider_code || '—') : '—' }}</dd>
             <dt>渠道任务号</dt>
-            <dd class="break-all font-mono text-xs">{{ detailRow.toapis_task_id || '—' }}</dd>
-            <dt>积分变动</dt>
-            <dd>
-              <span
-                class="font-semibold tabular-nums"
-                :class="detailRow.amount >= 0 ? 'text-success' : 'text-destructive'"
-              >
-                {{ detailRow.amount >= 0 ? '+' : '' }}{{ formatCredits(detailRow.amount, { creditDigits: 2 }) }}
-              </span>
-            </dd>
-            <dt>当时余额</dt>
-            <dd class="tabular-nums">
-              {{ detailRow.balance_after == null ? '—' : formatCredits(detailRow.balance_after, { creditDigits: 2 }) }}
-            </dd>
+            <dd class="ac-mono break-all text-xs">{{ detailRow.toapis_task_id || '—' }}</dd>
             <dt>操作人</dt>
             <dd>{{ detailRow.type === 'task' ? '—' : (detailRow.operator_name || '系统') }}</dd>
             <dt>时间</dt>
-            <dd class="tabular-nums">{{ toBJMinute(detailRow.created_at) }}</dd>
+            <dd class="ac-mono text-xs">{{ toBJMinute(detailRow.created_at) }}</dd>
           </dl>
 
-          <div class="mt-4">
-            <div class="text-muted-foreground text-xs">{{ detailRow.type === 'task' ? '提示词' : '备注' }}</div>
-            <p class="border-input bg-muted/40 mt-1.5 max-h-[40vh] overflow-y-auto rounded-md border p-3 text-xs leading-relaxed break-words whitespace-pre-wrap">
+          <div class="mt-5">
+            <div class="text-xs font-medium text-muted-foreground">{{ detailRow.type === 'task' ? '提示词' : '备注' }}</div>
+            <div class="ac-prompt-box">
               {{ (detailRow.type === 'task' ? detailRow.prompt : detailRow.note) || '—' }}
-            </p>
+            </div>
           </div>
         </div>
 
         <SheetFooter v-if="detailRow?.type === 'task'" class="border-t px-5 py-3 sm:flex-row sm:justify-end">
           <Button variant="outline" size="sm" @click="detailOpen = false">关闭</Button>
           <Button variant="destructive" size="sm" @click="deleteFromDetail">
-            <Trash2 />删除记录
+            <Trash2 class="size-3.5" />
+            删除记录
           </Button>
         </SheetFooter>
       </SheetContent>
     </Sheet>
-  </PageLayout>
+  </div>
 </template>
-
-<style scoped>
-/* ── 常驻指标带：吸顶，滚动时不离开视野 ── */
-.kpi-band {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 4px 0;
-  padding: 8px var(--ds-space-6);
-  background: var(--card);
-  border-bottom: 1px solid var(--border);
-}
-.kpi-tile {
-  display: flex;
-  min-width: 9rem;
-  flex: 0 1 auto;
-  flex-direction: column;
-  gap: 1px;
-  padding: 2px 20px;
-  text-align: left;
-  border-left: 1px solid var(--border);
-}
-.kpi-tile:first-child {
-  padding-left: 0;
-  border-left: none;
-}
-.kpi-tile[title] {
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-.kpi-tile[title]:hover {
-  background: var(--muted);
-}
-.kpi-label {
-  font-size: var(--ds-font-small);
-  color: var(--muted-foreground);
-}
-.kpi-value {
-  font-size: var(--ds-font-title);
-  font-weight: var(--ds-weight-heading);
-  line-height: var(--ds-leading-tight);
-  color: var(--foreground);
-  font-variant-numeric: tabular-nums;
-}
-.kpi-sub {
-  font-size: var(--ds-font-small);
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-.kpi-tile.is-ok .kpi-value {
-  color: var(--success);
-}
-.kpi-tile.is-fail .kpi-value {
-  color: var(--destructive);
-}
-.kpi-scope {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-left: auto;
-  padding-left: 20px;
-  text-align: right;
-  border-left: 1px solid var(--border);
-}
-
-/* ── 统计视图分区：一条发丝线代替原来的套娃卡片 ── */
-.stat-section + .stat-section {
-  margin-top: var(--ds-space-4);
-  padding-top: var(--ds-space-4);
-  border-top: 1px solid var(--border);
-}
-.section-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.section-title {
-  font-size: var(--ds-font-body);
-  font-weight: var(--ds-weight-medium);
-  color: var(--foreground);
-}
-.section-hint {
-  font-size: var(--ds-font-small);
-  color: var(--muted-foreground);
-}
-
-/* ── 详情抽屉字段表 ── */
-.detail-grid {
-  display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-  gap: 0 12px;
-  font-size: var(--ds-font-body);
-}
-.detail-grid dt {
-  color: var(--muted-foreground);
-}
-.detail-grid dt,
-.detail-grid dd {
-  padding: 9px 0;
-  border-top: 1px solid var(--border);
-}
-.detail-grid dt:first-of-type,
-.detail-grid dd:first-of-type {
-  border-top: none;
-}
-</style>

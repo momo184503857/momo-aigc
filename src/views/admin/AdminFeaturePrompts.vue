@@ -1,30 +1,21 @@
 <script setup lang="ts">
 defineOptions({ name: 'AdminFeaturePrompts' })
-import { ref, computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { Check, Code2, LoaderCircle, Save } from '@lucide/vue'
 import { useUiFeedback } from '@/composables/useUiFeedback'
-const { success, info, error } = useUiFeedback()
 import { featurePromptApi } from '@/services/featurePromptApi'
 import type { FeaturePromptItem } from '@/services/featurePromptApi'
 import { FEATURE_CONFIGS } from '@/configs/featureConfig'
-import { DsScrollPage as PageLayout } from '@/components/design-system'
-import { LoaderCircle } from '@lucide/vue'
 import { Button } from '@/components/design-system/primitives/button'
 import { Skeleton } from '@/components/design-system/primitives/skeleton'
 import { Textarea } from '@/components/design-system/primitives/textarea'
 
+const { success, info, error } = useUiFeedback()
+
 const categoryGroups = [
-  {
-    name: '常用功能',
-    featureIds: ['change-clothes', 'change-bg', 'change-face'],
-  },
-  {
-    name: '商品素材',
-    featureIds: ['detail-pic', 'fabric-pic', 'flat-pic', '3d-pic'],
-  },
-  {
-    name: '模特资产',
-    featureIds: ['model-gen', 'three-view'],
-  },
+  { name: '常用功能', featureIds: ['change-clothes', 'change-bg', 'change-face'] },
+  { name: '商品素材', featureIds: ['detail-pic', 'fabric-pic', 'flat-pic', '3d-pic'] },
+  { name: '模特资产', featureIds: ['model-gen', 'three-view'] },
 ]
 
 interface PromptRow {
@@ -37,6 +28,7 @@ interface PromptRow {
 interface FeatureBlock {
   featureId: string
   label: string
+  description: string
   prompt: PromptRow | null
 }
 
@@ -48,27 +40,36 @@ interface CategoryBlock {
 const categories = ref<CategoryBlock[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const activeFeatureId = ref('change-clothes')
 
 const dirtyCount = computed(() =>
-  categories.value.reduce(
-    (n, cat) => n + cat.features.reduce((m, f) => m + (f.prompt?._dirty ? 1 : 0), 0),
-    0,
-  ),
+  categories.value.reduce((n, cat) => n + cat.features.reduce((m, f) => m + (f.prompt?._dirty ? 1 : 0), 0), 0),
 )
 
-/** 展示用：已初始化 / 总数，让管理员一眼看到还有几个功能没配置 */
-const totalCount = computed(() =>
-  categories.value.reduce((n, cat) => n + cat.features.length, 0),
-)
+const totalCount = computed(() => categories.value.reduce((n, cat) => n + cat.features.length, 0))
 const configuredCount = computed(() =>
-  categories.value.reduce(
-    (n, cat) => n + cat.features.reduce((m, f) => m + (f.prompt ? 1 : 0), 0),
-    0,
-  ),
+  categories.value.reduce((n, cat) => n + cat.features.reduce((m, f) => m + (f.prompt ? 1 : 0), 0), 0),
 )
 
 function markDirty(feat: FeatureBlock) {
   if (feat.prompt) feat.prompt._dirty = true
+}
+
+function hasPlaceholder(text: string): boolean {
+  return text.includes('{user_prompt}')
+}
+
+function insertPlaceholder(feat: FeatureBlock) {
+  if (!feat.prompt) return
+  const base = feat.prompt.system_prompt
+  feat.prompt.system_prompt = base ? `${base.trimEnd()}\n{user_prompt}` : '{user_prompt}'
+  feat.prompt._dirty = true
+}
+
+function jumpToFeature(featureId: string) {
+  activeFeatureId.value = featureId
+  const el = document.getElementById(`prompt-card-${featureId}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 async function load() {
@@ -86,6 +87,7 @@ async function load() {
         return {
           featureId: fid,
           label: FEATURE_CONFIGS[fid]?.label || fid,
+          description: FEATURE_CONFIGS[fid]?.description || '',
           prompt: row
             ? { id: row.id, feature_id: row.feature_id, system_prompt: row.system_prompt, _dirty: false }
             : null,
@@ -117,12 +119,10 @@ async function saveAll() {
       await featurePromptApi.update(p.id, { system_prompt: p.system_prompt })
       p._dirty = false
       ok++
-    } catch {
-      /* 单条失败不阻断其余保存 */
-    }
+    } catch { /* 单条失败不阻断其余保存 */ }
   }
   saving.value = false
-  if (ok > 0) success(`已保存 ${ok} 条`)
+  if (ok > 0) success(`已保存 ${ok} 条提示词`)
   if (ok < dirty.length) error(`${dirty.length - ok} 条保存失败`)
 }
 
@@ -130,130 +130,126 @@ onMounted(() => load())
 </script>
 
 <template>
-  <PageLayout show-heading
-    title="功能提示词管理"
-    subtitle="每个功能一条系统提示词，对所有生图模型生效；{user_prompt} 为用户补充输入的占位符。"
-    :show-footer="!loading"
-  >
-    <!-- 编辑长文本时保存入口必须常驻：整页唯一滚动区 + 吸底动作栏 -->
-    <template #footer>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="text-muted-foreground text-xs tabular-nums">
-          <template v-if="dirtyCount > 0">
-            <span class="text-warning font-medium">未保存 {{ dirtyCount }} 处</span>
-            <span class="text-muted-foreground/70"> · 修改后点右侧保存</span>
-          </template>
-          <template v-else>
-            <span>全部修改已保存</span>
-            <span class="text-muted-foreground/70"> · 已配置 {{ configuredCount }} / {{ totalCount }} 个功能</span>
-          </template>
+  <div class="ac-container">
+    <header class="ac-page-head">
+      <div>
+        <div class="ac-page-eyebrow">PROMPT WORKBENCH</div>
+        <h1 class="ac-page-title">功能提示词管理</h1>
+        <p class="ac-page-desc">
+          每个快速生图场景对应一条系统提示词，对全部生图模型生效；使用 <code class="ac-mono">{user_prompt}</code> 注入用户补充描述。
         </p>
+      </div>
+      <div class="ac-head-actions">
+        <span v-if="dirtyCount > 0" class="ac-pill is-warn">{{ dirtyCount }} 处未保存</span>
+        <span v-else class="ac-pill is-ok">已配置 {{ configuredCount }} / {{ totalCount }}</span>
         <Button :disabled="saving || dirtyCount === 0" @click="saveAll">
           <LoaderCircle v-if="saving" class="animate-spin" />
+          <Save v-else />
           {{ dirtyCount ? `保存修改（${dirtyCount}）` : '保存修改' }}
         </Button>
       </div>
-    </template>
+    </header>
 
-    <div v-if="loading" class="flex flex-col gap-8">
-      <Skeleton v-for="i in 3" :key="i" class="h-44 w-full" />
+    <div v-if="loading" class="ac-prompt-studio">
+      <Skeleton class="h-80 w-full" />
+      <div class="space-y-4">
+        <Skeleton v-for="i in 3" :key="i" class="h-52 w-full" />
+      </div>
     </div>
 
-    <div v-else class="flex flex-col gap-8">
-      <section v-for="cat in categories" :key="cat.name">
-        <h3 class="cat-head">
-          {{ cat.name }}
-          <span class="text-muted-foreground/70 font-normal tabular-nums">{{ cat.features.length }}</span>
-        </h3>
-        <div class="feature-grid">
-          <div v-for="feat in cat.features" :key="feat.featureId" class="feature-item">
-            <div class="feature-head">
-              <span class="feature-label">{{ feat.label }}</span>
-              <span v-if="feat.prompt?._dirty" class="dirty-flag">未保存</span>
-            </div>
-            <Textarea
-              v-if="feat.prompt"
-              v-model="feat.prompt.system_prompt"
-              :rows="6"
-              class="resize-y"
-              placeholder="系统提示词"
-              @input="markDirty(feat)"
-            />
-            <p v-else class="uninit">该功能尚未初始化提示词</p>
+    <div v-else class="ac-prompt-studio">
+      <!-- Left Quick-Jump Workbench Rail -->
+      <aside class="ac-prompt-rail" aria-label="功能目录">
+        <div v-for="cat in categories" :key="cat.name">
+          <div class="ac-prompt-cat-title">{{ cat.name }} · {{ cat.features.length }}</div>
+          <div class="flex flex-col gap-1">
+            <Button
+              v-for="feat in cat.features"
+              :key="feat.featureId"
+              variant="ghost"
+              class="ac-prompt-nav-btn h-auto justify-between"
+              :class="{ 'is-selected': activeFeatureId === feat.featureId }"
+              @click="jumpToFeature(feat.featureId)"
+            >
+              <span class="min-w-0">
+                <span class="block truncate text-sm font-medium">{{ feat.label }}</span>
+                <span class="ac-mono block truncate text-xs text-muted-foreground">{{ feat.featureId }}</span>
+              </span>
+              <span v-if="feat.prompt?._dirty" class="ac-pill is-warn no-dot">改</span>
+              <Check v-else-if="feat.prompt" class="size-3.5 shrink-0 text-muted-foreground" />
+            </Button>
           </div>
         </div>
-      </section>
+      </aside>
+
+      <!-- Right Prompt Cards Stream -->
+      <div class="flex min-w-0 flex-col gap-5">
+        <template v-for="cat in categories" :key="cat.name">
+          <div
+            v-for="feat in cat.features"
+            :id="`prompt-card-${feat.featureId}`"
+            :key="feat.featureId"
+            class="ac-prompt-editor-card"
+            @focusin="activeFeatureId = feat.featureId"
+          >
+            <div class="ac-surface-head">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="ac-surface-title">{{ feat.label }}</h2>
+                  <span class="ac-pill no-dot ac-mono">{{ feat.featureId }}</span>
+                  <span class="ac-pill no-dot">{{ cat.name }}</span>
+                  <span v-if="feat.prompt?._dirty" class="ac-pill is-warn">未保存</span>
+                </div>
+                <p v-if="feat.description" class="ac-surface-sub">{{ feat.description }}</p>
+              </div>
+              <div v-if="feat.prompt" class="flex flex-wrap items-center gap-2">
+                <span
+                  class="ac-pill"
+                  :class="hasPlaceholder(feat.prompt.system_prompt) ? 'is-ok' : 'is-warn'"
+                >
+                  {{ hasPlaceholder(feat.prompt.system_prompt) ? '含 {user_prompt}' : '无占位符' }}
+                </span>
+                <Button
+                  v-if="!hasPlaceholder(feat.prompt.system_prompt)"
+                  variant="outline"
+                  size="xs"
+                  @click="insertPlaceholder(feat)"
+                >
+                  <Code2 class="size-3.5" />
+                  插入占位符
+                </Button>
+              </div>
+            </div>
+
+            <div class="ac-prompt-editor-body">
+              <Textarea
+                v-if="feat.prompt"
+                v-model="feat.prompt.system_prompt"
+                :rows="6"
+                class="ac-prompt-textarea"
+                placeholder="输入该功能的系统提示词..."
+                @input="markDirty(feat)"
+              />
+              <p v-else class="text-sm text-muted-foreground">该功能尚未初始化提示词</p>
+            </div>
+
+            <div v-if="feat.prompt" class="ac-prompt-footer">
+              <span class="ac-mono text-xs text-muted-foreground">
+                {{ feat.prompt.system_prompt.length }} 字符 · {{ feat.prompt.system_prompt.split('\n').length }} 行
+              </span>
+              <Button
+                v-if="feat.prompt._dirty"
+                size="xs"
+                :disabled="saving"
+                @click="saveAll"
+              >
+                <LoaderCircle v-if="saving" class="animate-spin" />
+                保存修改
+              </Button>
+            </div>
+          </div>
+        </template>
+      </div>
     </div>
-  </PageLayout>
+  </div>
 </template>
-
-<style scoped>
-/* 分类标题吸顶：滚动长表单时始终知道自己在改哪一组 */
-.cat-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 12px;
-  padding: 6px 0;
-  background: var(--background);
-  font-size: var(--ds-font-small);
-  font-weight: var(--ds-weight-medium);
-  letter-spacing: 0.06em;
-  color: var(--muted-foreground);
-  border-bottom: 1px solid var(--border);
-}
-
-/* 提示词本身已经自带边框，外面再套一层卡片纯属装饰；只留一条发丝线分行 */
-.feature-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
-  gap: 18px 24px;
-}
-
-.feature-item {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.feature-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.feature-label {
-  font-size: var(--ds-font-small);
-  font-weight: var(--ds-weight-medium);
-  color: var(--foreground);
-}
-
-/* 脏标记：文字 + 圆点，比原来「整张卡描边变品牌色」更明确，也不会和焦点态混淆 */
-.dirty-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--ds-font-small);
-  color: var(--warning);
-}
-.dirty-flag::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--warning);
-}
-
-.uninit {
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px dashed var(--border);
-  border-radius: var(--ds-radius);
-  font-size: var(--ds-font-small);
-  color: var(--muted-foreground);
-}
-</style>
