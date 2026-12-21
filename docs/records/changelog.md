@@ -24,7 +24,7 @@
 > 已取消。2026-11-10 起不再发布 Windows 安装包，原先的发布步骤作废。下文只保留当时记录。
 
 - 个人设置增加「客户端」。已发布时显示版本和下载；清单缺失或仍是示例时显示「即将提供」。已发布后，登录页页脚多一个「Windows 客户端」链接。浏览器不会弹出桌面更新。
-- 公开清单曾是 `https://example.com/releases/desktop-windows.json`。安装包放在 `/releases/windows/`，不进 git。打包后的 Windows 壳发现清单版本比自己新时提醒一次，打开下载链接，不自动安装。
+- 公开清单曾是 `https://your-domain.example.com/releases/desktop-windows.json`。安装包放在 `/releases/windows/`，不进 git。打包后的 Windows 壳发现清单版本比自己新时提醒一次，打开下载链接，不自动安装。
 
 ---
 ## 2026-11-03 — 生图价格只显示人民币
@@ -784,7 +784,7 @@ AI 生图逻辑此前散落多处：6 个调用方绕过统一入口直接调 `t
 
 ### 新增
 
-- **OSS 结果导入 Worker 部署**：`workers/oss-result-import-worker.mjs` 部署到阿里云函数计算，公网 URL `https://your-worker.cn-hangzhou.fcapp.run`。ToAPIs 任务完成后自动将结果图转存到 OSS `results/{userId}/{yyyy}/{mm}/{uuid}.{ext}`。
+- **OSS 结果导入 Worker 部署**：`workers/oss-result-import-worker.mjs` 部署到阿里云函数计算，公网 URL `https://your-worker.cn-hangzhou.fcapp.run`（示例占位）。ToAPIs 任务完成后自动将结果图转存到 OSS `results/{userId}/{yyyy}/{mm}/{uuid}.{ext}`。
 - **跨域下载工具** `src/utils/download.ts`：通过服务端代理 `POST /api/proxy/image` 先获取图片 blob → 创建同源 blob URL → 触发 `<a download>` 下载，解决浏览器对跨域 URL 忽略 `download` 属性的问题。
 - **非 OSS 参考图 URL 自动中转** `src/services/imageGeneration.ts`：若 `imageUrls` 中包含非 OSS URL（如 ToAPIs 链接、历史结果复用），自动下载后重新上传到 OSS，再存入 `input_image_urls`。
 - **FC Worker 部署配置** `workers/s.yaml` 和入口文件 `workers/index.mjs`。

@@ -1,36 +1,33 @@
 node_modules/
 dist/
 server/dist/
-# 数据库文件（含数据，不入库）
+
+# 数据库与本地运行数据（不入库）
 server/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# 构建与日志产物
 *.log
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
-# 环境变量（含密钥，不入库）
+
+# 环境变量与密钥（不入库）
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.key
 
-# ZCode 临时文件
+# 本地工具、AI 助手指令与 UI 回归产物
 .zcode/
-
-# AI 助手本地指令（仅本机使用，不入库）
 AGENTS.md
-
-# 本地 UI 回归产物，不作为规范或文档归档
+CLAUDE.md
 .ui-test-output/
 
-# macOS 系统文件（所有目录）
+# macOS 系统文件
 .DS_Store
-
-# 旧桌面端/订阅实现的本地产物与私有配置，不入库
-.desktop-dev/
-.desktop-private/
-desktop-dist/
-desktop-release/
-desktop-web-dist/
-release-staging/
-subscription-dist/
-desktop/public-config*.json
-subscription/admin/

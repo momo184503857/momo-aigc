@@ -104,20 +104,47 @@ export async function importResultToOss(
   totalMs?: number
 }> {
   const s = ossSettings(overrides)
+  const targetObjectKey = opts.targetObjectKey || generateResultObjectKey(opts.userId, opts.sourceUrl)
+
   if (!s.resultImportWorkerUrl) {
-    throw new Error('OSS_RESULT_IMPORT_WORKER_URL is not configured')
+    // 未配置 FC Worker 时由服务端直接下载并上传到 OSS
+    const startedAt = Date.now()
+    const sourceResp = await fetch(opts.sourceUrl, { signal: AbortSignal.timeout(125000) })
+    if (!sourceResp.ok) {
+      throw new Error(`下载结果图失败（HTTP ${sourceResp.status}）`)
+    }
+    const sourceConnectedMs = Date.now() - startedAt
+    const buffer = Buffer.from(await sourceResp.arrayBuffer())
+    if (buffer.length === 0) {
+      throw new Error('结果图内容为空')
+    }
+    const contentType = sourceResp.headers.get('content-type')?.split(';')[0] || 'image/png'
+    const publicUrl = await uploadToOss(buffer, targetObjectKey, contentType, s)
+    return {
+      objectKey: targetObjectKey,
+      publicUrl,
+      contentType,
+      sizeBytes: buffer.length,
+      sourceConnectedMs,
+      totalMs: Date.now() - startedAt,
+    }
   }
 
-  const targetObjectKey = opts.targetObjectKey || generateResultObjectKey(opts.userId, opts.sourceUrl)
+  const workerSecret = (s.resultImportWorkerSecret || '').trim()
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (workerSecret) {
+    headers['X-Worker-Secret'] = workerSecret
+  }
   const resp = await fetch(s.resultImportWorkerUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     signal: AbortSignal.timeout(125000),
     body: JSON.stringify({
       taskId: opts.taskId,
       userId: opts.userId,
       sourceUrl: opts.sourceUrl,
       targetObjectKey,
+      ...(workerSecret ? { workerSecret } : {}),
     }),
   })
 

@@ -1,7 +1,6 @@
 /**
- * 固定生图配置：内容逐字取自生产环境 http://<server-ip>。
- * 采集时间：2026-11-03T14:04:39.612Z。作为 Windows 内置配置、网页网络异常兜底与恢复空配置的初始化值。
- * 2026-11-07 网页恢复后台数据库编辑；管理员后续修改不回写这个历史快照。
+ * 内置默认生图配置快照。
+ * 作为网页网络异常兜底与恢复空配置的初始化值；管理员后续在后台修改不回写此快照。
  */
 export interface FeaturePromptConfig {
   feature_id: string
@@ -23,7 +22,7 @@ export interface PhotographyElementConfig {
 }
 
 export const PROMPT_SOURCE = {
-  "origin": "http://<server-ip>",
+  "origin": "builtin-snapshot",
   "capturedAt": "2026-11-03T14:04:39.612Z"
 }
 

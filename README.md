@@ -1,87 +1,99 @@
-# 简单ai
+# momo-aigc（简单ai）
 
-品牌域名：[example.com](https://example.com)。
+面向电商与内容创作场景的全栈 AI 生图与视频创作平台。前端基于 Vue 3 + TypeScript + Tailwind CSS，后端基于 Express + SQLite，开箱即用、零外部云依赖，支持多模型渠道路由、平台积分 / BYOK 双模式、独立超级管理员后台，以及本机磁盘 / 阿里云 OSS 存储一键切换。
 
-面向电商与内容创作场景的 Web 生图站。前端 Vue 3，后端 Express + SQLite。生图由浏览器持有用户自己的 API Key 并直连上游；管理员只配置模型目录。
+## 核心功能
 
-## 功能特性
+### 创作工作台
+- **多形态生图**：首页推荐、快速生图（细节图 / 面料图 / 平铺图 / 3D 图 / 换装 / 换背景等）、自由生图（支持 `@图片` 引用与多参考图）、AI 摄影（可配置场景与元素）。
+- **视频工作室**：支持文生视频、图生视频、首尾帧与多素材全能参考，已接入通义万相、可灵（Kling）、MiniMax 视频与 Seedance 等协议，并支持按用户粒度控制生图与生视频权限。
+- **批量效率工具**：批量换姿势、批量换衣服、批量换脸、表格批量生图（支持 Excel 导入与结果 ZIP 打包下载）、图片去红。
+- **高级创作**：AI 买家秀（批量与单图）、AI 画布（基于 Vue Flow 的节点工作流）、生图智能体（基于 Konva 的无限设计画布 + Agent 编排）。
+- **资产管理**：生图记录与分级缩略图浏览、模板图库、提示词库、结果原图对比与下载。
 
-- **多形态生图**：首页、快速生图、自由生图、AI 摄影
-- **商品素材**：细节图 / 面料图 / 平铺图 / 3D 图，支持模板库快捷选取与补充图片
-- **批量工具**：批量换姿势、换衣服、换脸、表格批量生图、图片去红
-- **买家秀**、提示词库、模板图库、生图记录
-- **画布与智能体**：AI画布、生图智能体
-- **管理后台**：用户管理、模型目录（渠道名称、Base URL、协议、上游模型名）、UI 组件库。平台不保存用户 API Key
-- **后台内容配置**：快速生图提示词、AI摄影元素及各模型提示词可在管理后台维护，网页读取数据库配置；异常兜底继续使用 `server/src/configs/generationPrompts.ts` 的内置快照。后台恢复生图日志、用户消耗、工具介绍图、模板管理、功能提示词与 AI摄影配置入口。
-- **用户自带 Key**：Key 只在浏览器本地。用户侧当前只开放平台 ToAPIs 直连。跨域实测见 `docs/reference/byok-cors.md`
-- **不再预扣积分**：新任务不查余额、不写扣费流水。费用由用户自己的上游账户承担。旧的平台 Key 池与积分预扣已废止，说明见 `docs/requirements/byok.md`
-- **存储双模式**：默认「直接传」——图片存本机磁盘、参考图直传 AI 渠道（ToAPIs 官方上传接口 / OpenAI 兼容与火山走 base64），零云存储依赖；可在管理后台一键切换为阿里云 OSS（浏览器直传 bucket + 结果转存 Worker），不向前端暴露上游 URL
+### 多模型接入与计费
+- **多协议适配**：内置 `toapis`、`openai_image`（含 GPT Image 2.6）、`volcengine_image`、`openai_compat`、`volcengine`、`minimax_image` 及多视频适配器。
+- **灵活计费与调用模式**：支持平台 Key 池 + 逻辑模型优先级路由 + 积分扣费与失败自动退款，同时兼容用户自带 Key（BYOK）本地直连 / 服务器中转模式。
+
+### 独立管理后台（`/admin.html`）
+- **用户与权限管理**：用户启停、积分充值与调账、生图 / 生视频 / 指定模型权限开关、管理员备注与分页检索。
+- **模型与内容配置**：服务商 / Key 池管理、逻辑模型售价与路由优先级、功能提示词与 AI 摄影配置热更新、存储模式切换与连接测试。
+- **可观测与运维**：生图日志、用户消耗统计与图表分析、图片自动保留与清理策略配置。
+
+### 存储双模式
+- **直接传（默认）**：图片保存在本机 `server/data/uploads/`（经 `/api/files/` 与 `/api/thumbnails/` 提供访问），无需任何对象存储即可跑通。
+- **阿里云 OSS（可选）**：管理后台随时切换，支持浏览器直传 Bucket；结果图支持服务端直接下载上传，或选配带共享密钥校验的阿里云 FC Worker 流式转存（详见 `docs/reference/oss-result-import-worker.md`）。
 
 ## 技术栈
 
-| 层 | 技术 |
-|----|------|
-| 前端 | Vue 3 + TypeScript + Vite + Tailwind CSS + Pinia + Vue Router |
-| 后端 | Express + TypeScript + better-sqlite3（SQLite WAL）+ JWT |
-| 存储 | 本机磁盘（默认，直接传）/ 阿里云 OSS（管理后台可切换） |
-| AI 适配 | toapis / openai_image / volcengine_image / openai_compat / volcengine |
-
-## 本地工作目录
-
-当前本机项目目录（2026-11-14 更新）：`/path/to/momo-aigc`。已有项目在此目录执行下方开发、构建与检查命令；本地数据库路径为 `server/data/momo.db`。
-
-```bash
-cd /path/to/momo-aigc
-```
+| 层级 | 技术 |
+|------|------|
+| 前端 | Vue 3 + TypeScript + Vite + Tailwind CSS + Reka UI + Pinia + Vue Router + Vue Flow + Konva + ECharts |
+| 后端 | Express + TypeScript + better-sqlite3（SQLite WAL）+ Sharp + JWT + Nodemailer |
+| 存储 | 本机磁盘（默认）/ 阿里云 OSS（后台可切换） |
 
 ## 快速开始
 
-环境要求：Node.js 20.9+；`better-sqlite3` 含原生模块，Windows 需 VS Build Tools，Ubuntu 需 `build-essential`。
+环境要求：**Node.js 20.9+**（`better-sqlite3` 与 `sharp` 含原生模块，Windows 需 VS Build Tools，Linux 需 `build-essential`）。
 
 ```bash
 git clone https://github.com/momo184503857/momo-aigc.git
 cd momo-aigc
 npm install
 
-cp .env.example .env    # 改 JWT_SECRET 即可跑通（无需配置对象存储）
+cp .env.example .env
+# 至少修改 .env 中的 JWT_SECRET（推荐同时配置 ENCRYPTION_KEY）
 
-npm run dev:server      # 后端：Express，端口 3000，热重载
-npm run dev             # 前端：Vite，端口 5273，/api 代理到 3000
+npm run dev:server      # 后端：Express，端口 3000（tsx 热重载）
+npm run dev             # 前端：Vite，端口 5273（/api 自动代理到 3000）
 ```
 
-后端必须在运行，前端才能正常工作（Vite 将 `/api` 代理至 `http://localhost:3000`）。
+- 用户端地址：`http://localhost:5273`
+- 管理后台地址：`http://localhost:5273/admin.html`
+- 默认管理员账号：`admin` / `admin123`（首次登录后请立即修改密码）
 
-默认管理员账号 `admin / admin123`（登录后请立即修改）。
+### 品牌与环境变量定制
 
-### 图片存储说明
+项目支持通过 `.env` 自由定制站点名称与域名，无需改动源码：
 
-开箱默认「直接传」模式：上传图片保存在 `server/data/uploads/`（由 `/api/files/` 提供访问），提交生图时参考图直传 AI 渠道——**无需阿里云 OSS、无需 CORS 配置**。
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `JWT_SECRET` | JWT 签名密钥（生产环境务必设为随机强密钥） | `change-me-to-a-random-string` |
+| `ENCRYPTION_KEY` | 用户个人 Key 加密主密钥（64 位 hex，留空则从 `JWT_SECRET` 派生） | 空 |
+| `PORT` | 后端监听端口 | `3000` |
+| `BRAND_NAME` | 后端品牌名（用于验证码邮件与设计 Agent） | `简单ai` |
+| `VITE_BRAND_NAME` | 前端站点标题与导航品牌名（构建期注入） | `简单ai` |
+| `VITE_BRAND_DOMAIN` | 前端展示域名（可选） | 空 |
+| `VITE_SITE_URL` | 前端 `og:url` 元信息地址（可选） | 空 |
+| `OSS_*` | 阿里云 OSS 与可选 FC Worker 配置（也可在管理后台配置） | 空（默认本机直接传） |
+| `SMTP_*` | 邮箱验证码发信配置（留空则开发降级打印到服务端控制台） | 空 |
 
-如需改用阿里云 OSS：管理后台 → 配置 → 存储，切换为 OSS 并填写 Bucket 与 AccessKey（支持「测试连接」，密钥存数据库不进代码仓库；亦可用 `.env` 中 `OSS_*` 变量兜底）。切换即时生效，历史图片 URL 不受影响。
+更多变量说明见 `.env.example`，Linux 生产部署请参考 [docs/reference/deployment.md](docs/reference/deployment.md)。
 
 ## 常用命令
 
 | 命令 | 说明 |
 |------|------|
-| `npm run dev` | 前端开发服务器（Vite，5273） |
-| `npm run dev:server` | 后端开发服务器（Express，3000，tsx 热重载） |
-| `npm run build` | 前端类型检查 + 生产构建 |
-| `npm run build:server` | 编译后端 TypeScript |
-| `npm run check` | 前后端全量类型检查 |
+| `npm run dev` | 启动前端开发服务器（Vite，5273） |
+| `npm run dev:server` | 启动后端开发服务器（Express，3000） |
+| `npm run build` | 前端类型检查 + 生产构建（输出至 `dist/`） |
+| `npm run build:server` | 编译后端 TypeScript（输出至 `server/dist/`） |
+| `npm run start:server` | 运行编译后的后端服务 |
+| `npm run check` | 前后端全量 TypeScript 类型检查 |
+| `npm run test:ui` | 设计系统静态与主题对比度校验 |
+| `npm run test:fc-worker` | FC Worker 鉴权 / SSRF 与 OSS 直传兜底测试 |
 
 ## 目录结构
 
+```text
+src/               前端源码（views / admin / components / modules / stores / services / composables）
+server/src/        后端源码（routes / providers / db / middleware / utils / configs）
+workers/           可选的阿里云 FC 结果转存 Worker（含共享密钥鉴权与 SSRF 防护）
+ops/               可选的本地监控与 Nginx / systemd 配置模板
+docs/              需求、设计、架构、API 与部署文档
+scripts/           自动化测试、校验与辅助脚本
 ```
-src/             前端源码（views / components / stores / services / composables）
-server/src/      后端源码（routes / providers / db / middleware / utils）
-docs/            文档（产品需求 / 技术方案 / API 参考 / 数据库结构）
-scripts/         运维与校验脚本
-```
 
-## 文档
+## 开源许可
 
-主要文档位于 `docs/`：现行生图与 Key 模型（`requirements/byok.md`）、产品需求（`requirements/prd.md`）、UI 设计规范（`ui/ui-design-guidelines.md`）、API 参考（`reference/api-spec.md`）、数据库结构（`reference/database-schema.md`）。平台 Key 池与积分预扣（`requirements/fixed-channels.md`、`requirements/billing.md`）已标为历史。
-
-## 许可
-
-本项目暂未附加开源许可证（LICENSE），代码保留所有权利。如需引用或合作请先联系作者。
+本项目采用 [MIT License](LICENSE) 开源许可。

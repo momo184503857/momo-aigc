@@ -12,7 +12,6 @@
   "src/components/buyer-show/MaterialCard.vue": 1,
   "src/components/buyer-show/MaterialTagInput.vue": 1,
   "src/components/gallery/GalleryTagInput.vue": 1,
-  "src/components/global-layout/BasicHeader.vue": 1,
   "src/components/help/HelpDrawer.vue": 2,
   "src/modules/design-canvas/components/AgentMessage.vue": 5,
   "src/modules/design-canvas/components/ContextToolbar.vue": 1,

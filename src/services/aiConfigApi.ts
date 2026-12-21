@@ -175,6 +175,7 @@ export interface StorageConfig {
     accessKeyId: string
     accessKeySecret: string
     resultImportWorkerUrl: string
+    resultImportWorkerSecret?: string
   }
 }
 

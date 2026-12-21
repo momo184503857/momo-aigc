@@ -597,6 +597,7 @@ const storageForm = ref<{
   accessKeyId: string
   accessKeySecret: string
   resultImportWorkerUrl: string
+  resultImportWorkerSecret: string
 }>({
   mode: 'direct',
   endpoint: '',
@@ -604,6 +605,7 @@ const storageForm = ref<{
   accessKeyId: '',
   accessKeySecret: '',
   resultImportWorkerUrl: '',
+  resultImportWorkerSecret: '',
 })
 const storageLoading = ref(false)
 const storageSaving = ref(false)
@@ -622,6 +624,7 @@ async function loadStorageConfig() {
       accessKeyId: d.oss.accessKeyId,
       accessKeySecret: d.oss.accessKeySecret,
       resultImportWorkerUrl: d.oss.resultImportWorkerUrl,
+      resultImportWorkerSecret: d.oss.resultImportWorkerSecret || '',
     }
   } catch (e) {
     error(e, '加载存储配置失败')
@@ -643,6 +646,7 @@ async function saveStorageConfig() {
         accessKeyId: f.accessKeyId.trim(),
         accessKeySecret: f.accessKeySecret.trim(),
         resultImportWorkerUrl: f.resultImportWorkerUrl.trim(),
+        resultImportWorkerSecret: f.resultImportWorkerSecret.trim(),
       },
     })
     success(f.mode === 'oss' ? '已切换为阿里云 OSS 存储' : '已切换为直接传模式（本机磁盘）')
@@ -1073,6 +1077,13 @@ onMounted(() => {
                   <ModelFieldHelp label="结果转存 Worker URL">选填，流式转存函数地址；不填则由服务端直接下载上传。</ModelFieldHelp>
                 </div>
                 <Input id="oss-worker" v-model="storageForm.resultImportWorkerUrl" placeholder="https://your-worker.example.com" maxlength="300" />
+              </div>
+              <div class="grid gap-1.5 sm:col-span-2">
+                <div class="flex items-center gap-1">
+                  <Label for="oss-worker-secret" class="text-xs font-medium">结果转存 Worker 密钥</Label>
+                  <ModelFieldHelp label="结果转存 Worker 密钥">配置 Worker URL 时建议填写，与函数计算环境变量 OSS_RESULT_IMPORT_WORKER_SECRET 保持一致。</ModelFieldHelp>
+                </div>
+                <Input id="oss-worker-secret" v-model="storageForm.resultImportWorkerSecret" type="password" placeholder="与 FC Worker 侧一致的共享密钥" maxlength="200" />
               </div>
             </div>
 

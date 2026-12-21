@@ -3,10 +3,19 @@ import { config } from '../config.js'
 
 type CodePurpose = 'register' | 'login' | 'reset_password'
 
-const purposeSubject: Record<CodePurpose, string> = {
-  register: '【简单ai】注册验证码',
-  login: '【简单ai】登录验证码',
-  reset_password: '【简单ai】重置密码验证码',
+function getPurposeSubject(purpose: CodePurpose): string {
+  const brand = config.brandName
+  if (purpose === 'register') return `【${brand}】注册验证码`
+  if (purpose === 'login') return `【${brand}】登录验证码`
+  return `【${brand}】重置密码验证码`
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 let transporter: nodemailer.Transporter | null | undefined
@@ -36,7 +45,7 @@ function htmlBody(code: string, purpose: CodePurpose): string {
     purpose === 'register' ? '注册账号' : purpose === 'login' ? '登录' : '重置密码'
   return `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:480px;margin:0 auto;padding:24px;">
-      <h2 style="color:#1890ff;margin:0 0 16px;">简单ai</h2>
+      <h2 style="color:#1890ff;margin:0 0 16px;">${escapeHtml(config.brandName)}</h2>
       <p style="font-size:14px;color:#333;line-height:1.6;">
         你正在进行<strong>${action}</strong>操作，验证码为：
       </p>
@@ -74,7 +83,7 @@ export async function sendVerificationCode(
   await tp.sendMail({
     from,
     to: email,
-    subject: purposeSubject[purpose],
+    subject: getPurposeSubject(purpose),
     html: htmlBody(code, purpose),
   })
 }

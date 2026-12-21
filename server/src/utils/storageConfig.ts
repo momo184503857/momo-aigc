@@ -17,6 +17,7 @@ export interface OssSettings {
   accessKeyId: string
   accessKeySecret: string
   resultImportWorkerUrl: string
+  resultImportWorkerSecret?: string
 }
 
 export interface StorageConfig {
@@ -34,6 +35,7 @@ function envOssDefaults(): OssSettings {
     accessKeyId: config.oss.accessKeyId,
     accessKeySecret: config.oss.accessKeySecret,
     resultImportWorkerUrl: config.oss.resultImportWorkerUrl,
+    resultImportWorkerSecret: config.oss.resultImportWorkerSecret,
   }
 }
 

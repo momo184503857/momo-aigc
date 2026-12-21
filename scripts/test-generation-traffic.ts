@@ -52,8 +52,8 @@ const embedded = `data:image/png;base64,${'A'.repeat(2 * 1024 * 1024)}`
 for (let i = 0; i < 20; i++) {
   insert.run(
     'P'.repeat(2_000),
-    JSON.stringify([embedded, 'https://your-bucket.oss-cn-hangzhou.aliyuncs.com/inputs/a.png']),
-    JSON.stringify(['https://your-bucket.oss-cn-hangzhou.aliyuncs.com/results/a.png']),
+    JSON.stringify([embedded, 'https://example-bucket.oss-cn-hangzhou.aliyuncs.com/inputs/a.png']),
+    JSON.stringify(['https://example-bucket.oss-cn-hangzhou.aliyuncs.com/results/a.png']),
     'E'.repeat(2_000),
     embedded,
     JSON.stringify([{ name: '大图', url: embedded }]),
@@ -71,7 +71,7 @@ assert(payload.length < 1024 * 1024, `任务列表响应过大: ${payload.length
 assert(!payload.includes('data:image/'))
 assert.equal(rows[0].prompt.length, 500)
 assert.equal(rows[0].prompt_truncated, true)
-assert.deepEqual(rows[0].input_image_urls, ['https://your-bucket.oss-cn-hangzhou.aliyuncs.com/inputs/a.png'])
+assert.deepEqual(rows[0].input_image_urls, ['https://example-bucket.oss-cn-hangzhou.aliyuncs.com/inputs/a.png'])
 assert.equal((db.prepare('SELECT supplementary_images FROM generation_tasks WHERE id = 1').get() as any).supplementary_images.includes('data:image/'), true)
 assert.equal(positiveInt('10000', 20, 50), 50)
 assert.equal(positiveInt('-2', 20, 50), 20)

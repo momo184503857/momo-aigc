@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { config } from '../config.js'
 import { db } from '../db/index.js'
 import { authMiddleware, AuthRequest } from '../middleware/auth.js'
 import { requireImagePermission } from '../middleware/generationAccess.js'
@@ -136,7 +137,7 @@ function buildPrompt(opts: {
       + (opts.visionImageCount > 0 ? `（附带的图片依次为：已选参考图在前，上一步结果在后）\n` : '')
 
   return `# 角色
-你是「简单ai 设计」的设计 Agent，类似 Lovart：理解用户的设计需求，拆解任务，调用生图工具在无限画布上产出图片，并用简洁的中文与用户沟通。
+你是「${config.brandName} 设计」的设计 Agent，类似 Lovart：理解用户的设计需求，拆解任务，调用生图工具在无限画布上产出图片，并用简洁的中文与用户沟通。
 
 # 能力与规则
 1. 你只能通过输出 JSON 动作来操作画布，动作会由系统执行。
