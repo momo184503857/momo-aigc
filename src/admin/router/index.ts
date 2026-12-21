@@ -22,14 +22,6 @@ const routes: RouteRecordRaw[] = [
     path: '/admin',
     redirect: '/admin/users',
   },
-  { path: '/toolbox', alias: '/admin/toolbox', name: 'AdminToolbox', component: () => import('@/views/admin/AdminToolbox.vue'), meta: { title: '工具介绍图' } },
-  {
-    path: '/ui-components',
-    alias: '/admin/ui-components',
-    name: 'AdminUiComponents',
-    component: () => import('@/views/admin/AdminUiComponents.vue'),
-    meta: { title: 'UI 组件库' },
-  },
   {
     path: '/users',
     alias: '/admin/users',
@@ -52,25 +44,11 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '生图日志' },
   },
   {
-    path: '/templates',
-    alias: '/admin/templates',
-    name: 'AdminTemplates',
-    component: () => import('@/views/admin/AdminTemplates.vue'),
-    meta: { title: '模板管理' },
-  },
-  {
     path: '/feature-prompts',
     alias: '/admin/feature-prompts',
     name: 'AdminFeaturePrompts',
     component: () => import('@/views/admin/AdminFeaturePrompts.vue'),
     meta: { title: '功能提示词' },
-  },
-  {
-    path: '/photography',
-    alias: '/admin/photography',
-    name: 'AdminPhotography',
-    component: () => import('@/views/admin/AdminPhotography.vue'),
-    meta: { title: 'AI摄影配置' },
   },
   {
     path: '/ai-config',

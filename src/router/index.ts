@@ -162,13 +162,6 @@ const router = createRouter({
       redirect: '/admin/users',
       meta: { requiresAuth: true, requiresAdmin: true },
     },
-    { path: '/admin/toolbox', name: 'AdminToolbox', component: () => import('@/views/admin/AdminToolbox.vue'), meta: { title: '工具介绍图', requiresAuth: true, requiresAdmin: true } },
-    {
-      path: '/admin/ui-components',
-      name: 'AdminUiComponents',
-      component: () => import('@/views/admin/AdminUiComponents.vue'),
-      meta: { title: 'UI 组件库', requiresAuth: true, requiresAdmin: true },
-    },
     {
       path: '/admin/users',
       name: 'AdminUsers',
@@ -203,22 +196,10 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
-      path: '/admin/templates',
-      name: 'AdminTemplates',
-      component: () => import('@/views/admin/AdminTemplates.vue'),
-      meta: { title: '模板管理', requiresAuth: true, requiresAdmin: true },
-    },
-    {
       path: '/admin/feature-prompts',
       name: 'AdminFeaturePrompts',
       component: () => import('@/views/admin/AdminFeaturePrompts.vue'),
       meta: { title: '功能提示词', requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: '/admin/photography',
-      name: 'AdminPhotography',
-      component: () => import('@/views/admin/AdminPhotography.vue'),
-      meta: { title: 'AI摄影配置', requiresAuth: true, requiresAdmin: true },
     },
     {
       path: '/admin/ai-config',
@@ -228,6 +209,11 @@ const router = createRouter({
     },
     {
       path: '/admin/points',
+      redirect: '/admin/users',
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/:pathMatch(.*)*',
       redirect: '/admin/users',
       meta: { requiresAuth: true, requiresAdmin: true },
     },

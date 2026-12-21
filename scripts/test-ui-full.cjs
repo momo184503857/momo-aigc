@@ -10,7 +10,7 @@ const task={id:1,task_no:'fixture-1',taskNo:'fixture-1',status:'completed',progr
 const template={id:1,name:'验收模板',public_url:image,thumbnail_url:image,url:image,tags:[],is_starred:false,created_at:'2026-09-24',username:'模拟用户',original_filename:'fixture.svg'}
 const project={id:1,name:'验收画布',description:'画布测试',notes:'',thumbnail:null,node_count:0,workflow_data:JSON.stringify({id:'1',name:'验收画布',nodes:[],edges:[],updatedAt:'2026-09-24T08:00:00Z'}),created_at:'2026-09-24',updated_at:'2026-09-24'}
 const userRoutes=['free-gen','workspace','assets/templates','assets/results','assets/prompts','canvas-projects','ai-canvas/1','photography','toolbox','buyer-show','settings','toolbox/batch-clothes-swap','toolbox/batch-pose-swap','toolbox/batch-spreadsheet','toolbox/batch-face-swap']
-const adminRoutes=['users','dashboard','templates','feature-prompts','photography','ai-config']
+const adminRoutes=['users','dashboard','feature-prompts','ai-config']
 function fixture(u,empty){
  const p=u.pathname
  if(p==='/api/me')return {id:1,username:'模拟用户',email:'fixture@example.test',role:'admin',points:100}

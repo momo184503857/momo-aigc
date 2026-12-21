@@ -45,7 +45,7 @@ const base = process.env.UI_TEST_URL || 'http://localhost:5273'
     assert.equal(await page.locator('.application-theme').evaluate(el => getComputedStyle(el).getPropertyValue('--primary').trim()), '#2563eb')
     assert.deepEqual(writes.at(-1), { theme_color: 'blue' })
 
-    await page.goto(`${base}/#/admin/toolbox`)
+    await page.goto(`${base}/#/admin/users`)
     const adminAppearance = page.getByRole('button', { name: '外观设置', exact: true }).first()
     await adminAppearance.click()
     await page.getByRole('combobox', { name: '主题色', exact: true }).click()

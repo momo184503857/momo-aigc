@@ -10,7 +10,7 @@ const admin=db.prepare("SELECT id,username,role FROM users WHERE role='admin' AN
 const user=db.prepare("SELECT id,username,role FROM users WHERE role='user' AND status='active' LIMIT 1").get()
 db.close()
 const tokenFor=u=>jwt.sign({userId:u.id,username:u.username,role:u.role},secret,{expiresIn:'10m'})
-const targets=[['users','用户管理'],['dashboard','生图日志'],['consumption','用户消耗'],['toolbox','工具介绍图'],['templates','模板管理（全部用户）'],['feature-prompts','功能提示词管理'],['photography','AI摄影配置'],['ai-config','模型配置'],['ui-components','UI 组件库']]
+const targets=[['users','用户管理'],['dashboard','生图日志'],['consumption','用户消耗'],['feature-prompts','功能提示词管理'],['ai-config','模型配置']]
 ;(async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true})
  const errors=[],failedRequests=[],writes=[],visited=[]
@@ -33,9 +33,9 @@ const targets=[['users','用户管理'],['dashboard','生图日志'],['consumpti
    await content.waitFor().catch(async error=>{ console.error(JSON.stringify({route,standalone,errors,failedRequests}));await page.screenshot({path:path.join(output,'failure.png'),fullPage:true});throw error })
    await page.waitForTimeout(150)
    assert.equal(new URL(page.url()).hash.includes(route),true)
-   for(const label of ['用户管理','生图日志','用户消耗','工具介绍图','模板管理','功能提示词','AI摄影配置','模型配置','UI 组件库'])assert.ok(await page.getByRole('button',{name:label,exact:true}).count(),`菜单缺失 ${label}`)
+   for(const label of ['用户管理','生图日志','用户消耗','功能提示词','模型配置'])assert.ok(await page.getByRole('button',{name:label,exact:true}).count(),`菜单缺失 ${label}`)
+   for(const removed of ['工具介绍图','模板管理','AI摄影配置','UI 组件库'])assert.equal(await page.getByRole('button',{name:removed,exact:true}).count(),0,`菜单残留 ${removed}`)
    visited.push({entry:standalone?'standalone':'embedded',route})
-   if(standalone&&route==='photography')await page.screenshot({path:path.join(output,'photography.png'),fullPage:true})
    if(standalone&&route==='feature-prompts'){
     assert.equal(await page.locator('textarea').count(),9)
     for(const width of [320,768,1024,1440]){
@@ -44,6 +44,11 @@ const targets=[['users','用户管理'],['dashboard','生图日志'],['consumpti
     }
     await page.screenshot({path:path.join(output,'feature-prompts.png'),fullPage:true})
    }
+  }
+  for(const standalone of [true,false])for(const removed of ['toolbox','templates','photography','ui-components']){
+   await page.goto(base+(standalone?'/admin.html#/':'/#/admin/')+removed)
+   await page.getByRole('heading',{name:'用户管理',exact:true}).waitFor()
+   assert.match(new URL(page.url()).hash,/users/)
   }
   for(const standalone of [true,false])for(const alias of ['tasks','stats','points/transactions']){
    await page.goto(base+(standalone?'/admin.html#/':'/#/admin/')+alias)
@@ -71,23 +76,18 @@ const targets=[['users','用户管理'],['dashboard','生图日志'],['consumpti
   await context.route('**/api/photography/elements',route=>route.fulfill({json:photography}))
   await page.goto(base+'/#/photography')
   await page.getByText('后台摄影验收元素',{exact:true}).first().waitFor()
-  const toolImage='/home-demos/admin-config-test.svg'
-  await context.route('**/home-demos/admin-config-test.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>'}))
-  await context.route('**/api/toolbox/images',route=>route.fulfill({json:{success:true,data:{'batch-face-swap':toolImage}}}))
-  await page.goto(base+'/#/home')
-  await page.waitForFunction(src=>Array.from(document.images).some(img=>img.getAttribute('src')===src),toolImage)
   const ordinary=await browser.newContext()
   await ordinary.addInitScript(token=>localStorage.setItem('auth_token',token),tokenFor(user))
   const denied=await ordinary.newPage()
   await denied.goto(base+'/#/admin/feature-prompts');await denied.waitForURL('**/#/home')
-  await denied.goto(base+'/admin.html#/photography');await denied.waitForURL('**/admin.html#/login')
+  await denied.goto(base+'/admin.html#/users');await denied.waitForURL('**/admin.html#/login')
   await ordinary.close()
   const anonymous=await browser.newContext(),guest=await anonymous.newPage()
   await guest.goto(base+'/#/admin/dashboard');await guest.waitForURL('**/#/login');await anonymous.close()
   assert.deepEqual(errors,[])
   assert.deepEqual(failedRequests,[])
   assert.deepEqual(writes,[])
-  fs.writeFileSync(path.join(output,'report.json'),JSON.stringify({result:'passed',visited,legacyAliases:6,permissionChecks:3,frontendConfigChecks:3,errors,failedRequests},null,2))
-  console.log('[PASS] 两个后台入口 18 个页面地址、9 个菜单、6 个历史别名、管理员权限、前台配置和提示词响应式布局')
+  fs.writeFileSync(path.join(output,'report.json'),JSON.stringify({result:'passed',visited,legacyAliases:6,removedRedirects:8,permissionChecks:3,frontendConfigChecks:2,errors,failedRequests},null,2))
+  console.log('[PASS] 两个后台入口 10 个页面地址、5 个菜单、8 个已删页面重定向、6 个历史别名、管理员权限和前台配置')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

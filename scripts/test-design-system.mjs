@@ -34,8 +34,8 @@ assert(!css.includes("--ds-brand: #b42318") && accentPalettes.rose.brand !== '#b
 assert(fs.readFileSync('src/components/design-system/DsThemeProvider.vue','utf8').includes(':data-accent="accent"'), '主题容器必须暴露 data-accent')
 console.log('五套主题色的语义 Token 与明暗对比度检查通过。')
 const user=fs.readFileSync('src/router/index.ts','utf8')
-assert(/path: '\/admin\/ui-components'[\s\S]{0,250}requiresAdmin: true/.test(user))
-const admin=fs.readFileSync('src/admin/router/index.ts','utf8');assert(admin.includes("alias: '/admin/ui-components'"));assert(admin.includes('if (!auth.isAdmin)'))
+assert(/path: '\/admin\/users'[\s\S]{0,250}requiresAdmin: true/.test(user))
+const admin=fs.readFileSync('src/admin/router/index.ts','utf8');assert(admin.includes("alias: '/admin/users'"));assert(admin.includes('if (!auth.isAdmin)'))
 console.log('主题隔离、核心对比度、登记完整性与路由权限静态测试通过。浏览器交互另行验证。')
 
 // 任务面板不能盖住 Portal 中的公共弹窗或其遮罩。

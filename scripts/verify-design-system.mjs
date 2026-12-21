@@ -21,11 +21,9 @@ for (const file of walk('src').filter(f => /\.(vue|ts|css)$/.test(f) && !f.inclu
   const theme = file.includes('/styles/') || file.endsWith('/theme.css') || file.includes('/design-system/theme/')
   const lowLevel = file.startsWith(`${root}/primitives/`) || file.startsWith('src/components/ui/')
   const asset = file.endsWith('/examples/sample.ts')
-  // 展厅文案可显示十六进制说明，不视为 CSS 值。
-  const textOnlyColor = file.endsWith('/AdminUiComponents.vue')
   const rules = [
     ['visual-override', /(?:class|:class)=["'][^"']*(?:bg-\[|text-\[|rounded-\[|shadow-\[|#[\da-fA-F]{3,8})[^"']*["']/g, !lowLevel && !publicLibrary],
-    ['literal-color', /#[\da-fA-F]{3,8}\b|\brgba?\(\s*\d/g, !theme && !asset && !textOnlyColor],
+    ['literal-color', /#[\da-fA-F]{3,8}\b|\brgba?\(\s*\d/g, !theme && !asset],
     ['deep-override', /:deep\([^)]*\)|::v-deep/g, !lowLevel && !theme],
     ['native-control', /<(?:button|input|select|textarea)\b/g, !lowLevel && !file.endsWith('/DsUpload.vue')],
     ['legacy-token', /--(?:momo|tf)-[\w-]+/g, true],

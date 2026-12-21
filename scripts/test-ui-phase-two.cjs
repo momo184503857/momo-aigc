@@ -126,24 +126,6 @@ let debugPage
  await page.screenshot({path:path.join(output,'task-panel-320.png')})
  await page.locator('.task-panel button[title=收起]').click()
  await page.setViewportSize({width:1440,height:1000})
- for(const entry of ['/admin.html#/ui-components','/#/admin/ui-components']){
-  await page.goto(base+entry);await page.getByRole('heading',{name:'UI 组件库',exact:true}).waitFor()
-  assert.equal(await page.locator('.application-theme').count(),1)
-  await page.getByRole('button',{name:'基础组件',exact:true}).click()
-  await page.getByRole('textbox',{name:'搜索组件',exact:true}).fill('input')
-  const galleryInput=page.locator('.ds-sample [data-slot=input]').first()
-  const lightControl=await galleryInput.evaluate(el=>getComputedStyle(el).backgroundColor)
-  assert.equal(lightControl,'rgba(0, 0, 0, 0)','浅色展厅不继承应用深色控件样式')
-  await page.getByRole('button',{name:'切换深色',exact:true}).click()
-  assert.equal(await page.locator('.application-theme').getAttribute('data-theme'),'dark')
-  await page.reload();await page.getByRole('heading',{name:'UI 组件库',exact:true}).waitFor()
-  assert.equal(await page.locator('.ds-theme').last().getAttribute('data-theme'),'light')
- }
- const user=await createPage('user')
- for(const entry of ['/admin.html#/ui-components','/#/admin/ui-components']){
-  await user.goto(base+entry);await user.waitForTimeout(400)
-  assert.equal(await user.getByRole('heading',{name:'UI 组件库',exact:true}).count(),0)
- }
  const invalid=await createPage('admin',{mode:'invalid',density:'invalid'})
  await invalid.goto(base+'/#/free-gen');await invalid.getByRole('textbox',{name:'画面描述',exact:true}).waitFor()
  assert.equal(await invalid.locator('.application-theme').getAttribute('data-theme'),'light')
